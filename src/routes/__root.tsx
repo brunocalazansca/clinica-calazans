@@ -83,9 +83,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "theme-color", content: "#FFFFFF" },
       { title: "Calazans Medicina e Diagnóstico" },
       { name: "description", content: "Gestão integrada da clínica e portal seguro do paciente." },
-      { name: "author", content: "Lovable" },
+      { name: "author", content: "Calazans Medicina e Diagnóstico" },
       { property: "og:title", content: "Calazans Medicina e Diagnóstico" },
       {
         property: "og:description",
@@ -93,13 +94,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
       },
+      { rel: "icon", href: "/favicon.png", type: "image/png" },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
     ],
   }),

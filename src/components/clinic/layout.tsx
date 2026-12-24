@@ -71,16 +71,18 @@ const nav: ReadonlyArray<{
     ],
   },
 ] as const;
-export function Brand() {
+export function Brand({ variant = "sidebar" }: { variant?: "sidebar" | "auth" }) {
   return (
-    <div className="brand">
-      <span className="brand-symbol">
-        <HeartPulse size={25} strokeWidth={1.7} />
+    <div className={`brand ${variant === "auth" ? "brand-auth" : ""}`}>
+      <span className="brand-logo-wrap">
+        <img
+          src="/calazans-logo.png"
+          alt="Logo Calazans Medicina e Diagnóstico"
+          className="brand-logo"
+        />
       </span>
-      <div>
-        <strong>
-          calazans<span className="brand-dot">.</span>
-        </strong>
+      <div className="brand-text">
+        <strong>CALAZANS</strong>
         <small>MEDICINA E DIAGNÓSTICO</small>
       </div>
     </div>
@@ -163,7 +165,7 @@ export function ClinicLayout({
           </span>
           <div>
             <strong>Unidade principal</strong>
-            <small>Gestão da clínica</small>
+            <small>Calazans Medicina e Diagnóstico</small>
           </div>
           <ChevronDown size={15} />
         </div>
@@ -244,7 +246,7 @@ export function ClinicLayout({
             >
               <Menu size={20} />
             </button>
-            <span className="breadcrumb-clinic">Gestão da clínica</span>
+            <span className="breadcrumb-clinic">Calazans Medicina e Diagnóstico</span>
             <span className="breadcrumb-slash">/</span>
             <strong>{title}</strong>
           </div>

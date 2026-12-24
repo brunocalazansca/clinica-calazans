@@ -122,7 +122,7 @@ function LoginPage() {
   return (
     <div className="auth-page" data-testid={ready ? "auth-ready" : "auth-loading"}>
       <aside className="auth-story">
-        <Brand />
+        <Brand variant="auth" />
         <div>
           <span className="eyebrow">CALAZANS MEDICINA E DIAGNÓSTICO</span>
           <h1>

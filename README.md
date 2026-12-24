@@ -1,4 +1,4 @@
-# Calazans Care Compass
+# Calazans Medicina e Diagnóstico
 
 Implement exactly the screenshot and nothing else
 

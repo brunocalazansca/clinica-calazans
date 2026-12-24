@@ -530,7 +530,7 @@ export function ClinicModule({
   return (
     <>
       <PageHeading
-        eyebrow={resultSlug ? "SEU PORTAL DE CUIDADO" : "GESTÃO DA CLÍNICA"}
+        eyebrow={resultSlug ? "SEU PORTAL DE CUIDADO" : "CALAZANS MEDICINA E DIAGNÓSTICO"}
         title={info.label}
         description={info.description}
       >

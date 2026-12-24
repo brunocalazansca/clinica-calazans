@@ -1,21 +1,46 @@
 import { money, type Row } from "./clinic";
+async function loadLogoDataUrl(): Promise<string | null> {
+  try {
+    const response = await fetch("/calazans-logo.png");
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    return await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(typeof reader.result === "string" ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
 export async function cashPdf(closing: Row, transactions: Row[], demo: boolean) {
   const { jsPDF } = await import("jspdf");
   const { default: autoTable } = await import("jspdf-autotable");
   const doc = new jsPDF();
-  doc.setFontSize(17);
-  doc.setTextColor(15, 118, 110);
-  doc.text("Calazans Medicina e Diagnóstico", 14, 20);
+  const logo = await loadLogoDataUrl();
+  doc.setFillColor(10, 47, 63);
+  doc.rect(0, 0, 210, 28, "F");
+  doc.setFillColor(217, 172, 94);
+  doc.rect(0, 28, 210, 1.2, "F");
+  if (logo) {
+    doc.addImage(logo, "PNG", 12, 4, 24, 19.5);
+  }
+  doc.setFontSize(16);
+  doc.setTextColor(242, 246, 248);
+  doc.text("Calazans Medicina e Diagnóstico", logo ? 40 : 14, 15);
+  doc.setFontSize(9);
+  doc.setTextColor(229, 188, 116);
+  doc.text(`Fechamento de caixa · ${String(closing["closing_date"])}`, logo ? 40 : 14, 22);
   doc.setTextColor(30, 41, 59);
-  doc.setFontSize(11);
-  doc.text(`Fechamento de caixa · ${String(closing["closing_date"])}`, 14, 29);
+  doc.setFontSize(10);
   doc.text(
     `Registrado em: ${String(closing["created_at"] ?? new Date().toLocaleString("pt-BR"))}`,
     14,
-    36,
+    37,
   );
-  if (demo) doc.text("DEMONSTRAÇÃO — DADOS FICTÍCIOS", 14, 43);
-  let y = demo ? 50 : 43;
+  if (demo) doc.text("DEMONSTRAÇÃO — DADOS FICTÍCIOS", 14, 44);
+  let y = demo ? 51 : 44;
   for (const category of ["Laboratorial", "Clínico", "Imagem"]) {
     const items = transactions.filter((r) => r["financial_category"] === category);
     autoTable(doc, {
@@ -29,7 +54,7 @@ export async function cashPdf(closing: Row, transactions: Row[], demo: boolean) 
         money(r["amount"]),
       ]),
       styles: { fontSize: 8 },
-      headStyles: { fillColor: [15, 118, 110] },
+      headStyles: { fillColor: [10, 47, 63], textColor: [242, 246, 248] },
       margin: { bottom: 18 },
     });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
@@ -70,7 +95,7 @@ export async function cashPdf(closing: Row, transactions: Row[], demo: boolean) 
       ]),
     ],
     styles: { fontSize: 9 },
-    headStyles: { fillColor: [15, 118, 110] },
+    headStyles: { fillColor: [10, 47, 63], textColor: [242, 246, 248] },
   });
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 30;
   if (y > 250) {
