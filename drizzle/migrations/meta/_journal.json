@@ -1,0 +1,48 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798152282269,
+      "tag": "0000_clinic_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798152429165,
+      "tag": "0001_clinic_manager_bootstrap",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798154193304,
+      "tag": "0002_restrict_selected_clinic_read_policies",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798154832500,
+      "tag": "0003_clinic_screen_helpers",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798155014716,
+      "tag": "0004_clinic_employee_screens",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798155287790,
+      "tag": "0005_clinic_dashboard_totals",
+      "breakpoints": true
+    }
+  ]
+}
