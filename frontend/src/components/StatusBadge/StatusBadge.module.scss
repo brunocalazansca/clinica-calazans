@@ -1,0 +1,71 @@
+@use "@/styles/tokens" as *;
+
+@layer components {
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: $radius-full;
+    border: 1px solid transparent;
+    padding: 0.125rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .dot {
+    height: 0.375rem;
+    width: 0.375rem;
+    border-radius: $radius-full;
+  }
+
+  .success {
+    background-color: $color-emerald-bg;
+    color: $color-emerald-text;
+    border-color: $color-emerald-border;
+
+    .dot {
+      background-color: $color-emerald-dot;
+    }
+  }
+
+  .warning {
+    background-color: $color-amber-bg;
+    color: $color-amber-text;
+    border-color: $color-amber-border;
+
+    .dot {
+      background-color: $color-amber-dot;
+    }
+  }
+
+  .info {
+    background-color: $color-sky-bg;
+    color: $color-sky-text;
+    border-color: $color-sky-border;
+
+    .dot {
+      background-color: $color-sky-dot;
+    }
+  }
+
+  .danger {
+    background-color: $color-rose-bg;
+    color: $color-rose-text;
+    border-color: $color-rose-border;
+
+    .dot {
+      background-color: $color-rose-dot;
+    }
+  }
+
+  .neutral {
+    background-color: $color-surface-muted;
+    color: $color-text-muted;
+    border-color: $color-border;
+
+    .dot {
+      background-color: $color-text-subtle;
+    }
+  }
+}

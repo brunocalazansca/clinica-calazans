@@ -1,0 +1,150 @@
+@use "@/styles/tokens" as *;
+
+@layer components {
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    white-space: nowrap;
+    border-radius: $radius-md;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease,
+      border-color 0.15s ease,
+      opacity 0.15s ease;
+
+    &:focus-visible {
+      @include focus-ring;
+    }
+
+    &:disabled {
+      pointer-events: none;
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    svg {
+      pointer-events: none;
+      width: 1rem;
+      height: 1rem;
+      flex-shrink: 0;
+    }
+  }
+
+  .variantDefault {
+    background-color: $color-primary;
+    color: $color-white;
+    box-shadow: $shadow-xs;
+
+    &:hover {
+      background-color: $color-primary-hover;
+    }
+  }
+
+  .variantDestructive {
+    background-color: $color-rose-solid;
+    color: $color-white;
+    box-shadow: $shadow-xs;
+
+    &:hover {
+      background-color: $color-rose-solid-hover;
+    }
+  }
+
+  .variantOutline {
+    border-color: $color-input-border;
+    background-color: $color-white;
+    color: $color-primary;
+    box-shadow: $shadow-xs;
+
+    &:hover {
+      background-color: $color-surface-muted;
+    }
+  }
+
+  .variantSecondary {
+    background-color: $color-surface-muted;
+    color: $color-primary;
+
+    &:hover {
+      background-color: #e2e8f0;
+    }
+  }
+
+  .variantGhost {
+    background-color: transparent;
+    color: $color-text-secondary;
+
+    &:hover {
+      background-color: $color-surface-muted;
+      color: $color-primary;
+    }
+  }
+
+  .variantLink {
+    background-color: transparent;
+    color: $color-primary;
+    text-underline-offset: 4px;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .sizeDefault {
+    height: 2.25rem;
+    padding: 0.5rem 1rem;
+  }
+
+  .sizeXs {
+    height: 1.75rem;
+    gap: 0.25rem;
+    padding: 0 0.625rem;
+    font-size: 0.75rem;
+
+    svg {
+      width: 0.875rem;
+      height: 0.875rem;
+    }
+  }
+
+  .sizeSm {
+    height: 2rem;
+    padding: 0 0.75rem;
+    font-size: 0.75rem;
+  }
+
+  .sizeLg {
+    height: 2.5rem;
+    padding: 0 1.75rem;
+  }
+
+  .sizeIcon {
+    height: 2.25rem;
+    width: 2.25rem;
+    padding: 0;
+  }
+
+  .sizeIconXs {
+    height: 1.5rem;
+    width: 1.5rem;
+    padding: 0;
+  }
+
+  .sizeIconSm {
+    height: 2rem;
+    width: 2rem;
+    padding: 0;
+  }
+
+  .sizeIconLg {
+    height: 2.5rem;
+    width: 2.5rem;
+    padding: 0;
+  }
+}

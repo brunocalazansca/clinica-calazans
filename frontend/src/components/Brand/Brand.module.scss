@@ -1,0 +1,71 @@
+@use "@/styles/tokens" as *;
+
+@layer components {
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+  }
+
+  .collapsed {
+    justify-content: center;
+  }
+
+  .logoWrap {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    height: 2.25rem;
+    width: 2.75rem;
+    padding: 0.25rem;
+    border-radius: $radius-lg;
+    border: 1px solid $color-gold-border;
+    background-color: $color-primary;
+    box-shadow: $shadow-xs;
+  }
+
+  .logoWrapAuth {
+    height: 3rem;
+    width: 3.5rem;
+  }
+
+  .logo {
+    height: 100%;
+    width: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  .text {
+    min-width: 0;
+    line-height: 1.15;
+  }
+
+  .title {
+    display: block;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    color: $color-primary;
+  }
+
+  .titleAuth {
+    font-size: 1.25rem;
+  }
+
+  .subtitle {
+    margin-top: 0.125rem;
+    display: block;
+    font-size: 0.5rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: $color-gold;
+    white-space: nowrap;
+  }
+
+  .subtitleAuth {
+    font-size: 0.625rem;
+  }
+}

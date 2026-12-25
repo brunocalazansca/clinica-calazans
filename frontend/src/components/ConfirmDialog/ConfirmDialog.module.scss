@@ -1,0 +1,18 @@
+@use "@/styles/tokens" as *;
+
+@layer components {
+  .destructiveAction {
+    background-color: $color-rose-solid;
+    color: $color-white;
+
+    &:hover {
+      background-color: $color-rose-solid-hover;
+    }
+  }
+
+  .spinner {
+    margin-right: 0.375rem;
+    height: 1rem;
+    width: 1rem;
+  }
+}

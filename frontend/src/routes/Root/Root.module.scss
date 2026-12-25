@@ -1,0 +1,87 @@
+@use "@/styles/tokens" as *;
+
+@layer components {
+  .screen {
+    display: flex;
+    min-height: 100vh;
+    align-items: center;
+    justify-content: center;
+    background-color: $color-white;
+    padding: 0 1rem;
+  }
+
+  .card {
+    max-width: 28rem;
+    text-align: center;
+  }
+
+  .code {
+    font-size: 4.5rem;
+    line-height: 1;
+    font-weight: 700;
+    color: $color-text;
+  }
+
+  .notFoundTitle {
+    margin-top: 1rem;
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: $color-text;
+  }
+
+  .errorTitle {
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: $color-text;
+  }
+
+  .description {
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    color: $color-text-muted;
+  }
+
+  .actions {
+    margin-top: 1.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+
+  .primaryBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: $radius-sm;
+    background-color: $color-primary;
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: $color-white;
+    transition: background-color 0.15s ease;
+
+    &:hover {
+      background-color: $color-primary-hover;
+    }
+  }
+
+  .secondaryBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: $radius-sm;
+    border: 1px solid $color-primary-border;
+    background-color: $color-white;
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: $color-text;
+    transition: background-color 0.15s ease;
+
+    &:hover {
+      background-color: $color-surface;
+    }
+  }
+}

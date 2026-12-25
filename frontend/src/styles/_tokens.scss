@@ -1,0 +1,76 @@
+// Design tokens — Calazans Medicina e Diagnóstico
+// Primary brand surfaces: white / slate-50; petrol blue (#0a2f3f) for buttons, accents & field borders; gold subtle secondary.
+
+$color-white: #ffffff;
+$color-bg: #f8fafc;
+$color-canvas: #f8fafc;
+$color-surface: #f1f5f9;
+$color-surface-subtle: rgba(248, 250, 252, 0.7);
+$color-surface-muted: #e2e8f0;
+
+$color-text: #0f172a;
+$color-text-secondary: #475569;
+$color-text-muted: #64748b;
+$color-text-subtle: #94a3b8;
+
+$color-border: rgba(226, 232, 240, 0.8);
+$color-border-light: #f1f5f9;
+$color-border-strong: #e2e8f0;
+$color-input-border: rgba(10, 47, 63, 0.32);
+
+$color-primary: #0a2f3f;
+$color-primary-hover: #0d3b4f;
+$color-primary-border: rgba(10, 47, 63, 0.3);
+$color-primary-soft: rgba(10, 47, 63, 0.06);
+$color-primary-soft-hover: rgba(10, 47, 63, 0.11);
+
+$color-gold: #9e732a;
+$color-gold-bright: #d4a455;
+$color-gold-border: rgba(158, 115, 42, 0.35);
+
+$color-emerald-bg: #ecfdf5;
+$color-emerald-border: #a7f3d0;
+$color-emerald-text: #047857;
+$color-emerald-dot: #10b981;
+
+$color-amber-bg: #fffbeb;
+$color-amber-border: #fde68a;
+$color-amber-text: #b45309;
+$color-amber-dot: #f59e0b;
+
+$color-rose-bg: #fff1f2;
+$color-rose-border: #fecdd3;
+$color-rose-text: #be123c;
+$color-rose-dot: #f43f5e;
+$color-rose-solid: #e11d48;
+$color-rose-solid-hover: #be123c;
+
+$color-sky-bg: #f0f9ff;
+$color-sky-border: #bae6fd;
+$color-sky-text: #0369a1;
+$color-sky-dot: #0ea5e9;
+
+$color-violet-bg: #f5f3ff;
+$color-violet-text: #6d28d9;
+
+$radius-sm: 0.375rem;
+$radius-md: 0.5rem;
+$radius-lg: 0.75rem;
+$radius-full: 9999px;
+
+$shadow-xs: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+$shadow-sm: 0 1px 3px 0 rgba(15, 23, 42, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.06);
+$shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.06);
+$shadow-lg: 0 10px 15px -3px rgba(15, 23, 42, 0.1), 0 4px 6px -4px rgba(15, 23, 42, 0.06);
+
+@mixin card {
+  border-radius: $radius-lg;
+  border: 1px solid $color-border;
+  background-color: $color-white;
+}
+
+@mixin focus-ring {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(10, 47, 63, 0.2);
+  border-color: $color-primary;
+}

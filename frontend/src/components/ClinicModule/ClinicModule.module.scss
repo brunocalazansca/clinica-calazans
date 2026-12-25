@@ -1,0 +1,774 @@
+@use "@/styles/tokens" as *;
+
+@layer components {
+  .container {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  .portalContainer {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+  }
+
+  .portalAlert {
+    border-radius: $radius-lg;
+    border: 1px solid $color-amber-border;
+    background-color: $color-amber-bg;
+    padding: 1rem;
+    font-size: 0.875rem;
+    color: $color-amber-text;
+  }
+
+  .portalSection {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .sectionHeader {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .sectionTitle {
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: $color-text;
+  }
+
+  .sectionSub {
+    font-size: 0.75rem;
+    color: $color-text-muted;
+  }
+
+  .portalSearchWrap {
+    position: relative;
+    width: 100%;
+
+    @media (min-width: 640px) {
+      width: 16rem;
+    }
+  }
+
+  .searchIcon {
+    pointer-events: none;
+    position: absolute;
+    left: 0.75rem;
+    top: 50%;
+    height: 1rem;
+    width: 1rem;
+    transform: translateY(-50%);
+    color: $color-text-subtle;
+  }
+
+  .portalSearchInput {
+    background-color: $color-white;
+    padding-left: 2.25rem;
+    font-size: 0.75rem;
+  }
+
+  .cardSurface {
+    @include card;
+  }
+
+  .examGrid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+
+    @media (min-width: 768px) {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  .examCard {
+    @include card;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 1.5rem;
+  }
+
+  .examCardTop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .examDate {
+    font-size: 0.75rem;
+    color: $color-text-subtle;
+  }
+
+  .examTitle {
+    margin-top: 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+    color: $color-text;
+  }
+
+  .examMeta {
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    color: $color-text-muted;
+  }
+
+  .examActions {
+    margin-top: 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    border-top: 1px solid $color-border-light;
+    padding-top: 1rem;
+  }
+
+  .examPrimaryBtn {
+    flex: 1;
+  }
+
+  .summaryStack {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .kpiThreeGrid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+
+    @media (min-width: 640px) {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+
+  .kpiCard {
+    @include card;
+    padding: 1.25rem;
+  }
+
+  .kpiLabel {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: $color-text-muted;
+  }
+
+  .kpiValue {
+    margin-top: 0.5rem;
+    display: block;
+    font-size: 1.5rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: $color-text;
+  }
+
+  .kpiValuePrimary {
+    color: $color-primary;
+  }
+
+  .categoryStrip {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+
+    @media (min-width: 640px) {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+
+  .categoryTile {
+    @include card;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.875rem 1.25rem;
+    font-size: 0.75rem;
+  }
+
+  .categoryName {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: $color-text;
+  }
+
+  .categorySub {
+    color: $color-text-subtle;
+  }
+
+  .categoryTotal {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: $color-primary;
+  }
+
+  .balancesGrid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+
+    @media (min-width: 640px) {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    @media (min-width: 1024px) {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+
+  .balanceCard {
+    @include card;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem;
+  }
+
+  .balanceName {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: $color-text-muted;
+  }
+
+  .balanceHours {
+    margin-top: 0.25rem;
+    display: block;
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: $color-primary;
+  }
+
+  .employeeCard {
+    @include card;
+    padding: 1rem 1.25rem;
+    font-size: 0.75rem;
+  }
+
+  .employeeMeta {
+    margin-top: 0.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: $color-text-muted;
+  }
+
+  .tablePanel {
+    @include card;
+    overflow: hidden;
+  }
+
+  .filterBar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    border-bottom: 1px solid $color-border;
+    padding: 1rem 1.25rem;
+  }
+
+  .filterSearch {
+    position: relative;
+    min-width: 12.5rem;
+    flex: 1;
+  }
+
+  .filterSearchInput {
+    height: 2.25rem;
+    background-color: $color-surface-subtle;
+    padding-left: 2.25rem;
+    font-size: 0.75rem;
+
+    &:focus {
+      background-color: $color-white;
+    }
+  }
+
+  .dateInput {
+    height: 2.25rem;
+    width: auto;
+    font-size: 0.75rem;
+  }
+
+  .filterBadge {
+    display: flex;
+    height: 1rem;
+    min-width: 1rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: $radius-full;
+    background-color: $color-primary;
+    padding: 0 0.25rem;
+    font-size: 0.625rem;
+    font-weight: 600;
+    color: $color-white;
+  }
+
+  .popoverBody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .popoverHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .popoverTitle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: $color-text;
+  }
+
+  .clearLink {
+    border: none;
+    background: transparent;
+    padding: 0;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: $color-primary;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .choiceField {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .choiceLabel {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: $color-text-muted;
+  }
+
+  .choiceTrigger {
+    height: 2.25rem;
+    font-size: 0.75rem;
+  }
+
+  .tabsList {
+    height: 2.5rem;
+    background-color: rgba(226, 232, 240, 0.6);
+    padding: 0.25rem;
+  }
+
+  .tabTrigger {
+    font-size: 0.75rem;
+
+    @media (min-width: 640px) {
+      font-size: 0.875rem;
+    }
+  }
+
+  .balanceInfo {
+    min-width: 0;
+  }
+
+  .shrinkBtn {
+    flex-shrink: 0;
+  }
+
+  .valesHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .valesKpiValue {
+    margin-top: 0.75rem;
+    display: block;
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: $color-text;
+  }
+
+  .filterBtn {
+    height: 2.25rem;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .popoverPanel {
+    width: 18rem;
+    padding: 1rem;
+  }
+
+  .clearFilterBtn {
+    height: 2.25rem;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+    color: $color-text-muted;
+  }
+
+  .cellAmount {
+    color: $color-text;
+  }
+
+  .warningIcon {
+    margin-top: 0.125rem;
+    height: 1rem;
+    width: 1rem;
+    flex-shrink: 0;
+  }
+
+  .warningStrong {
+    font-weight: 600;
+  }
+
+  .dayWarnIcon {
+    height: 0.875rem;
+    width: 0.875rem;
+    color: $color-rose-solid;
+  }
+
+  .filterIcon {
+    height: 0.875rem;
+    width: 0.875rem;
+    color: $color-primary;
+  }
+
+  .calendarTitle {
+    font-size: 1rem;
+    font-weight: 600;
+    color: $color-text;
+  }
+
+  .calendarSub {
+    margin-top: 0.125rem;
+    font-size: 0.75rem;
+    color: $color-text-muted;
+  }
+
+  .pagination {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .cellStrong {
+    display: block;
+    font-weight: 500;
+    color: $color-text;
+  }
+
+  .cellSub {
+    font-size: 0.75rem;
+    color: $color-text-subtle;
+  }
+
+  .cellPrimary {
+    color: $color-primary;
+  }
+
+  .inlineBadgeRow {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .punchPanel {
+    @include card;
+    padding: 1.5rem;
+
+    @media (min-width: 640px) {
+      padding: 2rem;
+    }
+  }
+
+  .punchInner {
+    margin: 0 auto;
+    display: flex;
+    max-width: 42rem;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.5rem;
+    text-align: center;
+  }
+
+  .punchMainBtn {
+    height: 2.75rem;
+    padding: 0 2rem;
+  }
+
+  .punchSteps {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.75rem;
+    padding-top: 0.5rem;
+
+    @media (min-width: 640px) {
+      grid-template-columns: repeat(4, 1fr);
+    }
+  }
+
+  .punchTile {
+    border-radius: $radius-md;
+    border: 1px solid $color-border;
+    background-color: $color-surface-subtle;
+    padding: 0.75rem;
+    text-align: left;
+    transition: background-color 0.15s ease;
+    opacity: 0.65;
+  }
+
+  .punchTileDone {
+    border-color: $color-emerald-border;
+    background-color: $color-emerald-bg;
+    opacity: 1;
+  }
+
+  .punchTileNext {
+    border-color: $color-primary-border;
+    background-color: $color-primary-soft;
+    opacity: 1;
+
+    &:hover {
+      background-color: $color-primary-soft-hover;
+    }
+  }
+
+  .punchTileLabel {
+    display: block;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: $color-text-muted;
+  }
+
+  .punchTileTime {
+    margin-top: 0.25rem;
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: $color-text;
+  }
+
+  .calendarCard {
+    @include card;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.5rem;
+  }
+
+  .calendarLegend {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 0.75rem;
+    color: $color-text-muted;
+  }
+
+  .legendDotRow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .dotOk {
+    height: 0.625rem;
+    width: 0.625rem;
+    border-radius: $radius-full;
+    background-color: $color-emerald-dot;
+  }
+
+  .dotBlocked {
+    height: 0.625rem;
+    width: 0.625rem;
+    border-radius: $radius-full;
+    background-color: $color-rose-dot;
+  }
+
+  .calendarWarning {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    border-radius: $radius-lg;
+    border: 1px solid $color-rose-border;
+    background-color: $color-rose-bg;
+    padding: 0.75rem 1rem;
+    font-size: 0.75rem;
+    color: $color-rose-text;
+  }
+
+  .calendarGrid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+
+    @media (min-width: 640px) {
+      grid-template-columns: repeat(5, 1fr);
+    }
+
+    @media (min-width: 1024px) {
+      grid-template-columns: repeat(7, 1fr);
+    }
+  }
+
+  .dayBtn {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    border-radius: $radius-md;
+    border: 1px solid $color-border;
+    background-color: $color-surface-subtle;
+    padding: 0.625rem;
+    text-align: left;
+    transition:
+      background-color 0.12s ease,
+      border-color 0.12s ease;
+
+    &:hover {
+      background-color: $color-white;
+      border-color: $color-primary-border;
+    }
+  }
+
+  .dayBlocked {
+    border-color: $color-rose-border;
+    background-color: $color-rose-bg;
+
+    &:hover {
+      background-color: #ffe4e6;
+      border-color: $color-rose-border;
+    }
+  }
+
+  .dayUltrasound {
+    border-color: $color-sky-border;
+    background-color: $color-sky-bg;
+
+    &:hover {
+      background-color: #e0f2fe;
+      border-color: $color-sky-border;
+    }
+  }
+
+  .dayTop {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .dayNum {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: $color-text;
+  }
+
+  .dayKind {
+    margin-top: 0.25rem;
+    font-size: 0.625rem;
+    font-weight: 500;
+    color: $color-text-secondary;
+  }
+
+  .dayCount {
+    font-size: 0.625rem;
+    color: $color-text-subtle;
+  }
+
+  .dayStatusOk {
+    margin-top: 0.25rem;
+    font-size: 0.625rem;
+    font-weight: 600;
+    color: $color-emerald-text;
+  }
+
+  .dayStatusBlocked {
+    margin-top: 0.25rem;
+    font-size: 0.625rem;
+    font-weight: 600;
+    color: $color-rose-solid;
+  }
+
+  .agendaCard {
+    @include card;
+    padding: 1.5rem;
+  }
+
+  .agendaFilters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .agendaDoctorSelect {
+    min-width: 13.75rem;
+    flex: 1;
+  }
+
+  .slotsSection {
+    margin-top: 1.25rem;
+    border-top: 1px solid $color-border-light;
+    padding-top: 1rem;
+  }
+
+  .slotsLoading {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    color: $color-text-muted;
+  }
+
+  .slotsError {
+    font-size: 0.75rem;
+    color: $color-rose-solid;
+  }
+
+  .slotsEmpty {
+    font-size: 0.75rem;
+    color: $color-text-muted;
+  }
+
+  .slotList {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .slotChip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: $radius-md;
+    border: 1px solid $color-primary-border;
+    background-color: $color-primary-soft;
+    padding: 0.375rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: $color-primary;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+
+    &:hover {
+      background-color: $color-primary;
+      color: $color-white;
+    }
+  }
+}

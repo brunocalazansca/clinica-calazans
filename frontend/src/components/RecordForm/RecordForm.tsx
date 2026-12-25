@@ -1,0 +1,1207 @@
+import { useState, useEffect } from "react";
+import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { AlertTriangle, CheckCircle2, Loader2, Save, ShieldCheck, Upload } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/Dialog/Dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/Sheet/Sheet";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/Select/Select";
+import { Input } from "@/components/Input/Input";
+import { Button } from "@/components/Button/Button";
+import { Label } from "@/components/Label/Label";
+import { Textarea } from "@/components/Textarea/Textarea";
+import { Switch } from "@/components/Switch/Switch";
+import { ClockDisplay } from "@/components/ClockDisplay/ClockDisplay";
+import { ConfirmDialog } from "@/components/ConfirmDialog/ConfirmDialog";
+import { useClinic } from "@/lib/clinic-query";
+import {
+  leaveCoverage,
+  modules,
+  money,
+  overtime,
+  today,
+  totals,
+  type ClinicData,
+  type Row,
+  type Table,
+} from "@/lib/clinic";
+import {
+  getClinicMetrics,
+  getModuleRecords,
+  punchClock,
+  removeExamFile,
+  saveClinicRecord,
+  uploadExamFile,
+} from "@/lib/api";
+import { formatCurrencyInput, maskCpf, maskPhone, parseCurrencyInput } from "@/lib/masks";
+import { cn } from "@/lib/utils";
+import styles from "./RecordForm.module.scss";
+
+type Field = {
+  key: string;
+  label: string;
+  section?: string;
+  placeholder?: string;
+  type?: string;
+  mask?: "cpf" | "phone" | "currency";
+  options?: string[];
+  ref?: Table;
+  required?: boolean;
+};
+
+const patient: Field = {
+  key: "patient_id",
+  label: "Paciente",
+  section: "Vínculo",
+  ref: "patients",
+  required: true,
+};
+const doctor: Field = {
+  key: "doctor_id",
+  label: "Médico",
+  section: "Vínculo",
+  ref: "doctors",
+  required: true,
+};
+const employee: Field = {
+  key: "employee_id",
+  label: "Funcionário",
+  section: "Colaborador",
+  ref: "employees",
+  required: true,
+};
+
+export const fieldMap: Record<string, Field[]> = {
+  pacientes: [
+    {
+      key: "full_name",
+      label: "Nome completo",
+      section: "Identificação",
+      placeholder: "Ex.: Ana Paula Ferreira",
+      required: true,
+    },
+    {
+      key: "cpf",
+      label: "CPF",
+      section: "Identificação",
+      placeholder: "000.000.000-00",
+      mask: "cpf",
+      required: true,
+    },
+    { key: "birth_date", label: "Nascimento", section: "Identificação", type: "date" },
+    {
+      key: "phone",
+      label: "WhatsApp / Telefone",
+      section: "Contato",
+      placeholder: "(61) 99999-9999",
+      mask: "phone",
+    },
+    {
+      key: "email",
+      label: "E-mail",
+      section: "Contato",
+      placeholder: "paciente@email.com",
+      type: "email",
+    },
+    {
+      key: "profile_id",
+      label: "Conta do portal (opcional)",
+      section: "Acesso ao Portal",
+      ref: "profiles",
+    },
+  ],
+  medicos: [
+    {
+      key: "full_name",
+      label: "Nome completo",
+      section: "Dados do profissional",
+      placeholder: "Ex.: Dr. Roberto Mendes",
+      required: true,
+    },
+    {
+      key: "crm",
+      label: "CRM",
+      section: "Dados do profissional",
+      placeholder: "CRM-DF 12345",
+      required: true,
+    },
+    {
+      key: "specialty",
+      label: "Especialidade",
+      section: "Dados do profissional",
+      placeholder: "Ex.: Ultrassonografia",
+      required: true,
+    },
+    { key: "profile_id", label: "Conta vinculada (opcional)", section: "Acesso", ref: "profiles" },
+    { key: "active", label: "Médico ativo", section: "Acesso", type: "switch" },
+  ],
+  agenda: [
+    patient,
+    doctor,
+    {
+      key: "scheduled_date",
+      label: "Data",
+      section: "Atendimento",
+      type: "date",
+      required: true,
+    },
+    {
+      key: "scheduled_time",
+      label: "Horário",
+      section: "Atendimento",
+      type: "time",
+      required: true,
+    },
+    {
+      key: "exam_or_consult_type",
+      label: "Tipo",
+      section: "Atendimento",
+      options: ["Consulta", "Ultrassom", "Endoscopia", "Colonoscopia"],
+    },
+    {
+      key: "status",
+      label: "Status",
+      section: "Atendimento",
+      options: ["Solicitado", "Confirmado", "Em atendimento", "Concluído", "Cancelado"],
+    },
+    {
+      key: "notes",
+      label: "Observações",
+      section: "Detalhes",
+      placeholder: "Informações de preparo ou contato…",
+      type: "textarea",
+    },
+  ],
+  resultados: [
+    patient,
+    doctor,
+    {
+      key: "title",
+      label: "Nome do exame",
+      section: "Dados do laudo",
+      placeholder: "Ex.: Ultrassom Abdominal Total",
+      required: true,
+    },
+    {
+      key: "category",
+      label: "Categoria",
+      section: "Dados do laudo",
+      options: ["Laboratorial", "Ultrassom", "Endoscopia", "Colonoscopia"],
+    },
+    { key: "exam_date", label: "Data do exame", section: "Dados do laudo", type: "date", required: true },
+    {
+      key: "status",
+      label: "Status",
+      section: "Dados do laudo",
+      options: ["Em análise", "Disponível", "Entregue"],
+    },
+    {
+      key: "notes",
+      label: "Observações",
+      section: "Detalhes",
+      placeholder: "Anotações internas sobre o laudo…",
+      type: "textarea",
+    },
+  ],
+  procedimentos: [
+    {
+      key: "name",
+      label: "Nome do procedimento",
+      section: "Identificação",
+      placeholder: "Ex.: Hemograma Completo",
+      required: true,
+    },
+    {
+      key: "financial_category",
+      label: "Categoria financeira",
+      section: "Identificação",
+      options: ["Laboratorial", "Clínico", "Imagem"],
+    },
+    {
+      key: "price_cash",
+      label: "Valor em dinheiro",
+      section: "Tabela de preços",
+      type: "number",
+      mask: "currency",
+      required: true,
+    },
+    {
+      key: "price_card",
+      label: "Valor no cartão",
+      section: "Tabela de preços",
+      type: "number",
+      mask: "currency",
+      required: true,
+    },
+    { key: "active", label: "Procedimento ativo", section: "Disponibilidade", type: "switch" },
+  ],
+  financeiro: [
+    patient,
+    {
+      key: "exam_catalog_id",
+      label: "Procedimento",
+      section: "Atendimento",
+      ref: "exam_catalog",
+      required: true,
+    },
+    {
+      key: "payment_method",
+      label: "Forma de pagamento",
+      section: "Pagamento",
+      options: ["Dinheiro", "Cartão"],
+    },
+    {
+      key: "transaction_date",
+      label: "Data do recebimento",
+      section: "Pagamento",
+      type: "date",
+      required: true,
+    },
+    {
+      key: "notes",
+      label: "Observações",
+      section: "Detalhes",
+      placeholder: "Comprovante ou nota adicional…",
+      type: "textarea",
+    },
+  ],
+  caixa: [
+    {
+      key: "closing_date",
+      label: "Data do fechamento",
+      section: "Conferência do dia",
+      type: "date",
+      required: true,
+    },
+    {
+      key: "declared_cash",
+      label: "Conferido em dinheiro",
+      section: "Valores conferidos",
+      type: "number",
+      mask: "currency",
+      required: true,
+    },
+    {
+      key: "declared_card",
+      label: "Conferido em cartão",
+      section: "Valores conferidos",
+      type: "number",
+      mask: "currency",
+      required: true,
+    },
+    {
+      key: "notes",
+      label: "Observações do fechamento",
+      section: "Detalhes",
+      placeholder: "Justifique qualquer diferença se houver…",
+      type: "textarea",
+    },
+  ],
+  funcionarios: [
+    {
+      key: "full_name",
+      label: "Nome completo",
+      section: "Dados pessoais",
+      placeholder: "Ex.: Carla Mendes",
+      required: true,
+    },
+    {
+      key: "cpf",
+      label: "CPF",
+      section: "Dados pessoais",
+      placeholder: "000.000.000-00",
+      mask: "cpf",
+      required: true,
+    },
+    {
+      key: "email",
+      label: "E-mail",
+      section: "Dados pessoais",
+      placeholder: "colaborador@calazans.med.br",
+      type: "email",
+    },
+    {
+      key: "profile_id",
+      label: "Conta de acesso",
+      section: "Dados pessoais",
+      ref: "profiles",
+      required: true,
+    },
+    {
+      key: "job_title",
+      label: "Cargo",
+      section: "Contrato e remuneração",
+      placeholder: "Recepcionista",
+      required: true,
+    },
+    {
+      key: "base_salary",
+      label: "Salário base",
+      section: "Contrato e remuneração",
+      type: "number",
+      mask: "currency",
+      required: true,
+    },
+    {
+      key: "hire_date",
+      label: "Data de admissão",
+      section: "Contrato e remuneração",
+      type: "date",
+      required: true,
+    },
+    {
+      key: "expected_lunch_out",
+      label: "Saída padrão almoço",
+      section: "Jornada padrão (8h)",
+      type: "time",
+      required: true,
+    },
+    {
+      key: "expected_clock_out",
+      label: "Saída padrão expediente",
+      section: "Jornada padrão (8h)",
+      type: "time",
+      required: true,
+    },
+    { key: "active", label: "Funcionário ativo", section: "Jornada padrão (8h)", type: "switch" },
+  ],
+  folgas: [
+    employee,
+    { key: "off_date", label: "Data da folga", section: "Agendamento", type: "date", required: true },
+    {
+      key: "deduct_from_overtime",
+      label: "Abater 8h do banco de horas",
+      section: "Agendamento",
+      type: "switch",
+    },
+    {
+      key: "notes",
+      label: "Motivo / observações",
+      section: "Detalhes",
+      placeholder: "Informe o motivo da solicitação…",
+      type: "textarea",
+    },
+  ],
+  vales: [
+    employee,
+    {
+      key: "amount",
+      label: "Valor solicitado",
+      section: "Adiantamento",
+      type: "number",
+      mask: "currency",
+      required: true,
+    },
+    {
+      key: "request_date",
+      label: "Data da solicitação",
+      section: "Adiantamento",
+      type: "date",
+      required: true,
+    },
+    {
+      key: "reason",
+      label: "Motivo",
+      section: "Detalhes",
+      placeholder: "Descreva brevemente o motivo…",
+      type: "textarea",
+      required: true,
+    },
+  ],
+  horarios: [
+    doctor,
+    { key: "specific_date", label: "Data específica (opcional)", section: "Frequência", type: "date" },
+    {
+      key: "day_of_week",
+      label: "Dia recorrente",
+      section: "Frequência",
+      options: ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"],
+    },
+    { key: "start_time", label: "Início", section: "Janela de atendimento", type: "time", required: true },
+    { key: "end_time", label: "Fim", section: "Janela de atendimento", type: "time", required: true },
+    {
+      key: "service_type",
+      label: "Tipo de atendimento",
+      section: "Configuração",
+      options: ["Consulta", "Ultrassom", "Endoscopia", "Colonoscopia"],
+    },
+    {
+      key: "slot_duration_minutes",
+      label: "Duração (min)",
+      section: "Configuração",
+      type: "number",
+      required: true,
+    },
+    {
+      key: "has_ultrasound",
+      label: "Atendimento de ultrassom",
+      section: "Configuração",
+      type: "switch",
+    },
+    { key: "active", label: "Horário ativo", section: "Configuração", type: "switch" },
+  ],
+  usuarios: [
+    { key: "user_id", label: "Usuário", section: "Acesso", ref: "profiles", required: true },
+    {
+      key: "role",
+      label: "Perfil de permissão",
+      section: "Acesso",
+      options: ["admin", "recepcao", "medico", "paciente"],
+    },
+  ],
+  ponto: [
+    employee,
+    { key: "entry_date", label: "Data do ponto", section: "Ajuste manual", type: "date", required: true },
+    { key: "clock_in", label: "Entrada", section: "Marcações", type: "time" },
+    { key: "lunch_out", label: "Saída almoço", section: "Marcações", type: "time" },
+    { key: "lunch_in", label: "Retorno almoço", section: "Marcações", type: "time" },
+    { key: "clock_out", label: "Saída final", section: "Marcações", type: "time" },
+    {
+      key: "notes",
+      label: "Justificativa do ajuste",
+      section: "Auditoria",
+      placeholder: "Descreva o motivo da correção manual…",
+      type: "textarea",
+      required: true,
+    },
+  ],
+};
+
+export function RecordForm({
+  slug,
+  onClose,
+  record,
+  initialValues,
+}: {
+  slug: string | null;
+  onClose: () => void;
+  record?: Row | undefined;
+  initialValues?: Record<string, string | number | boolean | null> | undefined;
+}) {
+  const data = useClinic();
+  const query = useQueryClient();
+  const [values, setValues] = useState<Record<string, string | number | boolean | null>>({});
+  const [file, setFile] = useState<File | null>(null);
+  const [confirmCashClose, setConfirmCashClose] = useState(false);
+  const [punchingKind, setPunchingKind] = useState<string | null>(null);
+
+  const fields = (fieldMap[slug ?? ""] ?? []).filter(
+    (f) => !(slug === "agenda" && data.role === "paciente" && f.key === "status"),
+  );
+
+  useEffect(() => {
+    const defaults: Record<string, string | number | boolean | null> = {
+      status: slug === "agenda" ? "Solicitado" : slug === "resultados" ? "Em análise" : "Pendente",
+      payment_method: "Dinheiro",
+      financial_category: "Laboratorial",
+      category: "Laboratorial",
+      exam_or_consult_type: "Consulta",
+      active: true,
+      expected_lunch_out: "12:00",
+      expected_clock_out: "18:00",
+      job_title: "Recepcionista",
+      department: "Recepção",
+      daily_hours_target: 8,
+      slot_duration_minutes: 30,
+      service_type: "Consulta",
+      has_ultrasound: false,
+      deduct_from_overtime: false,
+    };
+    fields.forEach((f) => {
+      if (f.type === "date" && !["birth_date", "specific_date"].includes(f.key)) {
+        defaults[f.key] = today();
+      }
+      if (f.options && defaults[f.key] === undefined && f.key !== "day_of_week") {
+        defaults[f.key] = f.options[0] ?? "";
+      }
+    });
+    setValues({
+      ...defaults,
+      ...initialValues,
+      ...record,
+      ...(slug === "horarios" && record && record["day_of_week"] !== null
+        ? {
+            day_of_week:
+              ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"][
+                Number(record["day_of_week"])
+              ] ?? null,
+          }
+        : {}),
+    });
+    setFile(null);
+    setConfirmCashClose(false);
+  }, [slug, record, initialValues]);
+
+  // Proactive ultrasound coverage check for days off
+  const dayOffCoverage =
+    slug === "folgas" && values["off_date"]
+      ? leaveCoverage(data.rows, String(values["off_date"]))
+      : null;
+  const ultrasoundBlocked = Boolean(
+    dayOffCoverage && dayOffCoverage.ultrasound && !dayOffCoverage.available,
+  );
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      const module = modules.find((m) => m.slug === slug);
+      if (!module) throw new Error("Módulo não encontrado.");
+      const payload = Object.fromEntries(
+        fields.map((f) => [
+          f.key,
+          values[f.key] === "" || values[f.key] === "none" ? null : (values[f.key] ?? null),
+        ]),
+      );
+      if (slug === "financeiro") {
+        payload["amount"] = 0;
+        payload["financial_category"] = "Laboratorial";
+      }
+      if (slug === "agenda" && data.role === "paciente") payload["status"] = "Solicitado";
+      if (slug === "horarios") {
+        if (payload["day_of_week"] !== null) {
+          payload["day_of_week"] = [
+            "Domingo",
+            "Segunda",
+            "Terça",
+            "Quarta",
+            "Quinta",
+            "Sexta",
+            "Sábado",
+          ].indexOf(String(payload["day_of_week"]));
+        }
+        if (!payload["specific_date"] && payload["day_of_week"] === null) {
+          throw new Error("Escolha uma data específica ou um dia da semana recorrente.");
+        }
+      }
+      if (slug === "funcionarios") {
+        payload["department"] = "Recepção";
+        payload["daily_hours_target"] = 8;
+      }
+      if (slug === "folgas" && ultrasoundBlocked) {
+        throw new Error(
+          "Não é possível liberar folga neste dia pois há Ultrassom agendado e apenas 1 funcionária escalada.",
+        );
+      }
+      if (
+        file &&
+        (file.size > 20 * 1024 * 1024 ||
+          !["application/pdf", "image/jpeg", "image/png"].includes(file.type))
+      ) {
+        throw new Error("Envie um arquivo PDF, JPG ou PNG de até 20 MB.");
+      }
+      if (slug === "resultados" && !record && !file) {
+        throw new Error("Selecione o arquivo do laudo antes de salvar.");
+      }
+
+      if (data.demo) {
+        const row = { ...payload, id: record?.id ?? crypto.randomUUID() } as Row;
+        if (slug === "caixa") {
+          if (data.rows.cash_closings.some((c) => c["closing_date"] === payload["closing_date"])) {
+            throw new Error("O caixa desta data já foi fechado.");
+          }
+          const t = totals(
+            data.rows.financial_transactions.filter(
+              (t) => t["transaction_date"] === payload["closing_date"],
+            ),
+          );
+          Object.assign(row, {
+            closed_by_name: data.name,
+            system_total_cash: t.cash,
+            system_total_card: t.card,
+            created_at: new Date().toISOString(),
+          });
+        }
+        if (slug === "ponto") {
+          const e = data.rows.employees.find((e) => e.id === row["employee_id"]);
+          row["overtime_minutes"] = overtime(
+            String(row["lunch_out"] ?? "") || null,
+            String(row["clock_out"] ?? "") || null,
+            String(e?.["expected_lunch_out"] ?? "12:00"),
+            String(e?.["expected_clock_out"] ?? "18:00"),
+          );
+        }
+        if (slug === "financeiro") {
+          if (
+            data.rows.cash_closings.some((c) => c["closing_date"] === payload["transaction_date"])
+          ) {
+            throw new Error("O caixa desta data já foi fechado. Não é possível lançar entradas.");
+          }
+          const c = data.rows.exam_catalog.find((c) => c.id === values["exam_catalog_id"]);
+          row["amount"] = Number(
+            c?.[values["payment_method"] === "Dinheiro" ? "price_cash" : "price_card"] ?? 0,
+          );
+          row["financial_category"] = c?.["financial_category"] ?? "Laboratorial";
+        }
+        query.setQueryData<ClinicData>(["clinic"], (old) =>
+          old
+            ? {
+                ...old,
+                rows: {
+                  ...old.rows,
+                  [module.table]: record
+                    ? old.rows[module.table].map((r) => (r.id === record.id ? row : r))
+                    : [row, ...old.rows[module.table]],
+                },
+              }
+            : old,
+        );
+        return;
+      }
+
+      let path: string | undefined;
+      if (slug === "resultados" && file) {
+        const uploaded = await uploadExamFile(String(values["patient_id"]), file);
+        path = uploaded.file_path;
+        payload["file_path"] = path;
+      }
+      try {
+        await saveClinicRecord({
+          table: module.table,
+          values: payload,
+          ...(record ? { id: record.id } : {}),
+        });
+      } catch (e) {
+        if (path) await removeExamFile(path).catch(() => undefined);
+        throw e;
+      }
+    },
+    onSuccess: () => {
+      if (!data.demo) {
+        for (const key of ["clinic", "records", "metrics", "coverage", "slots"]) {
+          void query.invalidateQueries({ queryKey: [key] });
+        }
+      }
+      toast.success(
+        data.demo
+          ? "Registro atualizado na visualização."
+          : slug === "caixa"
+            ? "Fechamento de caixa concluído com sucesso."
+            : "Registro salvo com sucesso.",
+      );
+      setConfirmCashClose(false);
+      onClose();
+    },
+    onError: (e) => {
+      setConfirmCashClose(false);
+      toast.error(e.message);
+    },
+  });
+
+  const procedure = data.rows.exam_catalog.find((c) => c.id === values["exam_catalog_id"]);
+  const cashMetrics = useQuery({
+    queryKey: ["metrics", "cash-form", values["closing_date"]],
+    enabled: slug === "caixa" && !data.demo && Boolean(values["closing_date"]),
+    queryFn: () => getClinicMetrics(String(values["closing_date"])),
+  });
+  const cash = totals(
+    (data.demo ? data.rows.financial_transactions : (cashMetrics.data?.finance ?? [])).filter(
+      (r) => r["transaction_date"] === values["closing_date"],
+    ),
+  );
+
+  // Group fields by section for clean visual separation
+  const groupedSections: Array<{ title: string; fields: Field[] }> = [];
+  for (const field of fields) {
+    const title = field.section ?? "Informações";
+    const last = groupedSections[groupedSections.length - 1];
+    if (last && last.title === title) {
+      last.fields.push(field);
+    } else {
+      groupedSections.push({ title, fields: [field] });
+    }
+  }
+
+  // Quick Punch Dialog
+  if (slug === "punch") {
+    const me = data.rows.employees.find((e) => e["profile_id"] === data.userId);
+    const todayEntry = data.rows.time_entries.find(
+      (r) => r["employee_id"] === me?.id && r["entry_date"] === today(),
+    );
+    const steps: ReadonlyArray<readonly ["clock_in" | "lunch_out" | "lunch_in" | "clock_out", string]> = [
+      ["clock_in", "Entrada"],
+      ["lunch_out", "Saída almoço"],
+      ["lunch_in", "Retorno almoço"],
+      ["clock_out", "Saída final"],
+    ];
+    const nextStep = steps.find(([k]) => !todayEntry?.[k])?.[0] ?? null;
+
+    return (
+      <Dialog open onOpenChange={(v) => !v && onClose()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Registrar ponto</DialogTitle>
+            <DialogDescription>Siga a ordem das marcações da sua jornada.</DialogDescription>
+          </DialogHeader>
+          <div className={styles.punchBody}>
+            <ClockDisplay centered />
+            <div className={styles.punchGrid}>
+              {steps.map(([kind, label]) => {
+                const done = Boolean(todayEntry?.[kind]);
+                const isNext = nextStep === kind;
+                return (
+                  <Button
+                    key={kind}
+                    variant={isNext ? "default" : "outline"}
+                    disabled={Boolean(punchingKind) || done}
+                    className={styles.punchBtn}
+                    onClick={async () => {
+                      setPunchingKind(kind);
+                      try {
+                        if (data.demo) {
+                          toast.success(`${label} registrada com sucesso.`);
+                        } else {
+                          await punchClock(kind);
+                          void query.invalidateQueries({ queryKey: ["clinic"] });
+                          toast.success(`${label} registrada com sucesso.`);
+                        }
+                        onClose();
+                      } catch (e) {
+                        toast.error(
+                          e instanceof Error ? e.message : "Não foi possível registrar o ponto.",
+                        );
+                      } finally {
+                        setPunchingKind(null);
+                      }
+                    }}
+                  >
+                    {punchingKind === kind ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : done ? (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                    ) : null}
+                    {label}
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  const sheetTitle = record
+    ? "Editar registro"
+    : (modules.find((m) => m.slug === slug)?.action ?? "Novo registro");
+
+  const cashDiffCash = Number(values["declared_cash"] ?? 0) - cash.cash;
+  const cashDiffCard = Number(values["declared_card"] ?? 0) - cash.card;
+
+  return (
+    <>
+      <Sheet open={Boolean(slug)} onOpenChange={(v) => !v && onClose()}>
+        <SheetContent className={styles.sheetContent}>
+          <SheetHeader className={styles.sheetHeader}>
+            <SheetTitle>{sheetTitle}</SheetTitle>
+            <SheetDescription>Preencha os campos obrigatórios (*) para concluir.</SheetDescription>
+          </SheetHeader>
+
+          <form
+            id="clinic-record-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (slug === "caixa") {
+                setConfirmCashClose(true);
+                return;
+              }
+              mutation.mutate();
+            }}
+            className={styles.form}
+          >
+            <div className={styles.formBody}>
+              {groupedSections.map((group, idx) => (
+                <div
+                  key={`${group.title}-${idx}`}
+                  className={cn(idx > 0 && styles.sectionDivider)}
+                >
+                  <h3 className={styles.sectionTitle}>{group.title}</h3>
+                  <div className={styles.fieldsGrid}>
+                    {group.fields.map((f) => (
+                      <div
+                        key={f.key}
+                        className={cn(
+                          styles.field,
+                          (f.type === "textarea" || f.type === "switch") && styles.fieldFull,
+                        )}
+                      >
+                        {f.type === "switch" ? (
+                          <div className={styles.switchBox}>
+                            <Label htmlFor={f.key}>{f.label}</Label>
+                            <Switch
+                              id={f.key}
+                              checked={Boolean(values[f.key])}
+                              onCheckedChange={(v) => setValues({ ...values, [f.key]: v })}
+                            />
+                          </div>
+                        ) : (
+                          <>
+                            <Label htmlFor={f.key}>
+                              {f.label}
+                              {f.required && <span className={styles.requiredMark}>*</span>}
+                            </Label>
+                            {f.ref ? (
+                              <ReferenceSelect
+                                field={f}
+                                value={String(values[f.key] ?? "")}
+                                onChange={(v) => setValues({ ...values, [f.key]: v })}
+                              />
+                            ) : f.options ? (
+                              <Select
+                                value={String(values[f.key] ?? "")}
+                                onValueChange={(v) => setValues({ ...values, [f.key]: v })}
+                                required={f.required ?? false}
+                              >
+                                <SelectTrigger id={f.key}>
+                                  <SelectValue placeholder="Selecione" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {f.options.map((o) => (
+                                    <SelectItem key={o} value={o}>
+                                      {o}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            ) : f.type === "textarea" ? (
+                              <Textarea
+                                id={f.key}
+                                rows={3}
+                                placeholder={f.placeholder}
+                                value={String(values[f.key] ?? "")}
+                                required={f.required ?? false}
+                                onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+                              />
+                            ) : f.mask === "currency" ? (
+                              <div className={styles.currencyWrap}>
+                                <span className={styles.currencyPrefix}>R$</span>
+                                <Input
+                                  id={f.key}
+                                  inputMode="numeric"
+                                  placeholder="0,00"
+                                  required={f.required ?? false}
+                                  className={styles.currencyInput}
+                                  value={formatCurrencyInput(values[f.key])}
+                                  onChange={(e) =>
+                                    setValues({
+                                      ...values,
+                                      [f.key]: parseCurrencyInput(e.target.value),
+                                    })
+                                  }
+                                />
+                              </div>
+                            ) : (
+                              <Input
+                                id={f.key}
+                                type={f.mask ? "text" : (f.type ?? "text")}
+                                placeholder={f.placeholder}
+                                required={f.required ?? false}
+                                min={f.type === "number" ? 0 : undefined}
+                                step={f.type === "number" ? "1" : undefined}
+                                value={String(values[f.key] ?? "")}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  const next =
+                                    f.mask === "cpf"
+                                      ? maskCpf(raw)
+                                      : f.mask === "phone"
+                                        ? maskPhone(raw)
+                                        : f.type === "number"
+                                          ? Number(raw)
+                                          : raw;
+                                  setValues({ ...values, [f.key]: next });
+                                }}
+                              />
+                            )}
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+
+              {slug === "resultados" && (
+                <div className={styles.uploadZone}>
+                  <div className={styles.uploadHeader}>
+                    <Upload className="h-4 w-4" />
+                    <Label htmlFor="exam-file">Arquivo do laudo (PDF, JPG ou PNG)</Label>
+                  </div>
+                  <Input
+                    id="exam-file"
+                    type="file"
+                    accept="application/pdf,image/jpeg,image/png"
+                    className={styles.uploadInput}
+                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                    required={!record}
+                  />
+                  <p className={styles.uploadHint}>
+                    Máximo 20 MB · Armazenamento privado com acesso restrito ao paciente e equipe.
+                  </p>
+                </div>
+              )}
+
+              {slug === "financeiro" && procedure && (
+                <div className={styles.summaryBox}>
+                  <div className={styles.summaryTop}>
+                    <span>
+                      {String(procedure["financial_category"])} · {String(values["payment_method"])}
+                    </span>
+                    <span className={styles.summaryTag}>Preço automático</span>
+                  </div>
+                  <strong className={styles.summaryPrice}>
+                    {money(
+                      procedure[
+                        values["payment_method"] === "Dinheiro" ? "price_cash" : "price_card"
+                      ],
+                    )}
+                  </strong>
+                </div>
+              )}
+
+              {slug === "caixa" && (
+                <div className={styles.cashBox}>
+                  <div className={styles.cashRow}>
+                    <span>Dinheiro no sistema</span>
+                    <div>
+                      <strong>{money(cash.cash)}</strong>
+                      <span className={cashDiffCash === 0 ? styles.cashDiffOk : styles.cashDiffError}>
+                        ({cashDiffCash >= 0 ? "+" : ""}
+                        {money(cashDiffCash)})
+                      </span>
+                    </div>
+                  </div>
+                  <div className={styles.cashRow}>
+                    <span>Cartão no sistema</span>
+                    <div>
+                      <strong>{money(cash.card)}</strong>
+                      <span className={cashDiffCard === 0 ? styles.cashDiffOk : styles.cashDiffError}>
+                        ({cashDiffCard >= 0 ? "+" : ""}
+                        {money(cashDiffCard)})
+                      </span>
+                    </div>
+                  </div>
+                  <p className={styles.cashNote}>
+                    Responsável: <strong>{data.name}</strong>. Após fechar, não será possível lançar
+                    novos recebimentos nesta data.
+                  </p>
+                </div>
+              )}
+
+              {slug === "folgas" && ultrasoundBlocked && (
+                <div role="alert" className={styles.alertBox}>
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div>
+                    <strong className={styles.alertTitle}>Folga bloqueada nesta data</strong>
+                    <p className={styles.alertText}>
+                      Não é possível liberar folga neste dia pois há Ultrassom agendado e apenas 1
+                      funcionária escalada.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {slug === "folgas" && !ultrasoundBlocked && (
+                <div className={styles.hintBox}>
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
+                  <span>
+                    {dayOffCoverage?.ultrasound
+                      ? `Dia de Ultrassom com ${dayOffCoverage.remaining} funcionárias escaladas · cobertura garantida.`
+                      : "Cobertura verificada. A aprovação final será confirmada pela gerência."}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className={styles.formFooter}>
+              <Button type="button" variant="outline" onClick={onClose} disabled={mutation.isPending}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={
+                  mutation.isPending ||
+                  ultrasoundBlocked ||
+                  (slug === "caixa" && !data.demo && (cashMetrics.isPending || cashMetrics.isError))
+                }
+              >
+                {mutation.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Salvando…
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-4 w-4" />
+                    {slug === "caixa" ? "Fechar caixa" : "Salvar registro"}
+                  </>
+                )}
+              </Button>
+            </div>
+          </form>
+        </SheetContent>
+      </Sheet>
+
+      {/* Critical Confirmation Dialog for Cash Closing */}
+      <ConfirmDialog
+        open={confirmCashClose}
+        onOpenChange={setConfirmCashClose}
+        title="Confirmar fechamento de caixa?"
+        description={`Você está encerrando o caixa de ${String(values["closing_date"] ?? "")} com ${money(values["declared_cash"])} em dinheiro e ${money(values["declared_card"])} em cartão. Esta ação bloqueia novos lançamentos nesta data.`}
+        confirmLabel="Confirmar fechamento"
+        loading={mutation.isPending}
+        onConfirm={() => mutation.mutate()}
+      />
+    </>
+  );
+}
+
+function ReferenceSelect({
+  field,
+  value,
+  onChange,
+}: {
+  field: Field;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const data = useClinic();
+  const query = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+
+  const result = useQuery({
+    queryKey: ["reference", field.ref, search, page],
+    enabled: !data.demo,
+    queryFn: () =>
+      getModuleRecords({
+        table: field.ref!,
+        q: search,
+        page,
+        date: "",
+        month: "",
+        status: "",
+        category: "",
+        payment: "",
+        employee: "",
+        size: 25,
+      }),
+  });
+
+  const candidates = data.demo
+    ? data.rows[field.ref!].filter((r) =>
+        String(r["full_name"] ?? r["name"] ?? "")
+          .toLowerCase()
+          .includes(search.toLowerCase()),
+      )
+    : (result.data?.rows ?? []);
+
+  const selected = data.rows[field.ref!].find((r) => r.id === value);
+  const rows =
+    selected && !candidates.some((r) => r.id === selected.id)
+      ? [selected, ...candidates]
+      : candidates;
+
+  return (
+    <Select
+      value={value}
+      onValueChange={(next) => {
+        const picked = rows.find((row) => row.id === next);
+        if (picked && field.ref) {
+          const table = field.ref;
+          query.setQueryData<ClinicData>(["clinic"], (old) =>
+            old
+              ? {
+                  ...old,
+                  rows: {
+                    ...old.rows,
+                    [table]: old.rows[table].some((row) => row.id === picked.id)
+                      ? old.rows[table].map((row) => (row.id === picked.id ? picked : row))
+                      : [picked, ...old.rows[table]],
+                  },
+                }
+              : old,
+          );
+        }
+        onChange(next);
+      }}
+      required={field.required ?? false}
+    >
+      <SelectTrigger id={field.key}>
+        <SelectValue placeholder="Selecione" />
+      </SelectTrigger>
+      <SelectContent>
+        <div className={styles.refSearch}>
+          <Input
+            aria-label={`Buscar ${field.label}`}
+            placeholder="Buscar por nome…"
+            className="h-8 text-xs"
+            value={search}
+            onKeyDown={(e) => e.stopPropagation()}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+        {rows
+          .filter(
+            (r) =>
+              !(field.ref === "employees" && data.role !== "admin") ||
+              r["profile_id"] === data.userId,
+          )
+          .filter((r) => !["exam_catalog", "doctors"].includes(field.ref ?? "") || r["active"])
+          .map((r) => (
+            <SelectItem key={r.id} value={r.id}>
+              {String(r["full_name"] ?? r["name"] ?? r["email"] ?? r.id)}
+            </SelectItem>
+          ))}
+        {!data.demo && result.isPending && <p className={styles.refNote}>Carregando opções…</p>}
+        {!data.demo && result.isError && (
+          <p role="alert" className={styles.refError}>
+            Não foi possível carregar as opções.
+          </p>
+        )}
+        {!field.required && <SelectItem value="none">Sem vínculo</SelectItem>}
+        {!data.demo && (result.data?.count ?? 0) > 25 && (
+          <div className={styles.refPages}>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={page === 1}
+              onClick={() => setPage(page - 1)}
+            >
+              Anterior
+            </Button>
+            <span>Pág. {page}</span>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={page * 25 >= (result.data?.count ?? 0)}
+              onClick={() => setPage(page + 1)}
+            >
+              Próxima
+            </Button>
+          </div>
+        )}
+      </SelectContent>
+    </Select>
+  );
+}

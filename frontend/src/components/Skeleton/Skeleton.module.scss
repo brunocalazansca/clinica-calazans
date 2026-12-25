@@ -1,0 +1,19 @@
+@use "@/styles/tokens" as *;
+
+@keyframes skeletonPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@layer components {
+  .skeleton {
+    border-radius: $radius-md;
+    background-color: $color-primary-soft;
+    animation: skeletonPulse 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+}

@@ -8,51 +8,52 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
-import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as ModuleRouteImport } from './routes/$module'
-import { Route as LoginRouteImport } from './routes/login'
-import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as rootRouteImport } from './routes/Root/Root'
+import { Route as IndexIndexRouteImport } from './routes/Index/Index'
+import { Route as ModuleModuleRouteImport } from './routes/Module/Module'
+import { Route as LoginLoginRouteImport } from './routes/Login/Login'
+import { Route as ResetPasswordResetPasswordRouteImport } from './routes/ResetPassword/ResetPassword'
 
-const IndexRoute = IndexRouteImport.update({
+const IndexIndexRoute = IndexIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ModuleRoute = ModuleRouteImport.update({
+const ModuleModuleRoute = ModuleModuleRouteImport.update({
   id: '/$module',
   path: '/$module',
   getParentRoute: () => rootRouteImport,
 } as any)
-const LoginRoute = LoginRouteImport.update({
+const LoginLoginRoute = LoginLoginRouteImport.update({
   id: '/login',
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ResetPasswordRoute = ResetPasswordRouteImport.update({
-  id: '/reset-password',
-  path: '/reset-password',
-  getParentRoute: () => rootRouteImport,
-} as any)
+const ResetPasswordResetPasswordRoute =
+  ResetPasswordResetPasswordRouteImport.update({
+    id: '/reset-password',
+    path: '/reset-password',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/$module': typeof ModuleRoute
-  '/login': typeof LoginRoute
-  '/reset-password': typeof ResetPasswordRoute
+  '/': typeof IndexIndexRoute
+  '/$module': typeof ModuleModuleRoute
+  '/login': typeof LoginLoginRoute
+  '/reset-password': typeof ResetPasswordResetPasswordRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/$module': typeof ModuleRoute
-  '/login': typeof LoginRoute
-  '/reset-password': typeof ResetPasswordRoute
+  '/': typeof IndexIndexRoute
+  '/$module': typeof ModuleModuleRoute
+  '/login': typeof LoginLoginRoute
+  '/reset-password': typeof ResetPasswordResetPasswordRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/$module': typeof ModuleRoute
-  '/login': typeof LoginRoute
-  '/reset-password': typeof ResetPasswordRoute
+  '/': typeof IndexIndexRoute
+  '/$module': typeof ModuleModuleRoute
+  '/login': typeof LoginLoginRoute
+  '/reset-password': typeof ResetPasswordResetPasswordRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -63,10 +64,10 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  ModuleRoute: typeof ModuleRoute
-  LoginRoute: typeof LoginRoute
-  ResetPasswordRoute: typeof ResetPasswordRoute
+  IndexIndexRoute: typeof IndexIndexRoute
+  ModuleModuleRoute: typeof ModuleModuleRoute
+  LoginLoginRoute: typeof LoginLoginRoute
+  ResetPasswordResetPasswordRoute: typeof ResetPasswordResetPasswordRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -75,38 +76,38 @@ declare module '@tanstack/react-router' {
       id: '/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+      preLoaderRoute: typeof IndexIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/$module': {
       id: '/$module'
       path: '/$module'
       fullPath: '/$module'
-      preLoaderRoute: typeof ModuleRouteImport
+      preLoaderRoute: typeof ModuleModuleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
       id: '/login'
       path: '/login'
       fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
+      preLoaderRoute: typeof LoginLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
       id: '/reset-password'
       path: '/reset-password'
       fullPath: '/reset-password'
-      preLoaderRoute: typeof ResetPasswordRouteImport
+      preLoaderRoute: typeof ResetPasswordResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  ModuleRoute: ModuleRoute,
-  LoginRoute: LoginRoute,
-  ResetPasswordRoute: ResetPasswordRoute,
+  IndexIndexRoute: IndexIndexRoute,
+  ModuleModuleRoute: ModuleModuleRoute,
+  LoginLoginRoute: LoginLoginRoute,
+  ResetPasswordResetPasswordRoute: ResetPasswordResetPasswordRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

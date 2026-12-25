@@ -1,0 +1,41 @@
+@use "@/styles/tokens" as *;
+
+@layer components {
+  .input {
+    display: flex;
+    height: 2.25rem;
+    width: 100%;
+    border-radius: $radius-md;
+    border: 1px solid $color-input-border;
+    background-color: $color-white;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.875rem;
+    color: $color-text;
+    box-shadow: $shadow-xs;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease,
+      background-color 0.15s ease;
+
+    &::placeholder {
+      color: $color-text-subtle;
+    }
+
+    &:focus-visible {
+      @include focus-ring;
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+
+    &::file-selector-button {
+      border: 0;
+      background: transparent;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: $color-primary;
+    }
+  }
+}

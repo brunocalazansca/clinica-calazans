@@ -1,0 +1,47 @@
+@use "@/styles/tokens" as *;
+
+@layer components {
+  .person {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+  }
+
+  .avatar {
+    display: flex;
+    height: 2rem;
+    width: 2rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: $radius-full;
+    background-color: $color-primary-soft;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: $color-primary;
+  }
+
+  .info {
+    min-width: 0;
+    line-height: 1.25;
+  }
+
+  .name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: $color-text;
+  }
+
+  .sub {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.75rem;
+    color: $color-text-subtle;
+  }
+}

@@ -1,0 +1,323 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
+import {
+  getSession,
+  resetPasswordForEmail,
+  signInWithOAuth,
+  signInWithPassword,
+  signUp,
+} from "@/lib/api";
+import { Brand } from "@/components/Brand/Brand";
+import { Button } from "@/components/Button/Button";
+import { Input } from "@/components/Input/Input";
+import { Label } from "@/components/Label/Label";
+import { clinicHead } from "@/lib/clinic-head";
+import styles from "./Login.module.scss";
+
+export const Route = createFileRoute("/login")({
+  head: () =>
+    clinicHead("Acesso", "Entre na sua conta ou cadastre-se para acessar o portal do paciente."),
+  component: LoginPage,
+});
+
+function GoogleMark() {
+  return (
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+      />
+    </svg>
+  );
+}
+
+function LoginPage() {
+  const navigate = useNavigate();
+  const query = useQueryClient();
+  const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    setReady(true);
+    void getSession().then((session) => {
+      if (session) void navigate({ to: "/", replace: true });
+    });
+  }, [navigate]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      if (mode === "forgot") {
+        await resetPasswordForEmail(email);
+        setMessage(
+          "Se houver uma conta com este e-mail, você receberá um link para redefinir a senha.",
+        );
+      } else if (mode === "signup") {
+        const data = await signUp({ email, password, full_name: name });
+        if (!data.token) {
+          setMessage(
+            "Confira seu e-mail e confirme o cadastro antes de entrar. Novas contas recebem acesso de paciente.",
+          );
+        } else {
+          query.clear();
+          await navigate({ to: "/", replace: true });
+        }
+      } else {
+        await signInWithPassword(email, password);
+        query.clear();
+        await navigate({ to: "/", replace: true });
+      }
+    } catch (e) {
+      setError(
+        e instanceof Error && e.message.includes("Invalid login")
+          ? "E-mail ou senha incorretos."
+          : e instanceof Error && e.message.includes("Email not confirmed")
+            ? "Confirme seu e-mail antes de entrar."
+            : e instanceof Error && e.message
+              ? e.message
+              : "Não foi possível concluir. Confira seus dados e tente novamente.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function social(provider: "google" | "sso") {
+    setBusy(true);
+    setError("");
+    try {
+      await signInWithOAuth(provider);
+    } catch {
+      setError("Não foi possível entrar com este serviço. Tente novamente.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={styles.layout} data-testid={ready ? "auth-ready" : "auth-loading"}>
+      <aside className={styles.aside}>
+        <Brand variant="auth" />
+        <div className={styles.story}>
+          <span className={styles.eyebrow}>Calazans Medicina e Diagnóstico</span>
+          <h1 className={styles.headline}>
+            Mais organização.
+            <br />
+            Mais tempo para cuidar.
+          </h1>
+          <p className={styles.lead}>
+            Um espaço seguro para conectar pacientes, equipe de recepção e corpo clínico em cada
+            etapa do cuidado.
+          </p>
+          <div className={styles.securityBox}>
+            <ShieldCheck className={styles.securityIcon} />
+            <span>
+              Resultados de exames e dados clínicos acessíveis somente a usuários autorizados.
+            </span>
+          </div>
+        </div>
+        <small className={styles.copyright}>© 2026 Calazans Medicina e Diagnóstico</small>
+      </aside>
+
+      <main className={styles.main}>
+        <div className={styles.mobileBrand}>
+          <Brand variant="auth" />
+        </div>
+        <section className={styles.card}>
+          <Link to="/" className={styles.backLink}>
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Voltar ao sistema
+          </Link>
+
+          <div className={styles.header}>
+            <h2 className={styles.title}>
+              {mode === "signup"
+                ? "Crie sua conta"
+                : mode === "forgot"
+                  ? "Recupere seu acesso"
+                  : "Bem-vindo de volta"}
+            </h2>
+            <p className={styles.subtitle}>
+              {mode === "signup"
+                ? "Cadastre-se para acessar seus exames e agendamentos."
+                : mode === "forgot"
+                  ? "Enviaremos um link para definir uma nova senha."
+                  : "Entre com suas credenciais para continuar."}
+            </p>
+          </div>
+
+          {mode !== "forgot" && (
+            <div className={styles.socialStack}>
+              <Button
+                type="button"
+                variant="outline"
+                className={styles.googleBtn}
+                disabled={busy}
+                onClick={() => {
+                  void social("google");
+                }}
+              >
+                <GoogleMark />
+                Continuar com Google
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className={styles.ssoBtn}
+                disabled={busy}
+                onClick={() => {
+                  void social("sso");
+                }}
+              >
+                <ShieldCheck className={styles.ssoIcon} />
+                Acesso corporativo
+              </Button>
+              <div className={styles.divider}>
+                <div className={styles.dividerLineWrap}>
+                  <span className={styles.dividerLine} />
+                </div>
+                <div className={styles.dividerTextWrap}>
+                  <span className={styles.dividerText}>ou use seu e-mail</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={submit} className={styles.form}>
+            {mode === "signup" && (
+              <div className={styles.field}>
+                <Label htmlFor="full-name" className={styles.label}>
+                  Nome completo
+                </Label>
+                <Input
+                  id="full-name"
+                  placeholder="Ex.: Maria Clara Souza"
+                  autoComplete="name"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+            )}
+
+            <div className={styles.field}>
+              <Label htmlFor="email" className={styles.label}>
+                E-mail
+              </Label>
+              <Input
+                id="email"
+                type="email"
+                placeholder="nome@calazans.med.br"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+
+            {mode !== "forgot" && (
+              <div className={styles.field}>
+                <div className={styles.fieldRow}>
+                  <Label htmlFor="password" className={styles.label}>
+                    Senha
+                  </Label>
+                  {mode === "login" && (
+                    <button
+                      type="button"
+                      className={styles.inlineLink}
+                      onClick={() => {
+                        setMode("forgot");
+                        setMessage("");
+                        setError("");
+                      }}
+                    >
+                      Esqueci minha senha
+                    </button>
+                  )}
+                </div>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="••••••••"
+                  minLength={6}
+                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+            )}
+
+            {message && (
+              <p role="status" className={styles.statusMsg}>
+                {message}
+              </p>
+            )}
+
+            {error && (
+              <p role="alert" className={styles.errorMsg}>
+                {error}
+              </p>
+            )}
+
+            <Button type="submit" disabled={busy} className={styles.submitBtn}>
+              {busy ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Aguarde…
+                </>
+              ) : (
+                <>
+                  {mode === "signup"
+                    ? "Criar conta"
+                    : mode === "forgot"
+                      ? "Enviar link"
+                      : "Entrar"}
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </Button>
+          </form>
+
+          <div className={styles.footer}>
+            {mode === "login" ? "Ainda não tem uma conta? " : ""}
+            <button
+              type="button"
+              className={styles.switchBtn}
+              onClick={() => {
+                setMode(mode === "login" ? "signup" : "login");
+                setMessage("");
+                setError("");
+              }}
+            >
+              {mode === "login" ? "Criar conta" : "Voltar para entrar"}
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

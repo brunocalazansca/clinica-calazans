@@ -1,0 +1,15 @@
+@use "@/styles/tokens" as *;
+
+@layer components {
+  .content {
+    z-index: 50;
+    width: 18rem;
+    border-radius: $radius-lg;
+    border: 1px solid $color-border;
+    background-color: $color-white;
+    padding: 1rem;
+    color: $color-text;
+    box-shadow: $shadow-md;
+    outline: none;
+  }
+}

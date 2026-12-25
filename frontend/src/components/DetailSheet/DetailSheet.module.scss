@@ -1,0 +1,63 @@
+@use "@/styles/tokens" as *;
+
+@layer components {
+  .content {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    gap: 0;
+    overflow-y: auto;
+    background-color: $color-white;
+    padding: 0;
+
+    @media (min-width: 640px) {
+      max-width: 28rem;
+    }
+  }
+
+  .header {
+    border-bottom: 1px solid $color-border;
+    padding: 1.25rem 1.5rem;
+    text-align: left;
+  }
+
+  .list {
+    flex: 1;
+    padding: 0.5rem 1.5rem;
+  }
+
+  .item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.875rem 0;
+    border-bottom: 1px solid $color-border-light;
+
+    &:last-child {
+      border-bottom: 0;
+    }
+  }
+
+  .itemLabel {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: $color-text-subtle;
+  }
+
+  .itemValue {
+    font-size: 0.875rem;
+    color: $color-text;
+  }
+
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    border-top: 1px solid $color-border;
+    background-color: $color-surface-subtle;
+    padding: 1rem 1.5rem;
+  }
+}

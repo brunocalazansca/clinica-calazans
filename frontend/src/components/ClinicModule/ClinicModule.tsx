@@ -1,0 +1,2018 @@
+import { useState, type ReactNode } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { motion } from "framer-motion";
+import {
+  AlertTriangle,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  Clock3,
+  Download,
+  Eye,
+  FileText,
+  Filter,
+  Loader2,
+  Pencil,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  X,
+  XCircle,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/Button/Button";
+import { Input } from "@/components/Input/Input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/Popover/Popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/Select/Select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/Tabs/Tabs";
+import { Person } from "@/components/Person/Person";
+import { ConfirmDialog } from "@/components/ConfirmDialog/ConfirmDialog";
+import {
+  DataTable,
+  type DataColumn,
+  type RowMenuAction,
+} from "@/components/DataTable/DataTable";
+import { DetailSheet } from "@/components/DetailSheet/DetailSheet";
+import { EmptyState } from "@/components/EmptyState/EmptyState";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton/LoadingSkeleton";
+import { PageHeader } from "@/components/PageHeader/PageHeader";
+import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
+import { ClockDisplay } from "@/components/ClockDisplay/ClockDisplay";
+import { RecordForm } from "@/components/RecordForm/RecordForm";
+import { resolveName, useClinic } from "@/lib/clinic-query";
+import {
+  canWrite,
+  hours,
+  leaveCoverage,
+  modules,
+  money,
+  scheduleMatches,
+  today,
+  totals,
+  type Row,
+} from "@/lib/clinic";
+import {
+  deleteClinicRecord,
+  getAvailableSlots,
+  getClinicMetrics,
+  getExamFileUrl,
+  getLeaveCalendar,
+  getModuleRecords,
+  punchClock,
+  saveClinicRecord,
+} from "@/lib/api";
+import { maskCpfPreview } from "@/lib/masks";
+import { cn } from "@/lib/utils";
+import styles from "./ClinicModule.module.scss";
+
+export type Filters = {
+  q?: string | undefined;
+  date?: string | undefined;
+  month?: string | undefined;
+  status?: string | undefined;
+  category?: string | undefined;
+  payment?: string | undefined;
+  employee?: string | undefined;
+  page?: number | undefined;
+};
+
+const WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const FINANCE_TABS = ["financeiro", "caixa", "procedimentos"] as const;
+const TEAM_TIME_TABS = ["ponto", "horas", "folgas"] as const;
+const DOCTOR_TABS = ["medicos", "horarios"] as const;
+
+function Choice({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className={styles.choiceField}>
+      <span className={styles.choiceLabel}>{label}</span>
+      <Select value={value || "all"} onValueChange={(v) => onChange(v === "all" ? "" : v)}>
+        <SelectTrigger aria-label={label} className={styles.choiceTrigger}>
+          <SelectValue placeholder={label} />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">Todos</SelectItem>
+          {options.map((v) => (
+            <SelectItem key={v} value={v}>
+              {v}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+export function ClinicModule({
+  slug,
+  filters,
+  onFilter,
+}: {
+  slug: string;
+  filters: Filters;
+  onFilter: (f: Filters) => void;
+}) {
+  const data = useClinic();
+  const query = useQueryClient();
+  const navigate = useNavigate();
+
+  const info = modules.find((m) => m.slug === slug)!;
+  const table = info.table;
+
+  const [form, setForm] = useState<string | null>(null);
+  const [record, setRecord] = useState<Row | undefined>();
+  const [formInitial, setFormInitial] = useState<
+    Record<string, string | number | boolean | null> | undefined
+  >();
+  const [detailRow, setDetailRow] = useState<Row | null>(null);
+  const [deleting, setDeleting] = useState<Row | null>(null);
+  const [rejecting, setRejecting] = useState<Row | null>(null);
+  const [busyRowId, setBusyRowId] = useState<string | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+  const [showAgendaSlots, setShowAgendaSlots] = useState(false);
+
+  const page = Math.max(1, filters.page ?? 1);
+  const date = filters.date ?? (["financeiro", "caixa", "agenda"].includes(slug) ? today() : "");
+  const month =
+    filters.month ?? (["ponto", "horas", "folgas", "vales"].includes(slug) ? today().slice(0, 7) : "");
+
+  const key = ["records", table, { ...filters, date, month, page }];
+  const list = useQuery({
+    queryKey: key,
+    queryFn: () =>
+      getModuleRecords({
+        table,
+        page,
+        q: filters.q ?? "",
+        date,
+        month,
+        status: filters.status ?? "",
+        category: filters.category ?? "",
+        payment: filters.payment ?? "",
+        employee: filters.employee ?? "",
+        size: 25,
+      }),
+    enabled: !data.demo,
+  });
+
+  const metrics = useQuery({
+    queryKey: ["metrics", date, month],
+    enabled: !data.demo && ["financeiro", "caixa", "horas", "vales"].includes(slug),
+    queryFn: () => getClinicMetrics(date || (month ? month + "-01" : today())),
+  });
+
+  const finance =
+    metrics.data?.finance ?? data.metrics?.finance ?? data.rows.financial_transactions;
+  const daily = finance.filter((r) => r["transaction_date"] === (date || today()));
+  const summary = totals(daily);
+
+  const demoRows = data.rows[table]
+    .map(
+      (r) =>
+        ({
+          ...r,
+          patient_name: resolveName(data, "patients", r["patient_id"]),
+          doctor_name: resolveName(data, "doctors", r["doctor_id"]),
+          employee_name: resolveName(data, "employees", r["employee_id"]),
+          procedure_name:
+            data.rows.exam_catalog.find((c) => c.id === r["exam_catalog_id"])?.["name"] ?? "—",
+        }) as Row,
+    )
+    .filter((r) => {
+      const dateField = {
+        appointments: "scheduled_date",
+        financial_transactions: "transaction_date",
+        cash_closings: "closing_date",
+        time_entries: "entry_date",
+        salary_advances: "request_date",
+        employee_days_off: "off_date",
+        exam_results: "exam_date",
+      }[table as string];
+      return (
+        (!date || !dateField || r[dateField] === date) &&
+        (!month || !dateField || String(r[dateField]).startsWith(month)) &&
+        (!filters.q ||
+          String(
+            r["full_name"] ??
+              r["name"] ??
+              r["title"] ??
+              r["patient_name"] ??
+              r["employee_name"] ??
+              "",
+          )
+            .toLowerCase()
+            .includes(filters.q.toLowerCase())) &&
+        (!filters.status || r["status"] === filters.status) &&
+        (!filters.category ||
+          r["category"] === filters.category ||
+          r["financial_category"] === filters.category) &&
+        (!filters.payment || r["payment_method"] === filters.payment) &&
+        (!filters.employee || r["employee_id"] === filters.employee)
+      );
+    });
+
+  const rows = data.demo ? demoRows.slice((page - 1) * 25, page * 25) : (list.data?.rows ?? []);
+  const count = data.demo ? demoRows.length : (list.data?.count ?? 0);
+
+  function refresh() {
+    void query.invalidateQueries({ queryKey: ["clinic"] });
+    void query.invalidateQueries({ queryKey: ["records"] });
+    void query.invalidateQueries({ queryKey: ["metrics"] });
+    void query.invalidateQueries({ queryKey: ["coverage"] });
+    void query.invalidateQueries({ queryKey: ["slots"] });
+  }
+
+  function openNewForm(
+    targetSlug: string,
+    prefill?: Record<string, string | number | boolean | null>,
+  ) {
+    setRecord(undefined);
+    setFormInitial(prefill);
+    setForm(targetSlug);
+  }
+
+  const update = useMutation({
+    mutationFn: async ({ r, status }: { r: Row; status: string }) => {
+      if (data.demo) {
+        if (slug === "folgas" && status === "Aprovado") {
+          const cov = leaveCoverage(data.rows, String(r["off_date"]));
+          if (cov.ultrasound && cov.remaining <= 1) {
+            throw new Error(
+              "Não é possível liberar folga neste dia pois há Ultrassom agendado e apenas 1 funcionária escalada.",
+            );
+          }
+          if (r["deduct_from_overtime"]) {
+            const balance =
+              data.rows.time_entries
+                .filter((t) => t["employee_id"] === r["employee_id"])
+                .reduce((n, t) => n + Number(t["overtime_minutes"]), 0) -
+              data.rows.employee_days_off
+                .filter((t) => t["employee_id"] === r["employee_id"] && t["status"] === "Aprovado")
+                .reduce((n, t) => n + Number(t["hours_deducted"]) * 60, 0);
+            if (balance < 480) {
+              throw new Error("Saldo insuficiente no banco de horas para abater 8h de folga.");
+            }
+          }
+        }
+        query.setQueryData(["clinic"], {
+          ...data,
+          rows: {
+            ...data.rows,
+            [table]: data.rows[table].map((x) =>
+              x.id === r.id
+                ? {
+                    ...x,
+                    status,
+                    hours_deducted:
+                      slug === "folgas" && status === "Aprovado" && r["deduct_from_overtime"]
+                        ? 8
+                        : (x["hours_deducted"] ?? 0),
+                  }
+                : x,
+            ),
+          },
+        });
+        return status;
+      }
+      await saveClinicRecord({ table, id: r.id, values: { status } });
+      return status;
+    },
+    onSuccess: (status) => {
+      if (!data.demo) refresh();
+      setRejecting(null);
+      toast.success(`Status atualizado para "${status}".`);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const punchMutation = useMutation({
+    mutationFn: async (kind: "clock_in" | "lunch_out" | "lunch_in" | "clock_out") => {
+      if (data.demo) {
+        const e = data.rows.employees.find((e) => e["profile_id"] === data.userId);
+        const r = data.rows.time_entries.find(
+          (r) => r["employee_id"] === e?.id && r["entry_date"] === today(),
+        );
+        const kinds = ["clock_in", "lunch_out", "lunch_in", "clock_out"];
+        const index = kinds.indexOf(kind);
+        if (!r || r[kind] || (index > 0 && !r[kinds[index - 1] ?? ""])) {
+          throw new Error("Respeite a sequência das marcações de ponto.");
+        }
+        query.setQueryData(["clinic"], {
+          ...data,
+          rows: {
+            ...data.rows,
+            time_entries: data.rows.time_entries.map((x) =>
+              x.id === r.id
+                ? {
+                    ...x,
+                    [kind]: new Date().toLocaleTimeString("pt-BR", {
+                      timeZone: "America/Sao_Paulo",
+                    }),
+                  }
+                : x,
+            ),
+          },
+        });
+        return kind;
+      }
+      await punchClock(kind);
+      return kind;
+    },
+    onSuccess: () => {
+      if (!data.demo) refresh();
+      toast.success("Ponto registrado com sucesso.");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  async function confirmDelete() {
+    if (!deleting) return;
+    setDeletingBusy(true);
+    try {
+      if (data.demo) {
+        query.setQueryData(["clinic"], {
+          ...data,
+          rows: { ...data.rows, [table]: data.rows[table].filter((r) => r.id !== deleting.id) },
+        });
+      } else {
+        await deleteClinicRecord({ table, id: deleting.id });
+        refresh();
+      }
+      setDeleting(null);
+      toast.success("Registro excluído com sucesso.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível excluir o registro.");
+    } finally {
+      setDeletingBusy(false);
+    }
+  }
+
+  async function downloadReport(r: Row) {
+    setBusyRowId(r.id);
+    try {
+      let transactions: Row[] = [];
+      if (data.demo) {
+        transactions = data.rows.financial_transactions
+          .filter((t) => t["transaction_date"] === r["closing_date"])
+          .map((t) => ({
+            ...t,
+            patient_name: resolveName(data, "patients", t["patient_id"]),
+            procedure_name:
+              data.rows.exam_catalog.find((c) => c.id === t["exam_catalog_id"])?.["name"] ?? "—",
+          }));
+      } else {
+        let p = 1;
+        for (;;) {
+          const result = await getModuleRecords({
+            table: "financial_transactions",
+            page: p,
+            size: 100,
+            q: "",
+            date: String(r["closing_date"]),
+            month: "",
+            status: "",
+            category: "",
+            payment: "",
+            employee: "",
+          });
+          transactions.push(...result.rows);
+          if (transactions.length >= result.count) break;
+          if (!result.rows.length) {
+            throw new Error("Não foi possível carregar todos os recebimentos do dia.");
+          }
+          p++;
+        }
+      }
+      const { cashPdf } = await import("@/lib/clinic-pdf");
+      await cashPdf(r, transactions, data.demo);
+      toast.success("Relatório PDF gerado com sucesso.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível gerar o PDF.");
+    } finally {
+      setBusyRowId(null);
+    }
+  }
+
+  async function examFile(r: Row, download: boolean) {
+    if (data.demo) {
+      toast.info("No ambiente de demonstração não há arquivo clínico anexado.");
+      return;
+    }
+    if (!r["file_path"]) {
+      toast.error("Este exame ainda não possui arquivo anexado.");
+      return;
+    }
+    setBusyRowId(r.id);
+    try {
+      const { url } = await getExamFileUrl(r.id, download);
+      window.location.assign(url);
+      refresh();
+      toast.success(download ? "Download do laudo iniciado." : "Laudo aberto com segurança.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível abrir o laudo.");
+    } finally {
+      setBusyRowId(null);
+    }
+  }
+
+  const write = canWrite(slug, data.role);
+  const editable =
+    write &&
+    !["caixa", "financeiro"].includes(slug) &&
+    (slug !== "funcionarios" || data.role === "admin") &&
+    (slug !== "agenda" || data.role !== "paciente");
+
+  const balances =
+    metrics.data?.balances ??
+    data.metrics?.balances ??
+    data.rows.employees.map((e) => ({
+      id: e.id,
+      full_name: e["full_name"] ?? "",
+      minutes:
+        data.rows.time_entries
+          .filter((t) => t["employee_id"] === e.id)
+          .reduce((n, t) => n + Number(t["overtime_minutes"]), 0) -
+        data.rows.employee_days_off
+          .filter((d) => d["employee_id"] === e.id && d["status"] === "Aprovado")
+          .reduce((n, d) => n + Number(d["hours_deducted"]) * 60, 0),
+    }));
+
+  // =========================================================================
+  // PATIENT PORTAL: Dedicated serene 2-block experience
+  // =========================================================================
+  if (slug === "portal") {
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.18 }}
+        className={styles.portalContainer}
+      >
+        <PageHeader
+          title="Portal do Paciente"
+          subtitle="Acesse seus laudos com segurança e consulte horários livres dos médicos."
+        />
+
+        {!data.demo && !data.rows.patients.length && (
+          <div className={styles.portalAlert}>
+            Sua conta ainda não está vinculada a um cadastro de paciente. Solicite à recepção para
+            vincular seus exames.
+          </div>
+        )}
+
+        {/* Block 1: Meus Exames */}
+        <section className={styles.portalSection}>
+          <div className={styles.sectionHeader}>
+            <div>
+              <h2 className={styles.sectionTitle}>Meus Exames</h2>
+              <p className={styles.sectionSub}>
+                Laudos liberados ficam disponíveis para download privado imediato.
+              </p>
+            </div>
+            <div className={styles.portalSearchWrap}>
+              <Search className={styles.searchIcon} />
+              <Input
+                aria-label="Buscar meus exames"
+                placeholder="Buscar por nome do exame…"
+                className={styles.portalSearchInput}
+                value={filters.q ?? ""}
+                onChange={(e) => onFilter({ q: e.target.value, page: 1 })}
+              />
+            </div>
+          </div>
+
+          {!data.demo && list.isPending ? (
+            <LoadingSkeleton variant="cards" />
+          ) : rows.length === 0 ? (
+            <div className={styles.cardSurface}>
+              <EmptyState
+                icon={FileText}
+                title="Nenhum exame disponível"
+                description="Assim que seus resultados forem liberados pela clínica, aparecerão aqui."
+              />
+            </div>
+          ) : (
+            <div className={styles.examGrid}>
+              {rows.map((r) => {
+                const locked = r["status"] === "Em análise";
+                const isLoading = busyRowId === r.id;
+                return (
+                  <article key={r.id} className={styles.examCard}>
+                    <div>
+                      <div className={styles.examCardTop}>
+                        <StatusBadge value={r["status"]} />
+                        <span className={styles.examDate}>{String(r["exam_date"])}</span>
+                      </div>
+                      <h3 className={styles.examTitle}>{String(r["title"])}</h3>
+                      <p className={styles.examMeta}>
+                        {String(r["category"])} · {String(r["doctor_name"] ?? "Corpo clínico")}
+                      </p>
+                    </div>
+                    <div className={styles.examActions}>
+                      <Button
+                        className={styles.examPrimaryBtn}
+                        disabled={isLoading || locked}
+                        onClick={() => {
+                          void examFile(r, true);
+                        }}
+                      >
+                        {isLoading ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="h-4 w-4" />
+                        )}
+                        Baixar Laudo
+                      </Button>
+                      <Button
+                        variant="outline"
+                        disabled={isLoading || locked}
+                        onClick={() => {
+                          void examFile(r, false);
+                        }}
+                      >
+                        <Eye className="h-4 w-4" />
+                        Visualizar
+                      </Button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Block 2: Agenda dos Médicos */}
+        <section className={styles.portalSection}>
+          <div>
+            <h2 className={styles.sectionTitle}>Agenda dos Médicos</h2>
+            <p className={styles.sectionSub}>
+              Escolha o médico e a data para consultar os horários disponíveis.
+            </p>
+          </div>
+          <AvailableAgenda
+            onSelectSlot={(slotInfo) => openNewForm("agenda", slotInfo)}
+            onRequest={() => openNewForm("agenda")}
+          />
+        </section>
+
+        <RecordForm
+          slug={form}
+          initialValues={formInitial}
+          onClose={() => {
+            setForm(null);
+            setFormInitial(undefined);
+          }}
+        />
+      </motion.div>
+    );
+  }
+
+  // =========================================================================
+  // ESSENTIAL COLUMNS (Max 5–6 visible columns per table; secondary details in DetailSheet)
+  // =========================================================================
+  const columns = buildColumns(slug, data);
+
+  // =========================================================================
+  // DETAIL SHEET ITEMS (Progressive Disclosure for secondary fields)
+  // =========================================================================
+  const detailItems = detailRow ? buildDetailItems(slug, detailRow, data) : [];
+
+  // Count active secondary filters inside Popover
+  const secondaryFilterCount = [
+    filters.status,
+    filters.category,
+    filters.payment,
+    filters.employee,
+  ].filter(Boolean).length;
+
+  const hasSecondaryFilters = [
+    "resultados",
+    "financeiro",
+    "agenda",
+    "vales",
+    "folgas",
+    "ponto",
+    "horas",
+  ].includes(slug);
+
+  const primaryActionLabel =
+    slug === "resultados"
+      ? "Novo exame"
+      : slug === "financeiro"
+        ? "Lançar recebimento"
+        : info.action;
+
+  const showFinanceTabs = (FINANCE_TABS as readonly string[]).includes(slug);
+  const showTeamTimeTabs = (TEAM_TIME_TABS as readonly string[]).includes(slug);
+  const showDoctorTabs = (DOCTOR_TABS as readonly string[]).includes(slug);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.18 }}
+      className={styles.container}
+    >
+      {/* Standardized Page Header */}
+      <PageHeader
+        title={
+          showFinanceTabs
+            ? "Financeiro e Caixa"
+            : showTeamTimeTabs
+              ? "Ponto, Horas e Folgas"
+              : showDoctorTabs
+                ? "Médicos e Horários"
+                : info.label
+        }
+        subtitle={info.description}
+        secondaryAction={
+          slug === "agenda" ? (
+            <Button variant="outline" onClick={() => setShowAgendaSlots(!showAgendaSlots)}>
+              <CalendarDays className="h-4 w-4" />
+              {showAgendaSlots ? "Ocultar horários livres" : "Horários livres"}
+            </Button>
+          ) : undefined
+        }
+        action={
+          write && primaryActionLabel ? (
+            <Button onClick={() => openNewForm(slug)}>
+              <Plus className="h-4 w-4" />
+              {primaryActionLabel}
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {/* Contextual Hub Tabs */}
+      {showFinanceTabs && (
+        <Tabs
+          value={slug}
+          onValueChange={(next) => {
+            void navigate({ to: "/$module", params: { module: next } });
+          }}
+        >
+          <TabsList className={styles.tabsList}>
+            <TabsTrigger value="financeiro" className={styles.tabTrigger}>
+              Lançamentos do Dia
+            </TabsTrigger>
+            <TabsTrigger value="caixa" className={styles.tabTrigger}>
+              Fechamento de Caixa
+            </TabsTrigger>
+            <TabsTrigger value="procedimentos" className={styles.tabTrigger}>
+              Catálogo de Exames
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
+
+      {showTeamTimeTabs && (
+        <Tabs
+          value={slug}
+          onValueChange={(next) => {
+            void navigate({ to: "/$module", params: { module: next } });
+          }}
+        >
+          <TabsList className={styles.tabsList}>
+            <TabsTrigger value="ponto" className={styles.tabTrigger}>
+              Registro do Dia
+            </TabsTrigger>
+            <TabsTrigger value="horas" className={styles.tabTrigger}>
+              Banco de Horas
+            </TabsTrigger>
+            <TabsTrigger value="folgas" className={styles.tabTrigger}>
+              Escala de Folgas
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
+
+      {showDoctorTabs && (
+        <Tabs
+          value={slug}
+          onValueChange={(next) => {
+            void navigate({ to: "/$module", params: { module: next } });
+          }}
+        >
+          <TabsList className={styles.tabsList}>
+            <TabsTrigger value="medicos" className={styles.tabTrigger}>
+              Corpo Clínico
+            </TabsTrigger>
+            <TabsTrigger value="horarios" className={styles.tabTrigger}>
+              Grade de Horários
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
+
+      {/* Financeiro / Caixa Summary KPIs */}
+      {["financeiro", "caixa"].includes(slug) && (
+        <div className={styles.summaryStack}>
+          <div className={styles.kpiThreeGrid}>
+            {[
+              { label: "Dinheiro", value: summary.cash },
+              { label: "Cartão", value: summary.card },
+              { label: `Total · ${date}`, value: summary.all, highlight: true },
+            ].map((item) => (
+              <div key={item.label} className={styles.kpiCard}>
+                <span className={styles.kpiLabel}>{item.label}</span>
+                <strong
+                  className={cn(styles.kpiValue, item.highlight && styles.kpiValuePrimary)}
+                >
+                  {money(item.value)}
+                </strong>
+              </div>
+            ))}
+          </div>
+
+          <div className={styles.categoryStrip}>
+            {["Laboratorial", "Clínico", "Imagem"].map((cat) => {
+              const t = totals(daily.filter((r) => r["financial_category"] === cat));
+              return (
+                <div key={cat} className={styles.categoryTile}>
+                  <div>
+                    <strong className={styles.categoryName}>{cat}</strong>
+                    <span className={styles.categorySub}>
+                      Din {money(t.cash)} · Cartão {money(t.card)}
+                    </span>
+                  </div>
+                  <strong className={styles.categoryTotal}>{money(t.all)}</strong>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Ponto: Centered Quick-Punch Card with Highlighted Next Step */}
+      {slug === "ponto" && (
+        <QuickPunchCard
+          isPending={punchMutation.isPending}
+          onPunch={(kind) => punchMutation.mutate(kind)}
+        />
+      )}
+
+      {/* Banco de Horas: Employee Balances */}
+      {slug === "horas" && (
+        <div className={styles.balancesGrid}>
+          {balances.map((e) => (
+            <div key={String(e["id"])} className={styles.balanceCard}>
+              <div className={styles.balanceInfo}>
+                <span className={styles.balanceName}>{String(e["full_name"])}</span>
+                <strong className={styles.balanceHours}>{hours(Number(e["minutes"]))}</strong>
+              </div>
+              <Button variant="outline" size="sm" asChild className={styles.shrinkBtn}>
+                <Link
+                  to="/$module"
+                  params={{ module: "folgas" }}
+                  search={{ employee: String(e["id"]) }}
+                >
+                  Abater 8h
+                </Link>
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Vales: Monthly Summary KPIs + Clean Employee Breakdown */}
+      {slug === "vales" && (
+        <div className={styles.summaryStack}>
+          <div className={styles.kpiThreeGrid}>
+            {(["Pendente", "Aprovado", "Descontado na Folha"] as const).map((status) => (
+              <div key={status} className={styles.kpiCard}>
+                <div className={styles.valesHead}>
+                  <span className={styles.kpiLabel}>{month}</span>
+                  <StatusBadge value={status} />
+                </div>
+                <strong className={styles.valesKpiValue}>
+                  {money(
+                    (
+                      metrics.data?.advances ??
+                      data.rows.salary_advances.filter((r) =>
+                        String(r["request_date"]).startsWith(month),
+                      )
+                    )
+                      .filter((r) => r["status"] === status)
+                      .reduce((n, r) => n + Number(r["amount"]), 0),
+                  )}
+                </strong>
+              </div>
+            ))}
+          </div>
+
+          <div className={styles.balancesGrid}>
+            {data.rows.employees
+              .filter(
+                (e) => data.role === "admin" || data.demo || e["profile_id"] === data.userId,
+              )
+              .map((e) => {
+                const paid = (metrics.data?.advances ?? data.rows.salary_advances)
+                  .filter(
+                    (r) =>
+                      r["employee_id"] === e.id &&
+                      ["Aprovado", "Descontado na Folha"].includes(String(r["status"])),
+                  )
+                  .reduce((n, r) => n + Number(r["amount"]), 0);
+                const base = Number(e["base_salary"] ?? 0);
+                return (
+                  <div key={e.id} className={styles.employeeCard}>
+                    <strong className={styles.categoryName}>{String(e["full_name"])}</strong>
+                    <div className={styles.employeeMeta}>
+                      <span>Vales: {money(paid)}</span>
+                      <span>Salário base: {money(base)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
+      {/* Folgas: Coverage Calendar with Proactive Ultrasound Warning */}
+      {slug === "folgas" && (
+        <CoverageCalendar
+          month={month}
+          onDate={(d) => onFilter({ date: d, page: 1 })}
+          onRequestForDate={(d) => openNewForm("folgas", { off_date: d })}
+        />
+      )}
+
+      {/* Agenda: Optional Available Slots Panel */}
+      {slug === "agenda" && showAgendaSlots && (
+        <AvailableAgenda
+          onSelectSlot={(slotInfo) => openNewForm("agenda", slotInfo)}
+          onRequest={() => openNewForm("agenda")}
+        />
+      )}
+
+      {/* Main Clean Listing Card */}
+      <section className={styles.tablePanel}>
+        {/* Compact Single-Row Filter Toolbar */}
+        <div className={styles.filterBar}>
+          <div className={styles.filterSearch}>
+            <Search className={styles.searchIcon} />
+            <Input
+              aria-label="Buscar registros"
+              placeholder="Buscar por nome, exame ou procedimento…"
+              className={styles.filterSearchInput}
+              value={filters.q ?? ""}
+              onChange={(e) => onFilter({ q: e.target.value, page: 1 })}
+            />
+          </div>
+
+          {["agenda", "resultados", "financeiro", "caixa", "folgas"].includes(slug) && (
+            <Input
+              type="date"
+              aria-label="Filtrar por data"
+              className={styles.dateInput}
+              value={date}
+              onChange={(e) => onFilter({ date: e.target.value, page: 1 })}
+            />
+          )}
+
+          {["ponto", "horas", "folgas", "vales"].includes(slug) && (
+            <Input
+              type="month"
+              aria-label="Filtrar por mês"
+              className={styles.dateInput}
+              value={month}
+              onChange={(e) => onFilter({ month: e.target.value, date: "", page: 1 })}
+            />
+          )}
+
+          {hasSecondaryFilters && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className={styles.filterBtn}>
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  Filtros
+                  {secondaryFilterCount > 0 && (
+                    <span className={styles.filterBadge}>{secondaryFilterCount}</span>
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className={styles.popoverPanel}>
+                <div className={styles.popoverBody}>
+                  <div className={styles.popoverHead}>
+                    <span className={styles.popoverTitle}>
+                      <Filter className={styles.filterIcon} />
+                      Filtros avançados
+                    </span>
+                    {secondaryFilterCount > 0 && (
+                      <button
+                        type="button"
+                        className={styles.clearLink}
+                        onClick={() =>
+                          onFilter({
+                            status: "",
+                            category: "",
+                            payment: "",
+                            employee: "",
+                            page: 1,
+                          })
+                        }
+                      >
+                        Limpar
+                      </button>
+                    )}
+                  </div>
+
+                  {["resultados", "financeiro"].includes(slug) && (
+                    <Choice
+                      label="Categoria"
+                      value={filters.category ?? ""}
+                      options={
+                        slug === "financeiro"
+                          ? ["Laboratorial", "Clínico", "Imagem"]
+                          : ["Laboratorial", "Ultrassom", "Endoscopia", "Colonoscopia"]
+                      }
+                      onChange={(v) => onFilter({ category: v, page: 1 })}
+                    />
+                  )}
+
+                  {slug === "financeiro" && (
+                    <Choice
+                      label="Forma de pagamento"
+                      value={filters.payment ?? ""}
+                      options={["Dinheiro", "Cartão"]}
+                      onChange={(v) => onFilter({ payment: v, page: 1 })}
+                    />
+                  )}
+
+                  {["resultados", "agenda", "vales", "folgas"].includes(slug) && (
+                    <Choice
+                      label="Status"
+                      value={filters.status ?? ""}
+                      options={
+                        slug === "resultados"
+                          ? ["Em análise", "Disponível", "Entregue"]
+                          : slug === "agenda"
+                            ? ["Solicitado", "Confirmado", "Em atendimento", "Concluído", "Cancelado"]
+                            : slug === "vales"
+                              ? ["Pendente", "Aprovado", "Recusado", "Descontado na Folha"]
+                              : ["Pendente", "Aprovado", "Recusado"]
+                      }
+                      onChange={(v) => onFilter({ status: v, page: 1 })}
+                    />
+                  )}
+
+                  {["ponto", "horas", "folgas", "vales"].includes(slug) && (
+                    <div className={styles.choiceField}>
+                      <span className={styles.choiceLabel}>Funcionário</span>
+                      <Select
+                        value={filters.employee || "all"}
+                        onValueChange={(v) => onFilter({ employee: v === "all" ? "" : v, page: 1 })}
+                      >
+                        <SelectTrigger aria-label="Filtrar funcionário" className={styles.choiceTrigger}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Todos os funcionários</SelectItem>
+                          {data.rows.employees.map((e) => (
+                            <SelectItem key={e.id} value={e.id}>
+                              {String(e["full_name"])}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
+          )}
+
+          {(filters.q || secondaryFilterCount > 0) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={styles.clearFilterBtn}
+              onClick={() =>
+                onFilter({
+                  q: "",
+                  status: "",
+                  category: "",
+                  payment: "",
+                  employee: "",
+                  page: 1,
+                })
+              }
+            >
+              <X className="h-3.5 w-3.5" />
+              Limpar
+            </Button>
+          )}
+        </div>
+
+        {/* Clean DataTable */}
+        {list.isError ? (
+          <EmptyState
+            icon={AlertTriangle}
+            title="Não foi possível carregar os registros"
+            description="Verifique sua conexão com o servidor e tente novamente."
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void list.refetch();
+                }}
+              >
+                Tentar novamente
+              </Button>
+            }
+          />
+        ) : (
+          <DataTable
+            rows={rows}
+            columns={columns}
+            loading={!data.demo && list.isPending}
+            primaryAction={(r) => {
+              if (slug === "resultados" && write && r["status"] === "Em análise") {
+                return (
+                  <Button
+                    size="xs"
+                    disabled={update.isPending}
+                    onClick={() => update.mutate({ r, status: "Disponível" })}
+                  >
+                    Liberar
+                  </Button>
+                );
+              }
+              if (slug === "caixa") {
+                const isBusy = busyRowId === r.id;
+                return (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={isBusy}
+                    onClick={() => {
+                      void downloadReport(r);
+                    }}
+                  >
+                    {isBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    PDF
+                  </Button>
+                );
+              }
+              if (
+                ["vales", "folgas"].includes(slug) &&
+                data.role === "admin" &&
+                r["status"] === "Pendente"
+              ) {
+                return (
+                  <Button
+                    size="xs"
+                    disabled={update.isPending}
+                    onClick={() => update.mutate({ r, status: "Aprovado" })}
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Aprovar
+                  </Button>
+                );
+              }
+              return null;
+            }}
+            menuActions={(r) => {
+              const actions: RowMenuAction<Row>[] = [
+                {
+                  label: "Ver detalhes",
+                  icon: Eye,
+                  onClick: (row) => setDetailRow(row),
+                },
+              ];
+
+              if (editable) {
+                actions.push({
+                  label: "Editar",
+                  icon: Pencil,
+                  onClick: (row) => {
+                    setRecord(row);
+                    setFormInitial(undefined);
+                    setForm(slug);
+                  },
+                });
+              }
+
+              if (slug === "resultados") {
+                actions.push(
+                  {
+                    label: "Visualizar laudo",
+                    icon: Eye,
+                    disabled: busyRowId === r.id,
+                    onClick: (row) => {
+                      void examFile(row, false);
+                    },
+                  },
+                  {
+                    label: "Baixar laudo",
+                    icon: Download,
+                    disabled: busyRowId === r.id,
+                    onClick: (row) => {
+                      void examFile(row, true);
+                    },
+                  },
+                );
+                if (write && r["status"] === "Disponível") {
+                  actions.push({
+                    label: "Marcar como entregue",
+                    icon: CheckCircle2,
+                    disabled: update.isPending,
+                    onClick: (row) => update.mutate({ r: row, status: "Entregue" }),
+                  });
+                }
+              }
+
+              if (
+                ["vales", "folgas"].includes(slug) &&
+                data.role === "admin" &&
+                r["status"] === "Pendente"
+              ) {
+                actions.push({
+                  label: "Recusar solicitação",
+                  icon: XCircle,
+                  destructive: true,
+                  separatorBefore: true,
+                  onClick: (row) => setRejecting(row),
+                });
+              }
+
+              if (slug === "vales" && data.role === "admin" && r["status"] === "Aprovado") {
+                actions.push({
+                  label: "Marcar descontado na folha",
+                  icon: CheckCircle2,
+                  disabled: update.isPending,
+                  onClick: (row) => update.mutate({ r: row, status: "Descontado na Folha" }),
+                });
+              }
+
+              if (
+                data.role === "admin" &&
+                [
+                  "pacientes",
+                  "medicos",
+                  "funcionarios",
+                  "procedimentos",
+                  "horarios",
+                  "usuarios",
+                  "agenda",
+                ].includes(slug)
+              ) {
+                actions.push({
+                  label: "Excluir registro",
+                  icon: Trash2,
+                  destructive: true,
+                  separatorBefore: true,
+                  onClick: (row) => setDeleting(row),
+                });
+              }
+
+              return actions;
+            }}
+            empty={
+              <EmptyState
+                icon={FileText}
+                title="Nenhum registro encontrado"
+                description="Ajuste os filtros ou cadastre o primeiro item nesta tela."
+                action={
+                  write && primaryActionLabel ? (
+                    <Button size="sm" onClick={() => openNewForm(slug)}>
+                      <Plus className="h-4 w-4" />
+                      {primaryActionLabel}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            }
+            footer={
+              <>
+                <span>
+                  {count} registro(s) · Página {page}
+                </span>
+                <div className={styles.pagination}>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    disabled={page <= 1}
+                    onClick={() => onFilter({ page: page - 1 })}
+                  >
+                    Anterior
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    disabled={page * 25 >= count}
+                    onClick={() => onFilter({ page: page + 1 })}
+                  >
+                    Próxima
+                  </Button>
+                </div>
+              </>
+            }
+          />
+        )}
+      </section>
+
+      {/* Create / Edit Sheet */}
+      <RecordForm
+        slug={form}
+        initialValues={formInitial}
+        onClose={() => {
+          setForm(null);
+          setRecord(undefined);
+          setFormInitial(undefined);
+        }}
+        {...(record ? { record } : {})}
+      />
+
+      {/* Row Details Side Sheet (Progressive Disclosure) */}
+      <DetailSheet
+        open={Boolean(detailRow)}
+        onOpenChange={(v) => !v && setDetailRow(null)}
+        title={info.label}
+        subtitle="Detalhes completos do registro selecionado"
+        items={detailItems}
+        footer={
+          detailRow && editable ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const target = detailRow;
+                setDetailRow(null);
+                setRecord(target);
+                setForm(slug);
+              }}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Editar
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {/* Destructive Delete Confirmation */}
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        onOpenChange={(v) => !v && setDeleting(null)}
+        title="Excluir registro?"
+        description="Esta ação não pode ser desfeita. Registros vinculados a outros dados serão preservados."
+        confirmLabel="Excluir"
+        destructive
+        loading={deletingBusy}
+        onConfirm={() => {
+          void confirmDelete();
+        }}
+      />
+
+      {/* Critical Reject Confirmation (Vales / Folgas) */}
+      <ConfirmDialog
+        open={Boolean(rejecting)}
+        onOpenChange={(v) => !v && setRejecting(null)}
+        title={slug === "vales" ? "Recusar solicitação de vale?" : "Recusar solicitação de folga?"}
+        description="O colaborador será informado do status Recusado nesta solicitação."
+        confirmLabel="Confirmar recusa"
+        destructive
+        loading={update.isPending}
+        onConfirm={() => {
+          if (rejecting) update.mutate({ r: rejecting, status: "Recusado" });
+        }}
+      />
+    </motion.div>
+  );
+}
+
+// =========================================================================
+// CLEAN COLUMN DEFINITIONS (Max 5 essential columns per module)
+// =========================================================================
+function buildColumns(slug: string, data: ReturnType<typeof useClinic>): DataColumn<Row>[] {
+  switch (slug) {
+    case "pacientes":
+      return [
+        {
+          key: "full_name",
+          label: "Paciente",
+          render: (r) => <Person name={r["full_name"]} sub={r["email"]} />,
+        },
+        { key: "cpf", label: "CPF", render: (r) => maskCpfPreview(r["cpf"]) },
+        { key: "phone", label: "WhatsApp", render: (r) => String(r["phone"] ?? "—") },
+        { key: "birth_date", label: "Nascimento", render: (r) => String(r["birth_date"] ?? "—") },
+      ];
+    case "medicos":
+      return [
+        { key: "full_name", label: "Médico", render: (r) => <Person name={r["full_name"]} /> },
+        { key: "crm", label: "CRM", render: (r) => String(r["crm"] ?? "—") },
+        { key: "specialty", label: "Especialidade", render: (r) => String(r["specialty"] ?? "—") },
+        {
+          key: "active",
+          label: "Status",
+          render: (r) => <StatusBadge value={r["active"] ? "Ativo" : "Inativo"} />,
+        },
+      ];
+    case "agenda":
+      return [
+        {
+          key: "scheduled_date",
+          label: "Data / Hora",
+          render: (r) => (
+            <div>
+              <strong className={styles.cellStrong}>{String(r["scheduled_date"])}</strong>
+              <small className={styles.cellSub}>{String(r["scheduled_time"]).slice(0, 5)}</small>
+            </div>
+          ),
+        },
+        {
+          key: "patient_name",
+          label: "Paciente",
+          render: (r) => <Person name={r["patient_name"]} />,
+        },
+        { key: "doctor_name", label: "Médico", render: (r) => String(r["doctor_name"] ?? "—") },
+        {
+          key: "exam_or_consult_type",
+          label: "Atendimento",
+          render: (r) => String(r["exam_or_consult_type"] ?? "—"),
+        },
+        { key: "status", label: "Status", render: (r) => <StatusBadge value={r["status"]} /> },
+      ];
+    case "resultados":
+      return [
+        {
+          key: "patient_name",
+          label: "Paciente",
+          render: (r) => <Person name={r["patient_name"]} />,
+        },
+        {
+          key: "title",
+          label: "Exame",
+          render: (r) => (
+            <div>
+              <strong className={styles.cellStrong}>{String(r["title"])}</strong>
+              <small className={styles.cellSub}>{String(r["category"])}</small>
+            </div>
+          ),
+        },
+        { key: "exam_date", label: "Data", render: (r) => String(r["exam_date"] ?? "—") },
+        { key: "status", label: "Status", render: (r) => <StatusBadge value={r["status"]} /> },
+      ];
+    case "procedimentos":
+      return [
+        { key: "name", label: "Procedimento", render: (r) => String(r["name"] ?? "—") },
+        {
+          key: "financial_category",
+          label: "Categoria",
+          render: (r) => String(r["financial_category"] ?? "—"),
+        },
+        { key: "price_cash", label: "Dinheiro", align: "right", render: (r) => money(r["price_cash"]) },
+        { key: "price_card", label: "Cartão", align: "right", render: (r) => money(r["price_card"]) },
+        {
+          key: "active",
+          label: "Status",
+          render: (r) => <StatusBadge value={r["active"] ? "Ativo" : "Inativo"} />,
+        },
+      ];
+    case "financeiro":
+      return [
+        {
+          key: "transaction_date",
+          label: "Data",
+          render: (r) => String(r["transaction_date"] ?? "—"),
+        },
+        {
+          key: "patient_name",
+          label: "Paciente",
+          render: (r) => <Person name={r["patient_name"]} />,
+        },
+        {
+          key: "procedure_name",
+          label: "Procedimento",
+          render: (r) => (
+            <div>
+              <strong className={styles.cellStrong}>{String(r["procedure_name"] ?? "—")}</strong>
+              <small className={styles.cellSub}>{String(r["financial_category"])}</small>
+            </div>
+          ),
+        },
+        {
+          key: "payment_method",
+          label: "Pagamento",
+          render: (r) => String(r["payment_method"] ?? "—"),
+        },
+        {
+          key: "amount",
+          label: "Valor",
+          align: "right",
+          render: (r) => <strong className={styles.cellAmount}>{money(r["amount"])}</strong>,
+        },
+      ];
+    case "caixa":
+      return [
+        { key: "closing_date", label: "Data", render: (r) => String(r["closing_date"] ?? "—") },
+        {
+          key: "closed_by_name",
+          label: "Responsável",
+          render: (r) => String(r["closed_by_name"] ?? "—"),
+        },
+        {
+          key: "system_total",
+          label: "Total sistema",
+          align: "right",
+          render: (r) =>
+            money(Number(r["system_total_cash"] ?? 0) + Number(r["system_total_card"] ?? 0)),
+        },
+        {
+          key: "declared_total",
+          label: "Total conferido",
+          align: "right",
+          render: (r) => money(Number(r["declared_cash"] ?? 0) + Number(r["declared_card"] ?? 0)),
+        },
+        {
+          key: "diff",
+          label: "Conferência",
+          render: (r) => {
+            const diff =
+              Number(r["declared_cash"] ?? 0) +
+              Number(r["declared_card"] ?? 0) -
+              (Number(r["system_total_cash"] ?? 0) + Number(r["system_total_card"] ?? 0));
+            return Math.abs(diff) < 0.01 ? (
+              <StatusBadge value="Conferido" tone="success" />
+            ) : (
+              <StatusBadge value={`Divergência ${money(diff)}`} tone="danger" />
+            );
+          },
+        },
+      ];
+    case "funcionarios":
+      return [
+        {
+          key: "full_name",
+          label: "Funcionário",
+          render: (r) => <Person name={r["full_name"]} sub={r["job_title"]} />,
+        },
+        {
+          key: "base_salary",
+          label: "Salário base",
+          align: "right",
+          render: (r) => money(r["base_salary"]),
+        },
+        {
+          key: "shift",
+          label: "Jornada padrão",
+          render: (r) =>
+            `Almoço ${String(r["expected_lunch_out"] ?? "12:00").slice(0, 5)} · Saída ${String(r["expected_clock_out"] ?? "18:00").slice(0, 5)}`,
+        },
+        {
+          key: "active",
+          label: "Status",
+          render: (r) => <StatusBadge value={r["active"] ? "Ativo" : "Inativo"} />,
+        },
+      ];
+    case "ponto":
+    case "horas":
+      return [
+        {
+          key: "employee_name",
+          label: "Funcionário",
+          render: (r) => <Person name={r["employee_name"]} />,
+        },
+        { key: "entry_date", label: "Data", render: (r) => String(r["entry_date"] ?? "—") },
+        {
+          key: "clock_in",
+          label: "Entrada / Almoço",
+          render: (r) =>
+            `${String(r["clock_in"] ?? "—").slice(0, 5)} · ${String(r["lunch_out"] ?? "—").slice(0, 5)}`,
+        },
+        {
+          key: "clock_out",
+          label: "Retorno / Saída",
+          render: (r) =>
+            `${String(r["lunch_in"] ?? "—").slice(0, 5)} · ${String(r["clock_out"] ?? "—").slice(0, 5)}`,
+        },
+        {
+          key: "overtime_minutes",
+          label: "Horas extras",
+          align: "right",
+          render: (r) => (
+            <strong className={styles.cellPrimary}>
+              {hours(Number(r["overtime_minutes"] ?? 0))}
+            </strong>
+          ),
+        },
+      ];
+    case "folgas":
+      return [
+        {
+          key: "employee_name",
+          label: "Funcionário",
+          render: (r) => <Person name={r["employee_name"]} />,
+        },
+        { key: "off_date", label: "Data", render: (r) => String(r["off_date"] ?? "—") },
+        {
+          key: "hours_deducted",
+          label: "Banco de horas",
+          render: (r) =>
+            Number(r["hours_deducted"] ?? 0) > 0
+              ? `-${String(r["hours_deducted"])}h abatidas`
+              : r["deduct_from_overtime"]
+                ? "Abater 8h"
+                : "Sem abatimento",
+        },
+        { key: "status", label: "Status", render: (r) => <StatusBadge value={r["status"]} /> },
+      ];
+    case "vales":
+      return [
+        {
+          key: "employee_name",
+          label: "Funcionário",
+          render: (r) => <Person name={r["employee_name"]} />,
+        },
+        { key: "request_date", label: "Data", render: (r) => String(r["request_date"] ?? "—") },
+        {
+          key: "amount",
+          label: "Valor",
+          align: "right",
+          render: (r) => <strong className={styles.cellAmount}>{money(r["amount"])}</strong>,
+        },
+        { key: "status", label: "Status", render: (r) => <StatusBadge value={r["status"]} /> },
+      ];
+    case "horarios":
+      return [
+        { key: "doctor_name", label: "Médico", render: (r) => <Person name={r["doctor_name"]} /> },
+        {
+          key: "when",
+          label: "Dia / Data",
+          render: (r) =>
+            r["specific_date"]
+              ? String(r["specific_date"])
+              : r["day_of_week"] !== null && r["day_of_week"] !== undefined
+                ? (WEEKDAYS[Number(r["day_of_week"])] ?? "—")
+                : "—",
+        },
+        {
+          key: "window",
+          label: "Horário",
+          render: (r) =>
+            `${String(r["start_time"]).slice(0, 5)} – ${String(r["end_time"]).slice(0, 5)}`,
+        },
+        {
+          key: "service_type",
+          label: "Atendimento",
+          render: (r) => (
+            <div className={styles.inlineBadgeRow}>
+              <span>{String(r["service_type"])}</span>
+              {Boolean(r["has_ultrasound"]) && <StatusBadge value="Ultrassom" tone="info" />}
+            </div>
+          ),
+        },
+        {
+          key: "active",
+          label: "Status",
+          render: (r) => <StatusBadge value={r["active"] ? "Ativo" : "Inativo"} />,
+        },
+      ];
+    case "usuarios":
+    default:
+      return [
+        {
+          key: "user_id",
+          label: "Usuário",
+          render: (r) =>
+            String(data.rows.profiles.find((p) => p.id === r["user_id"])?.["full_name"] ?? r["user_id"]),
+        },
+        {
+          key: "role",
+          label: "Perfil",
+          render: (r) => <StatusBadge value={r["role"]} tone="info" />,
+        },
+      ];
+  }
+}
+
+function buildDetailItems(
+  slug: string,
+  row: Row,
+  data: ReturnType<typeof useClinic>,
+): Array<{ label: string; value: ReactNode }> {
+  const formatDateTime = (v: unknown) => (v ? new Date(String(v)).toLocaleString("pt-BR") : "—");
+
+  switch (slug) {
+    case "pacientes":
+      return [
+        { label: "Nome completo", value: String(row["full_name"] ?? "—") },
+        { label: "CPF completo", value: String(row["cpf"] ?? "—") },
+        { label: "Data de nascimento", value: String(row["birth_date"] ?? "—") },
+        { label: "Telefone / WhatsApp", value: String(row["phone"] ?? "—") },
+        { label: "E-mail", value: String(row["email"] ?? "—") },
+      ];
+    case "resultados":
+      return [
+        { label: "Paciente", value: String(row["patient_name"] ?? "—") },
+        { label: "Médico", value: String(row["doctor_name"] ?? "—") },
+        { label: "Exame", value: `${String(row["title"])} (${String(row["category"])})` },
+        { label: "Data do exame", value: String(row["exam_date"] ?? "—") },
+        { label: "Status", value: <StatusBadge value={row["status"]} /> },
+        { label: "Liberado em", value: formatDateTime(row["released_at"]) },
+        { label: "Visualizado pelo paciente", value: formatDateTime(row["viewed_at"]) },
+        { label: "Observações", value: String(row["notes"] ?? "Sem observações") },
+      ];
+    case "caixa":
+      return [
+        { label: "Data do fechamento", value: String(row["closing_date"] ?? "—") },
+        { label: "Responsável", value: String(row["closed_by_name"] ?? "—") },
+        { label: "Dinheiro (Sistema)", value: money(row["system_total_cash"]) },
+        { label: "Dinheiro (Conferido)", value: money(row["declared_cash"]) },
+        { label: "Cartão (Sistema)", value: money(row["system_total_card"]) },
+        { label: "Cartão (Conferido)", value: money(row["declared_card"]) },
+        { label: "Registrado em", value: formatDateTime(row["created_at"]) },
+        { label: "Observações", value: String(row["notes"] ?? "Sem observações") },
+      ];
+    case "funcionarios":
+      return [
+        { label: "Nome completo", value: String(row["full_name"] ?? "—") },
+        { label: "CPF", value: String(row["cpf"] ?? "—") },
+        { label: "E-mail", value: String(row["email"] ?? "—") },
+        { label: "Cargo / Departamento", value: `${String(row["job_title"] ?? "—")} · ${String(row["department"] ?? "Recepção")}` },
+        { label: "Salário base", value: money(row["base_salary"]) },
+        { label: "Admissão", value: String(row["hire_date"] ?? "—") },
+        {
+          label: "Jornada padrão",
+          value: `8h · Almoço ${String(row["expected_lunch_out"] ?? "12:00")} · Saída ${String(row["expected_clock_out"] ?? "18:00")}`,
+        },
+      ];
+    default:
+      return Object.entries(row)
+        .filter(([k]) => !["id", "patient_id", "doctor_id", "employee_id", "exam_catalog_id"].includes(k))
+        .map(([k, v]) => ({
+          label: k.replace(/_/g, " "),
+          value:
+            k === "status" ? (
+              <StatusBadge value={v} />
+            ) : k === "user_id" ? (
+              String(data.rows.profiles.find((p) => p.id === v)?.["full_name"] ?? v)
+            ) : v === null || v === "" ? (
+              "—"
+            ) : typeof v === "boolean" ? (
+              v ? "Sim" : "Não"
+            ) : (
+              String(v)
+            ),
+        }));
+  }
+}
+
+// =========================================================================
+// QUICK PUNCH CARD (Centered clock + next step highlighted as primary CTA)
+// =========================================================================
+function QuickPunchCard({
+  isPending,
+  onPunch,
+}: {
+  isPending: boolean;
+  onPunch: (kind: "clock_in" | "lunch_out" | "lunch_in" | "clock_out") => void;
+}) {
+  const data = useClinic();
+  const me = data.rows.employees.find((e) => e["profile_id"] === data.userId);
+  const todayEntry = data.rows.time_entries.find(
+    (r) => r["employee_id"] === me?.id && r["entry_date"] === today(),
+  );
+
+  const steps: ReadonlyArray<
+    readonly ["clock_in" | "lunch_out" | "lunch_in" | "clock_out", string]
+  > = [
+    ["clock_in", "Entrada"],
+    ["lunch_out", "Saída Almoço"],
+    ["lunch_in", "Retorno Almoço"],
+    ["clock_out", "Saída Final"],
+  ];
+
+  const nextStep = steps.find(([k]) => !todayEntry?.[k]);
+
+  return (
+    <section className={styles.punchPanel}>
+      <div className={styles.punchInner}>
+        <ClockDisplay centered />
+
+        {nextStep ? (
+          <Button
+            size="lg"
+            disabled={isPending}
+            className={styles.punchMainBtn}
+            onClick={() => onPunch(nextStep[0])}
+          >
+            {isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Clock3 className="h-4 w-4" />
+            )}
+            Registrar {nextStep[1]}
+          </Button>
+        ) : (
+          <StatusBadge value="Jornada de hoje concluída" tone="success" />
+        )}
+
+        <div className={styles.punchSteps}>
+          {steps.map(([kind, label]) => {
+            const stamped = todayEntry?.[kind];
+            const isNext = nextStep?.[0] === kind;
+            return (
+              <button
+                key={kind}
+                type="button"
+                disabled={isPending || Boolean(stamped) || !isNext}
+                onClick={() => onPunch(kind)}
+                className={cn(
+                  styles.punchTile,
+                  Boolean(stamped) && styles.punchTileDone,
+                  !stamped && isNext && styles.punchTileNext,
+                )}
+              >
+                <span className={styles.punchTileLabel}>{label}</span>
+                <strong className={styles.punchTileTime}>
+                  {stamped ? String(stamped).slice(0, 5) : "—"}
+                </strong>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// =========================================================================
+// COVERAGE CALENDAR WITH PROACTIVE ULTRASOUND WARNING BEFORE CLICKING
+// =========================================================================
+function CoverageCalendar({
+  month,
+  onDate,
+  onRequestForDate,
+}: {
+  month: string;
+  onDate: (d: string) => void;
+  onRequestForDate: (d: string) => void;
+}) {
+  const data = useClinic();
+  const selected = month || today().slice(0, 7);
+  const start = new Date(selected + "-01T12:00:00");
+  const days = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+  const [selectedBlockedDay, setSelectedBlockedDay] = useState<string | null>(null);
+
+  const live = useQuery({
+    queryKey: ["coverage", selected],
+    enabled: !data.demo,
+    queryFn: () => getLeaveCalendar(selected + "-01"),
+  });
+
+  const dayList = Array.from({ length: days }, (_, i) => {
+    const day = `${selected}-${String(i + 1).padStart(2, "0")}`;
+    const cov = data.demo
+      ? leaveCoverage(data.rows, day)
+      : live.data?.find((r) => r.day === day);
+    return { num: i + 1, day, cov };
+  });
+
+  const blockedUltrasoundDays = dayList.filter((d) => d.cov?.ultrasound && !d.cov.available);
+
+  return (
+    <section className={styles.calendarCard}>
+      <div className={styles.sectionHeader}>
+        <div>
+          <h2 className={styles.calendarTitle}>Calendário de cobertura · {selected}</h2>
+          <p className={styles.calendarSub}>
+            Clique em um dia disponível para solicitar folga ou filtrar registros.
+          </p>
+        </div>
+        <div className={styles.calendarLegend}>
+          <span className={styles.legendDotRow}>
+            <i className={styles.dotOk} />
+            Disponível
+          </span>
+          <span className={styles.legendDotRow}>
+            <i className={styles.dotBlocked} />
+            Ultrassom bloqueado
+          </span>
+        </div>
+      </div>
+
+      {/* Proactive Warning Banner BEFORE clicking */}
+      {(selectedBlockedDay || blockedUltrasoundDays.length > 0) && (
+        <div role="alert" className={styles.calendarWarning}>
+          <AlertTriangle className={styles.warningIcon} />
+          <div>
+            <strong className={styles.warningStrong}>
+              {selectedBlockedDay
+                ? `Folga bloqueada em ${selectedBlockedDay}: `
+                : `${blockedUltrasoundDays.length} dia(s) com bloqueio de Ultrassom neste mês: `}
+            </strong>
+            Não é possível liberar folga nos dias destacados em vermelho pois há Ultrassom agendado
+            e apenas 1 funcionária escalada na recepção.
+          </div>
+        </div>
+      )}
+
+      {live.isError ? (
+        <p role="alert" className={styles.slotsError}>
+          Não foi possível carregar o calendário de cobertura.
+        </p>
+      ) : (
+        <div className={styles.calendarGrid}>
+          {dayList.map(({ num, day, cov }) => {
+            const blocked = Boolean(cov?.ultrasound && !cov.available);
+            const ultrasoundOk = Boolean(cov?.ultrasound && cov.available);
+            return (
+              <button
+                key={day}
+                type="button"
+                title={
+                  blocked
+                    ? "Não é possível liberar folga neste dia pois há Ultrassom agendado e apenas 1 funcionária escalada."
+                    : "Clique para filtrar ou solicitar folga"
+                }
+                onClick={() => {
+                  onDate(day);
+                  if (blocked) {
+                    setSelectedBlockedDay(day);
+                    toast.warning(
+                      "Não é possível liberar folga neste dia pois há Ultrassom agendado e apenas 1 funcionária escalada.",
+                    );
+                  } else {
+                    setSelectedBlockedDay(null);
+                    onRequestForDate(day);
+                  }
+                }}
+                className={cn(
+                  styles.dayBtn,
+                  blocked && styles.dayBlocked,
+                  ultrasoundOk && styles.dayUltrasound,
+                )}
+              >
+                <div className={styles.dayTop}>
+                  <strong className={styles.dayNum}>{num}</strong>
+                  {blocked && <AlertTriangle className={styles.dayWarnIcon} />}
+                </div>
+                <span className={styles.dayKind}>
+                  {cov?.ultrasound ? "Ultrassom" : "Regular"}
+                </span>
+                <small className={styles.dayCount}>
+                  {cov ? `${cov.remaining} na recepção` : "…"}
+                </small>
+                <span className={blocked ? styles.dayStatusBlocked : styles.dayStatusOk}>
+                  {blocked ? "Bloqueado" : "Disponível"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// =========================================================================
+// AVAILABLE AGENDA SLOTS (Patient Portal & Reception Agenda)
+// =========================================================================
+function AvailableAgenda({
+  onSelectSlot,
+  onRequest,
+}: {
+  onSelectSlot: (prefill: Record<string, string>) => void;
+  onRequest: () => void;
+}) {
+  const data = useClinic();
+  const [doctor, setDoctor] = useState("");
+  const [day, setDay] = useState(today());
+
+  const slots = useQuery({
+    queryKey: ["slots", doctor, day],
+    enabled: !data.demo && Boolean(doctor),
+    queryFn: () => getAvailableSlots(doctor, day),
+  });
+
+  const demoSlots = data.rows.doctor_schedules
+    .filter((r) => r["doctor_id"] === doctor && scheduleMatches(r, day))
+    .flatMap((s) => {
+      const start = String(s["start_time"]).split(":").map(Number);
+      const end = String(s["end_time"]).split(":").map(Number);
+      const result: Array<{ slot: string; service: string }> = [];
+      for (
+        let m = (start[0] ?? 0) * 60 + (start[1] ?? 0);
+        m + Number(s["slot_duration_minutes"]) <= (end[0] ?? 0) * 60 + (end[1] ?? 0);
+        m += Number(s["slot_duration_minutes"])
+      ) {
+        const time = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+        if (
+          !data.rows.appointments.some(
+            (a) =>
+              a["doctor_id"] === doctor &&
+              a["scheduled_date"] === day &&
+              String(a["scheduled_time"]).slice(0, 5) === time &&
+              a["status"] !== "Cancelado",
+          )
+        ) {
+          result.push({ slot: time, service: String(s["service_type"]) });
+        }
+      }
+      return result;
+    });
+
+  const availableList = data.demo ? demoSlots : (slots.data ?? []);
+
+  return (
+    <section className={styles.agendaCard}>
+      <div className={styles.agendaFilters}>
+        <div className={styles.agendaDoctorSelect}>
+          <Select value={doctor} onValueChange={setDoctor}>
+            <SelectTrigger aria-label="Consultar médico" className={styles.choiceTrigger}>
+              <SelectValue placeholder="Selecione o médico ou especialidade" />
+            </SelectTrigger>
+            <SelectContent>
+              {data.rows.doctors
+                .filter((d) => d["active"])
+                .map((d) => (
+                  <SelectItem key={d.id} value={d.id}>
+                    {String(d["full_name"])} · {String(d["specialty"])}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <Input
+          aria-label="Dia dos horários livres"
+          type="date"
+          className={styles.dateInput}
+          value={day}
+          onChange={(e) => setDay(e.target.value)}
+        />
+
+        {canWrite("agenda", data.role) && (
+          <Button size="sm" onClick={onRequest}>
+            <Plus className="h-4 w-4" />
+            Solicitar agendamento
+          </Button>
+        )}
+      </div>
+
+      {doctor && (
+        <div className={styles.slotsSection}>
+          {!data.demo && slots.isPending ? (
+            <div className={styles.slotsLoading}>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Consultando horários livres…
+            </div>
+          ) : slots.isError ? (
+            <p role="alert" className={styles.slotsError}>
+              Não foi possível consultar os horários disponíveis.
+            </p>
+          ) : availableList.length === 0 ? (
+            <p className={styles.slotsEmpty}>
+              Não há horários livres para este médico na data selecionada.
+            </p>
+          ) : (
+            <div className={styles.slotList}>
+              {availableList.map((s) => (
+                <button
+                  key={s.slot + s.service}
+                  type="button"
+                  onClick={() =>
+                    canWrite("agenda", data.role) &&
+                    onSelectSlot({
+                      doctor_id: doctor,
+                      scheduled_date: day,
+                      scheduled_time: s.slot.slice(0, 5),
+                      exam_or_consult_type: s.service,
+                    })
+                  }
+                  className={styles.slotChip}
+                >
+                  <Clock3 className="h-3.5 w-3.5" />
+                  {s.slot.slice(0, 5)} · {s.service}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
