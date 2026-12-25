@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Http\Requests\Schedule;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class UpdateDoctorRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        $id = $this->route('doctor');
+
+        return [
+            'user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'full_name' => ['sometimes', 'required', 'string', 'max:255'],
+            'crm' => ['sometimes', 'required', 'string', 'max:40', Rule::unique('doctors', 'crm')->ignore($id)],
+            'specialty' => ['sometimes', 'required', 'string', 'max:150'],
+            'active' => ['sometimes', 'boolean'],
+        ];
+    }
+}

@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Http\Requests\Exam;
+
+use App\Models\ExamResult;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreExamResultRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'patient_id' => ['required', 'uuid', 'exists:patients,id'],
+            'doctor_id' => ['nullable', 'uuid', 'exists:doctors,id'],
+            'category' => ['required', Rule::in(ExamResult::CATEGORIES)],
+            'title' => ['required', 'string', 'max:255'],
+            'exam_date' => ['required', 'date'],
+            'status' => ['sometimes', Rule::in(ExamResult::STATUSES)],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:20480'],
+        ];
+    }
+}

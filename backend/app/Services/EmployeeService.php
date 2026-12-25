@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Employee;
+use App\Models\User;
+use App\Repositories\Contracts\EmployeeRepositoryInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+
+class EmployeeService
+{
+    public function __construct(
+        private readonly EmployeeRepositoryInterface $employees,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return LengthAwarePaginator<int, Employee>
+     */
+    public function list(User $user, array $filters = [], int $perPage = 25): LengthAwarePaginator
+    {
+        if (! $user->isStaff()) {
+            $filters['user_id'] = $user->id;
+        }
+
+        return $this->employees->paginate($filters, $perPage);
+    }
+
+    public function find(string $id): Employee
+    {
+        return $this->employees->findOrFail($id);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function create(array $data): Employee
+    {
+        $payload = array_merge([
+            'job_title' => 'Recepcionista',
+            'department' => 'Recepção',
+            'daily_hours_target' => 8,
+            'expected_lunch_out' => '12:00',
+            'expected_clock_out' => '18:00',
+            'active' => true,
+        ], $data);
+
+        return $this->employees->create($payload);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function update(string $id, array $data): Employee
+    {
+        $employee = $this->employees->findOrFail($id);
+
+        return $this->employees->update($employee, $data);
+    }
+
+    public function delete(string $id): bool
+    {
+        $employee = $this->employees->findOrFail($id);
+
+        return $this->employees->delete($employee);
+    }
+}

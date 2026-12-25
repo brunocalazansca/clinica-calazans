@@ -1,0 +1,211 @@
+<?php
+
+use App\Http\Controllers\Api\AppointmentController;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CashClosingController;
+use App\Http\Controllers\Api\ClinicDashboardController;
+use App\Http\Controllers\Api\DayOffController;
+use App\Http\Controllers\Api\DoctorController;
+use App\Http\Controllers\Api\DoctorScheduleController;
+use App\Http\Controllers\Api\EmployeeController;
+use App\Http\Controllers\Api\ExamCatalogController;
+use App\Http\Controllers\Api\ExamResultController;
+use App\Http\Controllers\Api\FinancialTransactionController;
+use App\Http\Controllers\Api\PatientController;
+use App\Http\Controllers\Api\SalaryAdvanceController;
+use App\Http\Controllers\Api\TimeTrackingController;
+use App\Http\Resources\UserResource;
+use App\Support\ApiResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/health', function () {
+    return ApiResponse::success([
+        'service' => config('app.name'),
+        'status' => 'operational',
+        'timestamp' => now()->toIso8601String(),
+    ], 'API operacional.');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Autenticação (/api/auth)
+|--------------------------------------------------------------------------
+*/
+Route::prefix('auth')->group(function (): void {
+    Route::post('/register', [AuthController::class, 'register']);
+    Route::post('/login', [AuthController::class, 'login']);
+    Route::get('/google', [AuthController::class, 'googleRedirect']);
+    Route::get('/google/callback', [AuthController::class, 'googleCallback']);
+
+    Route::middleware('auth:sanctum')->group(function (): void {
+        Route::get('/me', [AuthController::class, 'me']);
+        Route::post('/logout', [AuthController::class, 'logout']);
+    });
+});
+
+/*
+|--------------------------------------------------------------------------
+| Rotas Protegidas por Sanctum + Perfis (admin, recepcao, medico, paciente)
+|--------------------------------------------------------------------------
+*/
+Route::middleware('auth:sanctum')->group(function (): void {
+    Route::get('/user', fn (Request $request) => ApiResponse::success(new UserResource($request->user()->load('roles'))));
+
+    // Dashboard (/api/dashboard)
+    Route::prefix('dashboard')
+        ->middleware('role:admin|recepcao')
+        ->group(function (): void {
+            Route::get('/metrics', [ClinicDashboardController::class, 'metrics']);
+        });
+
+    // Pacientes (/api/patients)
+    Route::prefix('patients')->group(function (): void {
+        Route::get('/', [PatientController::class, 'index'])
+            ->middleware('role:admin|recepcao|paciente');
+        Route::get('/{patient}', [PatientController::class, 'show'])
+            ->middleware('role:admin|recepcao');
+        Route::post('/', [PatientController::class, 'store'])
+            ->middleware('role:admin|recepcao');
+        Route::put('/{patient}', [PatientController::class, 'update'])
+            ->middleware('role:admin|recepcao');
+        Route::delete('/{patient}', [PatientController::class, 'destroy'])
+            ->middleware('role:admin');
+    });
+
+    // Funcionários (/api/employees)
+    Route::prefix('employees')->group(function (): void {
+        Route::get('/', [EmployeeController::class, 'index'])
+            ->middleware('role:admin|recepcao');
+        Route::get('/{employee}', [EmployeeController::class, 'show'])
+            ->middleware('role:admin|recepcao');
+        Route::post('/', [EmployeeController::class, 'store'])
+            ->middleware('role:admin|recepcao');
+        Route::put('/{employee}', [EmployeeController::class, 'update'])
+            ->middleware('role:admin');
+        Route::delete('/{employee}', [EmployeeController::class, 'destroy'])
+            ->middleware('role:admin');
+    });
+
+    // Médicos, Agendas e Agendamentos (/api/schedules)
+    Route::prefix('schedules')->group(function (): void {
+        // Médicos
+        Route::get('/doctors', [DoctorController::class, 'index'])
+            ->middleware('role:admin|recepcao|medico|paciente');
+        Route::get('/doctors/{doctor}', [DoctorController::class, 'show'])
+            ->middleware('role:admin|recepcao|medico');
+        Route::post('/doctors', [DoctorController::class, 'store'])
+            ->middleware('role:admin|recepcao');
+        Route::put('/doctors/{doctor}', [DoctorController::class, 'update'])
+            ->middleware('role:admin|recepcao');
+        Route::delete('/doctors/{doctor}', [DoctorController::class, 'destroy'])
+            ->middleware('role:admin');
+
+        // Grade de horários dos médicos
+        Route::get('/doctor-schedules', [DoctorScheduleController::class, 'index'])
+            ->middleware('role:admin|recepcao|medico|paciente');
+        Route::get('/doctor-schedules/{schedule}', [DoctorScheduleController::class, 'show'])
+            ->middleware('role:admin|recepcao|medico');
+        Route::post('/doctor-schedules', [DoctorScheduleController::class, 'store'])
+            ->middleware('role:admin|recepcao');
+        Route::put('/doctor-schedules/{schedule}', [DoctorScheduleController::class, 'update'])
+            ->middleware('role:admin|recepcao');
+        Route::delete('/doctor-schedules/{schedule}', [DoctorScheduleController::class, 'destroy'])
+            ->middleware('role:admin|recepcao');
+
+        // Consulta de horários livres + Agendamentos
+        Route::get('/available-slots', [AppointmentController::class, 'availableSlots'])
+            ->middleware('role:admin|recepcao|medico|paciente');
+        Route::get('/appointments', [AppointmentController::class, 'index'])
+            ->middleware('role:admin|recepcao|medico|paciente');
+        Route::get('/appointments/{appointment}', [AppointmentController::class, 'show'])
+            ->middleware('role:admin|recepcao|medico');
+        Route::post('/appointments', [AppointmentController::class, 'store'])
+            ->middleware('role:admin|recepcao|paciente');
+        Route::put('/appointments/{appointment}', [AppointmentController::class, 'update'])
+            ->middleware('role:admin|recepcao');
+        Route::delete('/appointments/{appointment}', [AppointmentController::class, 'destroy'])
+            ->middleware('role:admin|recepcao');
+    });
+
+    // Exames e Laudos (/api/exams)
+    Route::prefix('exams')->group(function (): void {
+        Route::get('/', [ExamResultController::class, 'index'])
+            ->middleware('role:admin|recepcao|medico|paciente');
+        Route::get('/{exam}', [ExamResultController::class, 'show'])
+            ->middleware('role:admin|recepcao|medico|paciente');
+        Route::get('/{exam}/open', [ExamResultController::class, 'open'])
+            ->middleware('role:admin|recepcao|medico|paciente');
+        Route::post('/', [ExamResultController::class, 'store'])
+            ->middleware('role:admin|recepcao');
+        Route::put('/{exam}', [ExamResultController::class, 'update'])
+            ->middleware('role:admin|recepcao');
+        Route::post('/{exam}', [ExamResultController::class, 'update'])
+            ->middleware('role:admin|recepcao');
+        Route::delete('/{exam}', [ExamResultController::class, 'destroy'])
+            ->middleware('role:admin');
+    });
+
+    // Financeiro e Fechamento de Caixa (/api/finance)
+    Route::prefix('finance')
+        ->middleware('role:admin|recepcao')
+        ->group(function (): void {
+            // Catálogo de exames e preços
+            Route::get('/catalog', [ExamCatalogController::class, 'index']);
+            Route::get('/catalog/{catalog}', [ExamCatalogController::class, 'show']);
+            Route::post('/catalog', [ExamCatalogController::class, 'store']);
+            Route::put('/catalog/{catalog}', [ExamCatalogController::class, 'update']);
+            Route::delete('/catalog/{catalog}', [ExamCatalogController::class, 'destroy'])
+                ->middleware('role:admin');
+
+            // Entradas financeiras
+            Route::get('/transactions', [FinancialTransactionController::class, 'index']);
+            Route::get('/transactions/{transaction}', [FinancialTransactionController::class, 'show']);
+            Route::post('/transactions', [FinancialTransactionController::class, 'store']);
+            Route::delete('/transactions/{transaction}', [FinancialTransactionController::class, 'destroy'])
+                ->middleware('role:admin');
+
+            // Fechamento de caixa
+            Route::get('/cash-closings', [CashClosingController::class, 'index']);
+            Route::get('/cash-closings/{closing}', [CashClosingController::class, 'show']);
+            Route::post('/cash-closings', [CashClosingController::class, 'store']);
+            Route::get('/cash-closings/{closing}/report', [CashClosingController::class, 'report']);
+        });
+
+    // Ponto e Banco de Horas (/api/time-tracking)
+    Route::prefix('time-tracking')
+        ->middleware('role:admin|recepcao')
+        ->group(function (): void {
+            Route::get('/', [TimeTrackingController::class, 'index']);
+            Route::post('/punch', [TimeTrackingController::class, 'punch']);
+            Route::post('/adjust', [TimeTrackingController::class, 'adjust'])
+                ->middleware('role:admin');
+            Route::get('/balances', [TimeTrackingController::class, 'balances']);
+        });
+
+    // Escala de Folgas (/api/days-off)
+    Route::prefix('days-off')
+        ->middleware('role:admin|recepcao')
+        ->group(function (): void {
+            Route::get('/', [DayOffController::class, 'index']);
+            Route::get('/calendar', [DayOffController::class, 'calendar']);
+            Route::post('/', [DayOffController::class, 'store']);
+            Route::patch('/{dayOff}/decide', [DayOffController::class, 'decide'])
+                ->middleware('role:admin');
+            Route::delete('/{dayOff}', [DayOffController::class, 'destroy'])
+                ->middleware('role:admin');
+        });
+
+    // Vales e Adiantamentos (/api/salary-advances)
+    Route::prefix('salary-advances')
+        ->middleware('role:admin|recepcao')
+        ->group(function (): void {
+            Route::get('/', [SalaryAdvanceController::class, 'index']);
+            Route::get('/summary', [SalaryAdvanceController::class, 'summary']);
+            Route::post('/', [SalaryAdvanceController::class, 'store']);
+            Route::patch('/{advance}/decide', [SalaryAdvanceController::class, 'decide'])
+                ->middleware('role:admin');
+            Route::delete('/{advance}', [SalaryAdvanceController::class, 'destroy'])
+                ->middleware('role:admin');
+        });
+});
