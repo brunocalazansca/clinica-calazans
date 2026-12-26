@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { z } from "zod";
 import { useAuth } from "@/contexts/AuthContext";
 import { Brand } from "@/components/Brand/Brand";
@@ -44,9 +44,10 @@ function Reset() {
       <section className={styles.card}>
         <Brand variant="auth" />
         <div className={styles.header}>
+          <span className={styles.goldRule} aria-hidden="true" />
           <h1 className={styles.title}>Definir nova senha</h1>
           <p className={styles.subtitle}>
-            Informe seu e-mail, o código de recuperação e escolha uma nova senha.
+            Informe seu e-mail, o código recebido e escolha uma nova senha
           </p>
         </div>
 
@@ -130,8 +131,16 @@ function Reset() {
             />
           </div>
           {message && (
-            <p role="status" className={isError ? styles.errorMsg : styles.statusMsg}>
-              {message}
+            <p
+              role={isError ? "alert" : "status"}
+              className={isError ? styles.errorMsg : styles.statusMsg}
+            >
+              {isError ? (
+                <AlertCircle className={styles.msgIcon} />
+              ) : (
+                <CheckCircle2 className={styles.msgIcon} />
+              )}
+              <span>{message}</span>
             </p>
           )}
           <Button disabled={busy} className={styles.submitBtn}>

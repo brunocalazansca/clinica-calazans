@@ -112,7 +112,7 @@ export function Dashboard() {
     >
       <PageHeader
         title="Dashboard"
-        subtitle={`Resumo operacional de ${formattedDate}.`}
+        subtitle={`Resumo operacional de ${formattedDate}`}
         action={
           <Button onClick={() => setForm("agenda")}>
             <Plus className="h-4 w-4" />
@@ -122,7 +122,7 @@ export function Dashboard() {
       />
 
       <div className={styles.kpiGrid}>
-        <div className={styles.kpiCard}>
+        <div className={cn(styles.kpiCard, styles.kpiCardPrimary)}>
           <div className={styles.kpiTop}>
             <span className={styles.kpiLabel}>Faturamento do dia</span>
             <span className={cn(styles.kpiIcon, styles.iconPrimary)}>

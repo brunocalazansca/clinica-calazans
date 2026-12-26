@@ -10,40 +10,53 @@
   .portalContainer {
     display: flex;
     flex-direction: column;
-    gap: 2rem;
+    gap: $space-6;
+
+    @media (min-width: 640px) {
+      gap: $space-8;
+    }
   }
 
   .portalAlert {
     border-radius: $radius-lg;
     border: 1px solid $color-amber-border;
+    border-left: 3px solid $color-amber-dot;
     background-color: $color-amber-bg;
-    padding: 1rem;
+    padding: $space-4;
     font-size: 0.875rem;
+    line-height: 1.5;
     color: $color-amber-text;
   }
 
   .portalSection {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: $space-4;
   }
 
   .sectionHeader {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: $space-3;
+
+    @media (min-width: 640px) {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+    }
   }
 
   .sectionTitle {
     font-size: 1.125rem;
     font-weight: 600;
-    color: $color-text;
+    color: $color-primary;
   }
 
   .sectionSub {
-    font-size: 0.75rem;
+    margin-top: 2px;
+    font-size: 0.8125rem;
     color: $color-text-muted;
   }
 
@@ -52,25 +65,26 @@
     width: 100%;
 
     @media (min-width: 640px) {
-      width: 16rem;
+      width: 17rem;
     }
   }
 
   .searchIcon {
     pointer-events: none;
     position: absolute;
-    left: 0.75rem;
+    left: $space-3;
     top: 50%;
     height: 1rem;
     width: 1rem;
     transform: translateY(-50%);
-    color: $color-text-subtle;
+    color: $color-text-muted;
   }
 
   .portalSearchInput {
+    height: 2.5rem;
     background-color: $color-white;
     padding-left: 2.25rem;
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
   }
 
   .cardSurface {
@@ -80,7 +94,7 @@
   .examGrid {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 1rem;
+    gap: $space-4;
 
     @media (min-width: 768px) {
       grid-template-columns: repeat(2, 1fr);
@@ -92,44 +106,58 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: 1.5rem;
+    padding: $space-5;
+    transition: border-color $duration-fast $ease-standard;
+
+    &:hover {
+      border-color: $color-primary-border;
+    }
   }
 
   .examCardTop {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: $space-2;
   }
 
   .examDate {
+    @include tabular-nums;
     font-size: 0.75rem;
-    color: $color-text-subtle;
+    font-weight: 500;
+    color: $color-text-muted;
   }
 
   .examTitle {
-    margin-top: 0.75rem;
+    margin-top: $space-3;
     font-size: 1rem;
     font-weight: 600;
+    line-height: 1.35;
     color: $color-text;
   }
 
   .examMeta {
-    margin-top: 0.25rem;
-    font-size: 0.75rem;
+    margin-top: $space-1;
+    font-size: 0.8125rem;
     color: $color-text-muted;
   }
 
   .examActions {
-    margin-top: 1.25rem;
+    margin-top: $space-5;
     display: flex;
-    align-items: center;
-    gap: 0.625rem;
+    flex-direction: column;
+    gap: $space-2;
     border-top: 1px solid $color-border-light;
-    padding-top: 1rem;
+    padding-top: $space-4;
+
+    @media (min-width: 420px) {
+      flex-direction: row;
+      align-items: center;
+    }
   }
 
   .examPrimaryBtn {
+    min-height: 2.5rem;
     flex: 1;
   }
 
@@ -151,17 +179,18 @@
 
   .kpiCard {
     @include card;
-    padding: 1.25rem;
+    padding: $space-5;
   }
 
   .kpiLabel {
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     font-weight: 500;
     color: $color-text-muted;
   }
 
   .kpiValue {
-    margin-top: 0.5rem;
+    @include tabular-nums;
+    margin-top: $space-2;
     display: block;
     font-size: 1.5rem;
     font-weight: 600;
@@ -176,7 +205,7 @@
   .categoryStrip {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 0.75rem;
+    gap: $space-3;
 
     @media (min-width: 640px) {
       grid-template-columns: repeat(3, 1fr);
@@ -188,7 +217,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.875rem 1.25rem;
+    padding: $space-4 $space-5;
     font-size: 0.75rem;
   }
 
@@ -200,11 +229,13 @@
   }
 
   .categorySub {
-    color: $color-text-subtle;
+    @include tabular-nums;
+    color: $color-text-muted;
   }
 
   .categoryTotal {
-    font-size: 0.875rem;
+    @include tabular-nums;
+    font-size: 0.9375rem;
     font-weight: 600;
     color: $color-primary;
   }
@@ -212,7 +243,7 @@
   .balancesGrid {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 1rem;
+    gap: $space-4;
 
     @media (min-width: 640px) {
       grid-template-columns: repeat(2, 1fr);
@@ -228,8 +259,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
-    padding: 1.25rem;
+    gap: $space-4;
+    padding: $space-5;
   }
 
   .balanceName {
@@ -237,13 +268,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     font-weight: 500;
-    color: $color-text-muted;
+    color: $color-text-secondary;
   }
 
   .balanceHours {
-    margin-top: 0.25rem;
+    @include tabular-nums;
+    margin-top: $space-1;
     display: block;
     font-size: 1.5rem;
     font-weight: 600;
@@ -252,12 +284,13 @@
 
   .employeeCard {
     @include card;
-    padding: 1rem 1.25rem;
+    padding: $space-4 $space-5;
     font-size: 0.75rem;
   }
 
   .employeeMeta {
-    margin-top: 0.5rem;
+    @include tabular-nums;
+    margin-top: $space-2;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -525,42 +558,50 @@
   .punchTile {
     border-radius: $radius-md;
     border: 1px solid $color-border;
-    background-color: $color-surface-subtle;
-    padding: 0.75rem;
+    background-color: $color-bg;
+    padding: $space-3 $space-4;
     text-align: left;
-    transition: background-color 0.15s ease;
+    transition:
+      background-color $duration-fast $ease-standard,
+      border-color $duration-fast $ease-standard;
     opacity: 0.65;
   }
 
   .punchTileDone {
     border-color: $color-emerald-border;
+    border-left: 3px solid $color-emerald-dot;
     background-color: $color-emerald-bg;
     opacity: 1;
   }
 
   .punchTileNext {
     border-color: $color-primary-border;
+    border-left: 3px solid $color-primary;
     background-color: $color-primary-soft;
     opacity: 1;
 
     &:hover {
       background-color: $color-primary-soft-hover;
     }
+
+    &:focus-visible {
+      @include focus-ring;
+    }
   }
 
   .punchTileLabel {
     display: block;
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 500;
-    color: $color-text-muted;
+    color: $color-text-secondary;
   }
 
   .punchTileTime {
-    margin-top: 0.25rem;
+    @include tabular-nums;
+    margin-top: $space-1;
     display: block;
-    font-size: 0.875rem;
+    font-size: 1rem;
     font-weight: 600;
-    font-variant-numeric: tabular-nums;
     color: $color-text;
   }
 
@@ -568,14 +609,14 @@
     @include card;
     display: flex;
     flex-direction: column;
-    gap: 1rem;
-    padding: 1.5rem;
+    gap: $space-4;
+    padding: $space-6;
   }
 
   .calendarLegend {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: $space-3;
     font-size: 0.75rem;
     color: $color-text-muted;
   }
@@ -603,19 +644,21 @@
   .calendarWarning {
     display: flex;
     align-items: flex-start;
-    gap: 0.75rem;
-    border-radius: $radius-lg;
+    gap: $space-3;
+    border-radius: $radius-md;
     border: 1px solid $color-rose-border;
+    border-left: 3px solid $color-rose-solid;
     background-color: $color-rose-bg;
-    padding: 0.75rem 1rem;
-    font-size: 0.75rem;
+    padding: $space-3 $space-4;
+    font-size: 0.8125rem;
+    line-height: 1.5;
     color: $color-rose-text;
   }
 
   .calendarGrid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 0.5rem;
+    gap: $space-2;
 
     @media (min-width: 640px) {
       grid-template-columns: repeat(5, 1fr);
@@ -632,21 +675,26 @@
     align-items: flex-start;
     border-radius: $radius-md;
     border: 1px solid $color-border;
-    background-color: $color-surface-subtle;
-    padding: 0.625rem;
+    background-color: $color-bg;
+    padding: $space-3;
     text-align: left;
     transition:
-      background-color 0.12s ease,
-      border-color 0.12s ease;
+      background-color $duration-fast $ease-standard,
+      border-color $duration-fast $ease-standard;
 
     &:hover {
       background-color: $color-white;
       border-color: $color-primary-border;
     }
+
+    &:focus-visible {
+      @include focus-ring;
+    }
   }
 
   .dayBlocked {
     border-color: $color-rose-border;
+    border-left: 3px solid $color-rose-solid;
     background-color: $color-rose-bg;
 
     &:hover {
@@ -673,6 +721,7 @@
   }
 
   .dayNum {
+    @include tabular-nums;
     font-size: 0.875rem;
     font-weight: 600;
     color: $color-text;
@@ -706,69 +755,85 @@
 
   .agendaCard {
     @include card;
-    padding: 1.5rem;
+    padding: $space-5;
   }
 
   .agendaFilters {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: $space-3;
+
+    @media (min-width: 640px) {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+    }
   }
 
   .agendaDoctorSelect {
-    min-width: 13.75rem;
+    min-width: 0;
     flex: 1;
+
+    @media (min-width: 640px) {
+      min-width: 14rem;
+    }
   }
 
   .slotsSection {
-    margin-top: 1.25rem;
+    margin-top: $space-5;
     border-top: 1px solid $color-border-light;
-    padding-top: 1rem;
+    padding-top: $space-4;
   }
 
   .slotsLoading {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    font-size: 0.75rem;
+    gap: $space-2;
+    font-size: 0.8125rem;
     color: $color-text-muted;
   }
 
   .slotsError {
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     color: $color-rose-solid;
   }
 
   .slotsEmpty {
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     color: $color-text-muted;
   }
 
   .slotList {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: $space-2;
   }
 
   .slotChip {
+    @include tabular-nums;
     display: inline-flex;
+    min-height: 2.25rem;
     align-items: center;
     gap: 0.375rem;
     border-radius: $radius-md;
     border: 1px solid $color-primary-border;
     background-color: $color-primary-soft;
-    padding: 0.375rem 0.75rem;
-    font-size: 0.75rem;
+    padding: $space-1 $space-3;
+    font-size: 0.8125rem;
     font-weight: 500;
     color: $color-primary;
     transition:
-      background-color 0.15s ease,
-      color 0.15s ease;
+      background-color $duration-fast $ease-standard,
+      color $duration-fast $ease-standard;
 
     &:hover {
       background-color: $color-primary;
       color: $color-white;
+    }
+
+    &:focus-visible {
+      @include focus-ring;
     }
   }
 }

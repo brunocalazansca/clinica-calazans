@@ -22,19 +22,25 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 1.25rem;
+    padding: $space-5;
+  }
+
+  .kpiCardActive {
+    border-top: 2px solid $color-primary;
   }
 
   .kpiLabel {
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     font-weight: 500;
     color: $color-text-muted;
   }
 
   .kpiValue {
-    margin-top: 0.375rem;
+    @include tabular-nums;
+    margin-top: $space-2;
     display: block;
-    font-size: 1.5rem;
+    font-size: 1.75rem;
+    line-height: 1.15;
     font-weight: 600;
     color: $color-text;
   }
@@ -45,13 +51,25 @@
 
   .kpiIcon {
     display: flex;
-    height: 2.5rem;
-    width: 2.5rem;
+    height: 2.25rem;
+    width: 2.25rem;
     align-items: center;
     justify-content: center;
     border-radius: $radius-md;
+    border: 1px solid $color-border;
+    background-color: $color-bg;
+    color: $color-text-secondary;
+  }
+
+  .callNextBtn {
+    border-color: $color-primary;
     background-color: $color-primary-soft;
     color: $color-primary;
+
+    &:hover {
+      background-color: $color-primary-soft-hover;
+      color: $color-primary;
+    }
   }
 
   .tabsRow {

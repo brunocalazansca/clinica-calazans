@@ -17,7 +17,7 @@
     justify-content: space-between;
     border-right: 1px solid $color-border;
     background-color: $color-white;
-    padding: 3rem;
+    padding: $space-8 3rem;
 
     @media (min-width: 1024px) {
       display: flex;
@@ -26,49 +26,54 @@
 
   .story {
     display: flex;
-    max-width: 28rem;
+    max-width: 27rem;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: $space-5;
+  }
+
+  .goldRule {
+    width: 2rem;
+    height: 2px;
+    border-radius: $radius-full;
+    background-color: $color-gold-bright;
   }
 
   .eyebrow {
     display: inline-block;
-    font-size: 0.75rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.16em;
+    font-size: 0.8125rem;
+    font-weight: 500;
     color: $color-gold;
   }
 
   .headline {
-    font-size: 2.25rem;
+    font-size: 2rem;
     font-weight: 600;
-    line-height: 1.15;
+    line-height: 1.2;
     letter-spacing: -0.02em;
     color: $color-primary;
   }
 
   .lead {
-    font-size: 0.875rem;
-    line-height: 1.625;
-    color: $color-text-muted;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    color: $color-text-secondary;
   }
 
   .securityBox {
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    border-radius: $radius-lg;
-    border: 1px solid $color-border;
-    background-color: $color-bg;
-    padding: 1rem;
-    font-size: 0.75rem;
+    align-items: flex-start;
+    gap: $space-3;
+    border-left: 2px solid $color-primary;
+    padding: $space-1 0 $space-1 $space-4;
+    font-size: 0.8125rem;
+    line-height: 1.5;
     color: $color-text-secondary;
   }
 
   .securityIcon {
-    height: 1.25rem;
-    width: 1.25rem;
+    margin-top: 0.125rem;
+    height: 1.125rem;
+    width: 1.125rem;
     flex-shrink: 0;
     color: $color-primary;
   }
@@ -99,12 +104,12 @@
   }
 
   .card {
+    @include card;
     width: 100%;
-    max-width: 28rem;
-    border-radius: 1rem;
-    border: 1px solid $color-border;
-    background-color: $color-white;
-    padding: 2rem;
+    max-width: 27rem;
+    border-radius: $radius-xl;
+    padding: $space-8;
+    box-shadow: $shadow-sm;
   }
 
   .backLink {
@@ -243,21 +248,36 @@
   }
 
   .statusMsg {
+    display: flex;
+    align-items: flex-start;
+    gap: $space-2;
     border-radius: $radius-md;
     border: 1px solid $color-emerald-border;
     background-color: $color-emerald-bg;
-    padding: 0.625rem 0.875rem;
-    font-size: 0.75rem;
+    padding: 0.625rem $space-3;
+    font-size: 0.8125rem;
+    line-height: 1.45;
     color: $color-emerald-text;
   }
 
   .errorMsg {
+    display: flex;
+    align-items: flex-start;
+    gap: $space-2;
     border-radius: $radius-md;
     border: 1px solid $color-rose-border;
     background-color: $color-rose-bg;
-    padding: 0.625rem 0.875rem;
-    font-size: 0.75rem;
+    padding: 0.625rem $space-3;
+    font-size: 0.8125rem;
+    line-height: 1.45;
     color: $color-rose-text;
+  }
+
+  .msgIcon {
+    margin-top: 0.125rem;
+    height: 1rem;
+    width: 1rem;
+    flex-shrink: 0;
   }
 
   .submitBtn {

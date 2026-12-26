@@ -256,10 +256,11 @@ function QueuePage() {
       >
         <PageHeader
           title="Fila de Atendimento"
-          subtitle="Organize a ordem de chegada por prioridade, chame o próximo paciente e abra o prontuário."
+          subtitle="Organize a ordem de chegada por prioridade, chame o próximo paciente e abra o prontuário"
           secondaryAction={
             <Button
               variant="outline"
+              className={styles.callNextBtn}
               disabled={callNextMutation.isPending || waitingCount === 0}
               onClick={() => callNextMutation.mutate()}
             >
@@ -286,27 +287,27 @@ function QueuePage() {
               <strong className={styles.kpiValue}>{waitingCount}</strong>
             </div>
             <div className={styles.kpiIcon}>
-              <Clock3 className="h-5 w-5" />
+              <Clock3 className="h-4 w-4" />
             </div>
           </div>
-          <div className={styles.kpiCard}>
+          <div className={`${styles.kpiCard} ${styles.kpiCardActive}`}>
             <div>
-              <span className={styles.kpiLabel}>Em Atendimento</span>
+              <span className={styles.kpiLabel}>Em atendimento</span>
               <strong className={`${styles.kpiValue} ${styles.kpiValuePrimary}`}>
                 {activeCount}
               </strong>
             </div>
             <div className={styles.kpiIcon}>
-              <UserCheck className="h-5 w-5" />
+              <UserCheck className="h-4 w-4" />
             </div>
           </div>
           <div className={styles.kpiCard}>
             <div>
-              <span className={styles.kpiLabel}>Finalizados Hoje</span>
+              <span className={styles.kpiLabel}>Finalizados hoje</span>
               <strong className={styles.kpiValue}>{doneCount}</strong>
             </div>
             <div className={styles.kpiIcon}>
-              <CheckCircle2 className="h-5 w-5" />
+              <CheckCircle2 className="h-4 w-4" />
             </div>
           </div>
         </div>

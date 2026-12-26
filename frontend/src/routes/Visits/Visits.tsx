@@ -216,9 +216,14 @@ function VisitsPage() {
       >
         <PageHeader
           title="Prontuário e Atendimento"
-          subtitle="Registre a evolução clínica à esquerda enquanto acompanha o histórico completo do paciente à direita."
+          subtitle="Registre a evolução clínica à esquerda com o histórico consolidado do paciente à direita"
           secondaryAction={
-            <Button variant="outline" onClick={() => setProtocolDialogOpen(true)} disabled={isLocked}>
+            <Button
+              variant="outline"
+              className={styles.protocolTriggerBtn}
+              onClick={() => setProtocolDialogOpen(true)}
+              disabled={isLocked}
+            >
               <BookOpenText className="h-4 w-4" />
               Aplicar Protocolo
             </Button>
@@ -421,7 +426,7 @@ function VisitsPage() {
           </section>
 
           {/* Right Column: Summarized Patient Clinical History */}
-          <aside className={styles.card}>
+          <aside className={styles.historyCard}>
             <div className={styles.cardHead}>
               <div>
                 <h2 className={styles.cardTitle}>Histórico do Paciente</h2>

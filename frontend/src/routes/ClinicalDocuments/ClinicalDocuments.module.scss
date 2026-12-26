@@ -58,6 +58,11 @@
     @include card;
     overflow: hidden;
     box-shadow: $shadow-sm;
+
+    @media (min-width: 1024px) {
+      position: sticky;
+      top: 5.5rem;
+    }
   }
 
   .previewBanner {
@@ -98,37 +103,37 @@
   }
 
   .previewType {
-    font-size: 0.6875rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
+    font-size: 0.75rem;
+    font-weight: 500;
     color: $color-gold;
   }
 
   .previewTitle {
+    margin-top: 2px;
     font-size: 1.125rem;
     font-weight: 600;
     color: $color-primary;
   }
 
   .previewPatientBox {
+    @include tabular-nums;
     border-radius: $radius-md;
-    border: 1px solid $color-border;
+    border: 1px solid $color-border-light;
     background-color: $color-bg;
-    padding: 0.75rem 1rem;
-    font-size: 0.75rem;
+    padding: $space-3 $space-4;
+    font-size: 0.8125rem;
     color: $color-text-secondary;
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: $space-2;
   }
 
   .previewContent {
-    min-height: 11rem;
+    min-height: 12rem;
     white-space: pre-wrap;
     font-size: 0.875rem;
-    line-height: 1.65;
+    line-height: 1.7;
     color: $color-text;
   }
 

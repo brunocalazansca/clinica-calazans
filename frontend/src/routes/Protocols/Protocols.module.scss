@@ -93,9 +93,13 @@
 
   .templatePreview {
     white-space: pre-wrap;
+    border-radius: $radius-md;
+    border: 1px solid $color-border-light;
+    background-color: $color-bg;
+    padding: $space-4;
     font-size: 0.8125rem;
-    line-height: 1.6;
-    color: $color-text-secondary;
+    line-height: 1.65;
+    color: $color-text;
   }
 
   .restrictedCard {

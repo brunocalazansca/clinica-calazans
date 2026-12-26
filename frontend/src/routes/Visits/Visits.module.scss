@@ -10,17 +10,38 @@
   .workspaceGrid {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 1.5rem;
+    gap: $space-6;
     align-items: start;
 
     @media (min-width: 1024px) {
-      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
     }
   }
 
   .card {
     @include card;
-    padding: 1.5rem;
+    padding: $space-6;
+  }
+
+  .historyCard {
+    @include card;
+    padding: $space-6;
+
+    @media (min-width: 1024px) {
+      position: sticky;
+      top: 5.5rem;
+    }
+  }
+
+  .protocolTriggerBtn {
+    border-color: $color-primary-border;
+    background-color: $color-primary-soft;
+    color: $color-primary;
+
+    &:hover {
+      background-color: $color-primary-soft-hover;
+      color: $color-primary;
+    }
   }
 
   .cardHead {
@@ -107,10 +128,10 @@
 
   .historyItem {
     border-radius: $radius-md;
-    border: 1px solid $color-border;
-    background-color: $color-surface-subtle;
-    padding: 0.875rem;
-    transition: border-color 0.15s ease;
+    border: 1px solid $color-border-light;
+    background-color: $color-bg;
+    padding: $space-4;
+    transition: border-color $duration-fast $ease-standard;
 
     &:hover {
       border-color: $color-primary-border;
@@ -121,25 +142,26 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: $space-2;
   }
 
   .historyTitle {
-    font-size: 0.8125rem;
+    @include tabular-nums;
+    font-size: 0.875rem;
     font-weight: 600;
     color: $color-text;
   }
 
   .historyMeta {
-    margin-top: 0.25rem;
+    margin-top: $space-1;
     font-size: 0.75rem;
     color: $color-text-muted;
   }
 
   .historyBody {
-    margin-top: 0.5rem;
-    font-size: 0.75rem;
-    line-height: 1.5;
+    margin-top: $space-2;
+    font-size: 0.8125rem;
+    line-height: 1.55;
     color: $color-text-secondary;
   }
 

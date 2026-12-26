@@ -73,46 +73,48 @@
   }
 
   .diffDialog {
-    max-width: 48rem;
+    max-width: 50rem;
   }
 
   .diffMeta {
+    @include tabular-nums;
     border-radius: $radius-md;
     border: 1px solid $color-border;
+    border-left: 3px solid $color-primary;
     background-color: $color-bg;
-    padding: 0.75rem 1rem;
-    font-size: 0.75rem;
+    padding: $space-3 $space-4;
+    font-size: 0.8125rem;
+    line-height: 1.55;
     color: $color-text-secondary;
   }
 
   .diffList {
-    margin-top: 1rem;
+    margin-top: $space-4;
     display: flex;
-    max-height: 24rem;
+    max-height: 26rem;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: $space-3;
     overflow-y: auto;
   }
 
   .diffFieldCard {
     border-radius: $radius-md;
     border: 1px solid $color-border;
-    padding: 0.75rem;
+    background-color: $color-white;
+    padding: $space-4;
   }
 
   .diffFieldLabel {
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: $color-text-muted;
-    margin-bottom: 0.5rem;
+    color: $color-primary;
+    margin-bottom: $space-3;
   }
 
   .diffColumns {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 0.625rem;
+    gap: $space-3;
 
     @media (min-width: 640px) {
       grid-template-columns: repeat(2, 1fr);
@@ -122,9 +124,11 @@
   .diffBefore {
     border-radius: $radius-sm;
     border: 1px solid $color-rose-border;
+    border-left: 3px solid $color-rose-solid;
     background-color: $color-rose-bg;
-    padding: 0.625rem 0.75rem;
-    font-size: 0.75rem;
+    padding: $space-3;
+    font-size: 0.8125rem;
+    line-height: 1.55;
     white-space: pre-wrap;
     color: $color-rose-text;
   }
@@ -132,20 +136,20 @@
   .diffAfter {
     border-radius: $radius-sm;
     border: 1px solid $color-emerald-border;
+    border-left: 3px solid $color-emerald-dot;
     background-color: $color-emerald-bg;
-    padding: 0.625rem 0.75rem;
-    font-size: 0.75rem;
+    padding: $space-3;
+    font-size: 0.8125rem;
+    line-height: 1.55;
     white-space: pre-wrap;
     color: $color-emerald-text;
   }
 
   .diffBadgeLabel {
     display: block;
-    font-size: 0.625rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    margin-bottom: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    margin-bottom: $space-1;
   }
 
   .restrictedCard {

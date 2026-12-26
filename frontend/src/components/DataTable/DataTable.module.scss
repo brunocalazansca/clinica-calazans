@@ -18,10 +18,9 @@
   }
 
   .th {
-    padding: 0.75rem 1.25rem;
+    padding: $space-3 $space-5;
     font-size: 0.75rem;
     font-weight: 500;
-    letter-spacing: 0.02em;
     color: $color-text-muted;
     white-space: nowrap;
   }
@@ -32,25 +31,31 @@
 
   .row {
     border-bottom: 1px solid $color-border-light;
-    transition: background-color 0.12s ease;
+    transition: background-color $duration-fast $ease-standard;
 
     &:last-child {
       border-bottom: 0;
     }
 
     &:hover {
-      background-color: $color-surface-subtle;
+      background-color: rgba(10, 47, 63, 0.025);
+    }
+
+    &:focus-within {
+      background-color: rgba(10, 47, 63, 0.035);
     }
   }
 
   .td {
-    padding: 0.875rem 1.25rem;
+    @include tabular-nums;
+    padding: 0.875rem $space-5;
     font-size: 0.875rem;
     color: $color-text-secondary;
     white-space: nowrap;
   }
 
   .alignRight {
+    @include tabular-nums;
     text-align: right;
   }
 
@@ -90,14 +95,15 @@
   }
 
   .footer {
+    @include tabular-nums;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: $space-3;
     border-top: 1px solid $color-border;
-    background-color: rgba(248, 250, 252, 0.5);
-    padding: 0.75rem 1.25rem;
+    background-color: $color-bg;
+    padding: $space-3 $space-5;
     font-size: 0.75rem;
     color: $color-text-muted;
   }

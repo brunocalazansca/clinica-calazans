@@ -279,7 +279,7 @@ function ReviewsPage() {
       >
         <PageHeader
           title="Revisões e Correções"
-          subtitle="Acompanhe revisões de prontuários/documentos e audite alterações com histórico Antes vs. Depois."
+          subtitle="Acompanhe revisões clínicas e audite alterações em prontuários e documentos finalizados"
           action={
             <Button onClick={() => setCorrectionSheetOpen(true)}>
               <Plus className="h-4 w-4" />

@@ -10,7 +10,7 @@
   .kpiGrid {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 1.5rem;
+    gap: $space-4;
 
     @media (min-width: 640px) {
       grid-template-columns: repeat(2, 1fr);
@@ -23,17 +23,24 @@
 
   .kpiCard {
     @include card;
-    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    padding: $space-5;
+  }
+
+  .kpiCardPrimary {
+    border-top: 2px solid $color-primary;
   }
 
   .kpiTop {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: $space-2;
   }
 
   .kpiLabel {
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     font-weight: 500;
     color: $color-text-muted;
   }
@@ -42,54 +49,55 @@
     display: flex;
     height: 2rem;
     width: 2rem;
+    flex-shrink: 0;
     align-items: center;
     justify-content: center;
     border-radius: $radius-md;
+    border: 1px solid $color-border;
+    background-color: $color-bg;
+    color: $color-text-muted;
   }
 
   .iconPrimary {
+    border-color: $color-primary-border;
     background-color: $color-primary-soft;
     color: $color-primary;
   }
 
-  .iconSky {
-    background-color: $color-sky-bg;
-    color: $color-sky-text;
-  }
-
-  .iconViolet {
-    background-color: $color-violet-bg;
-    color: $color-violet-text;
-  }
-
+  .iconSky,
+  .iconViolet,
   .iconAmber {
-    background-color: $color-amber-bg;
-    color: $color-amber-text;
+    border-color: $color-border;
+    background-color: $color-bg;
+    color: $color-text-secondary;
   }
 
   .kpiValue {
-    margin-top: 1rem;
-    font-size: 1.5rem;
+    @include tabular-nums;
+    margin-top: $space-3;
+    font-size: 1.75rem;
+    line-height: 1.15;
     font-weight: 600;
     letter-spacing: -0.02em;
     color: $color-text;
   }
 
   .kpiSuffix {
-    margin-left: 0.375rem;
+    margin-left: $space-1;
     font-size: 0.875rem;
     font-weight: 400;
-    color: $color-text-subtle;
+    color: $color-text-muted;
   }
 
   .kpiFooter {
-    margin-top: 0.75rem;
+    @include tabular-nums;
+    margin-top: $space-4;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: $space-2;
     border-top: 1px solid $color-border-light;
-    padding-top: 0.75rem;
+    padding-top: $space-3;
     font-size: 0.75rem;
     color: $color-text-muted;
   }
@@ -203,20 +211,21 @@
 
   .chartBody {
     display: flex;
-    height: 15rem;
+    height: 15.5rem;
     align-items: flex-end;
-    gap: 0.75rem;
-    padding: 1.5rem;
+    gap: $space-3;
+    padding: $space-5 $space-6;
   }
 
   .chartAxis {
+    @include tabular-nums;
     display: flex;
     height: 100%;
     flex-direction: column;
     justify-content: space-between;
     padding-bottom: 1.5rem;
-    font-size: 0.625rem;
-    color: $color-text-subtle;
+    font-size: 0.6875rem;
+    color: $color-text-muted;
   }
 
   .chartPlot {
@@ -226,7 +235,7 @@
     flex: 1;
     align-items: flex-end;
     justify-content: space-around;
-    gap: 0.375rem;
+    gap: $space-2;
     overflow: hidden;
     padding-bottom: 1.5rem;
   }
@@ -245,7 +254,7 @@
   }
 
   .gridLineBase {
-    border-top: 1px solid $color-border;
+    border-top: 1px solid $color-border-strong;
   }
 
   .barColumn {
@@ -266,28 +275,37 @@
     width: 100%;
     max-width: 1.75rem;
     align-items: flex-end;
-    gap: 0.25rem;
+    gap: 3px;
   }
 
   .barCash {
     flex: 1;
-    border-radius: 0.25rem 0.25rem 0 0;
+    border-radius: 3px 3px 0 0;
     background-color: $color-primary;
-    transition: height 0.2s ease;
+    transition: opacity $duration-fast $ease-standard;
+
+    &:hover {
+      opacity: 0.85;
+    }
   }
 
   .barCard {
     flex: 1;
-    border-radius: 0.25rem 0.25rem 0 0;
+    border-radius: 3px 3px 0 0;
     background-color: $color-gold-bright;
-    transition: height 0.2s ease;
+    transition: opacity $duration-fast $ease-standard;
+
+    &:hover {
+      opacity: 0.85;
+    }
   }
 
   .barLabel {
+    @include tabular-nums;
     position: absolute;
-    bottom: -1.5rem;
-    font-size: 0.625rem;
-    color: $color-text-subtle;
+    bottom: -1.375rem;
+    font-size: 0.6875rem;
+    color: $color-text-muted;
   }
 
   .panelFooter {
@@ -434,24 +452,27 @@
   .coverageCard {
     @include card;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 1rem;
-    padding: 1.5rem;
+    gap: $space-4;
+    padding: $space-5;
+    border-left: 3px solid $color-primary;
   }
 
   .coverageDanger {
     border-color: $color-rose-border;
+    border-left: 3px solid $color-rose-solid;
     background-color: $color-rose-bg;
   }
 
   .coverageIcon {
     display: flex;
-    height: 2.75rem;
-    width: 2.75rem;
+    height: 2.5rem;
+    width: 2.5rem;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    border-radius: $radius-lg;
+    border-radius: $radius-md;
     background-color: $color-primary-soft;
     color: $color-primary;
   }
@@ -465,26 +486,28 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: $space-2;
   }
 
   .advancesValue {
+    @include tabular-nums;
+    margin-top: $space-1;
     display: block;
-    font-size: 1.25rem;
+    font-size: 1.375rem;
     font-weight: 600;
     color: $color-text;
   }
 
   .hoursCard {
     @include card;
-    padding: 1.5rem;
+    padding: $space-5 $space-6;
   }
 
   .hoursGrid {
-    margin-top: 1.25rem;
+    margin-top: $space-4;
     display: grid;
     grid-template-columns: 1fr;
-    gap: 1rem;
+    gap: $space-3;
 
     @media (min-width: 640px) {
       grid-template-columns: repeat(2, 1fr);
@@ -496,10 +519,13 @@
   }
 
   .hourTile {
+    display: flex;
+    flex-direction: column;
+    gap: $space-1;
     border-radius: $radius-md;
-    border: 1px solid $color-border;
-    background-color: $color-surface-subtle;
-    padding: 1rem;
+    border: 1px solid $color-border-light;
+    background-color: $color-bg;
+    padding: $space-3 $space-4;
   }
 
   .hourName {
@@ -509,11 +535,11 @@
     white-space: nowrap;
     font-size: 0.75rem;
     font-weight: 500;
-    color: $color-text-muted;
+    color: $color-text-secondary;
   }
 
   .hourValue {
-    margin-top: 0.375rem;
+    @include tabular-nums;
     display: block;
     font-size: 1.125rem;
     font-weight: 600;

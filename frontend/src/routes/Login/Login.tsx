@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
 import {
   getSession,
   signInWithOAuth,
@@ -128,15 +128,12 @@ function LoginPage() {
       <aside className={styles.aside}>
         <Brand variant="auth" />
         <div className={styles.story}>
+          <span className={styles.goldRule} aria-hidden="true" />
           <span className={styles.eyebrow}>Calazans Medicina e Diagnóstico</span>
-          <h1 className={styles.headline}>
-            Mais organização.
-            <br />
-            Mais tempo para cuidar.
-          </h1>
+          <h1 className={styles.headline}>Prontuário, agenda e exames em um só lugar</h1>
           <p className={styles.lead}>
-            Um espaço seguro para conectar pacientes, equipe de recepção e corpo clínico em cada
-            etapa do cuidado.
+            Um ambiente seguro para conectar pacientes, recepção e corpo clínico em cada etapa do
+            atendimento.
           </p>
           <div className={styles.securityBox}>
             <ShieldCheck className={styles.securityIcon} />
@@ -161,17 +158,17 @@ function LoginPage() {
           <div className={styles.header}>
             <h2 className={styles.title}>
               {mode === "signup"
-                ? "Crie sua conta"
+                ? "Criar conta de paciente"
                 : mode === "forgot"
-                  ? "Recupere seu acesso"
-                  : "Bem-vindo de volta"}
+                  ? "Recuperar acesso"
+                  : "Entrar no sistema"}
             </h2>
             <p className={styles.subtitle}>
               {mode === "signup"
-                ? "Cadastre-se para acessar seus exames e agendamentos."
+                ? "Acesse seus laudos liberados e consulte horários disponíveis"
                 : mode === "forgot"
-                  ? "Enviaremos um link para definir uma nova senha."
-                  : "Entre com suas credenciais para continuar."}
+                  ? "Enviaremos as instruções para redefinir sua senha"
+                  : "Use sua conta institucional ou de paciente"}
             </p>
           </div>
 
@@ -279,21 +276,34 @@ function LoginPage() {
 
             {message && (
               <p role="status" className={styles.statusMsg}>
-                {message}
-                {recoveryLink && (
-                  <>
-                    {" "}
-                    <Link to="/reset-password" search={{ email, token: new URLSearchParams(recoveryLink.split("?")[1] ?? "").get("token") ?? undefined }} className={styles.inlineLink}>
-                      Redefinir senha agora
-                    </Link>
-                  </>
-                )}
+                <CheckCircle2 className={styles.msgIcon} />
+                <span>
+                  {message}
+                  {recoveryLink && (
+                    <>
+                      {" "}
+                      <Link
+                        to="/reset-password"
+                        search={{
+                          email,
+                          token:
+                            new URLSearchParams(recoveryLink.split("?")[1] ?? "").get("token") ??
+                            undefined,
+                        }}
+                        className={styles.inlineLink}
+                      >
+                        Redefinir senha agora
+                      </Link>
+                    </>
+                  )}
+                </span>
               </p>
             )}
 
             {error && (
               <p role="alert" className={styles.errorMsg}>
-                {error}
+                <AlertCircle className={styles.msgIcon} />
+                <span>{error}</span>
               </p>
             )}
 
