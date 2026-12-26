@@ -6,8 +6,20 @@ export const API_BASE_URL = (
 
 const AUTH_TOKEN_KEY = "calazans_auth_token";
 
+export interface SessionUser {
+  id: number | string;
+  name: string;
+  email: string;
+  cpf?: string | null;
+  phone?: string | null;
+  role: string;
+  roles: string[];
+  permissions?: string[];
+  has_quick_pin: boolean;
+}
+
 type AuthEvent = "SIGNED_IN" | "SIGNED_OUT" | "USER_UPDATED";
-type AuthListener = (event: AuthEvent) => void;
+type AuthListener = (event: AuthEvent, user?: SessionUser | null) => void;
 
 type ApiEnvelope<T> = {
   success: boolean;
@@ -22,11 +34,21 @@ type ApiEnvelope<T> = {
 };
 
 const authListeners = new Set<AuthListener>();
+let cachedAuthUser: SessionUser | null = null;
+let inFlightMePromise: Promise<SessionUser> | null = null;
 
-function emitAuthEvent(event: AuthEvent) {
+function emitAuthEvent(event: AuthEvent, user?: SessionUser | null) {
   for (const listener of authListeners) {
-    listener(event);
+    listener(event, user);
   }
+}
+
+export function getCachedAuthUser(): SessionUser | null {
+  return cachedAuthUser;
+}
+
+export function setCachedAuthUser(user: SessionUser | null) {
+  cachedAuthUser = user;
 }
 
 export function getAuthToken(): string | null {
@@ -37,7 +59,31 @@ export function getAuthToken(): string | null {
 export function setAuthToken(token: string | null) {
   if (typeof window === "undefined") return;
   if (token) window.localStorage.setItem(AUTH_TOKEN_KEY, token);
-  else window.localStorage.removeItem(AUTH_TOKEN_KEY);
+  else {
+    window.localStorage.removeItem(AUTH_TOKEN_KEY);
+    cachedAuthUser = null;
+    inFlightMePromise = null;
+  }
+}
+
+export async function fetchCurrentUser(force = false): Promise<SessionUser> {
+  if (!force && cachedAuthUser) {
+    return cachedAuthUser;
+  }
+  if (!force && inFlightMePromise) {
+    return inFlightMePromise;
+  }
+
+  inFlightMePromise = apiFetch<ApiEnvelope<SessionUser>>("/auth/me")
+    .then((res) => {
+      cachedAuthUser = res.data;
+      return res.data;
+    })
+    .finally(() => {
+      inFlightMePromise = null;
+    });
+
+  return inFlightMePromise;
 }
 
 export function onAuthStateChange(listener: AuthListener) {
@@ -105,33 +151,29 @@ export async function getSession(): Promise<{ token: string } | null> {
 }
 
 export async function signInWithPassword(email: string, password: string) {
-  const res = await apiFetch<ApiEnvelope<{ user: Record<string, unknown>; token: string }>>(
-    "/auth/login",
-    {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    },
-  );
+  const res = await apiFetch<ApiEnvelope<{ user: SessionUser; token: string }>>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
   setAuthToken(res.data.token);
-  emitAuthEvent("SIGNED_IN");
+  setCachedAuthUser(res.data.user);
+  emitAuthEvent("SIGNED_IN", res.data.user);
   return res.data;
 }
 
 export async function signUp(payload: { email: string; password: string; full_name: string }) {
-  const res = await apiFetch<ApiEnvelope<{ user: Record<string, unknown>; token?: string }>>(
-    "/auth/register",
-    {
-      method: "POST",
-      body: JSON.stringify({
-        name: payload.full_name,
-        email: payload.email,
-        password: payload.password,
-      }),
-    },
-  );
+  const res = await apiFetch<ApiEnvelope<{ user: SessionUser; token?: string }>>("/auth/register", {
+    method: "POST",
+    body: JSON.stringify({
+      name: payload.full_name,
+      email: payload.email,
+      password: payload.password,
+    }),
+  });
   if (res.data.token) {
     setAuthToken(res.data.token);
-    emitAuthEvent("SIGNED_IN");
+    setCachedAuthUser(res.data.user);
+    emitAuthEvent("SIGNED_IN", res.data.user);
   }
   return res.data;
 }
@@ -216,15 +258,8 @@ async function safeList(path: string): Promise<Row[]> {
   }
 }
 
-export async function getClinicData(): Promise<ClinicData> {
-  const meRes = await apiFetch<
-    ApiEnvelope<{ id: number | string; name: string; email: string; role: string }>
-  >("/auth/me");
-  const me = meRes.data;
-  const role = me.role || "paciente";
-  const isStaff = role === "admin" || role === "recepcao";
-
-  const emptyRows: Record<Table, Row[]> = {
+export function buildEmptyClinicRows(): Record<Table, Row[]> {
+  return {
     patients: [],
     employees: [],
     doctors: [],
@@ -240,111 +275,103 @@ export async function getClinicData(): Promise<ClinicData> {
     profiles: [],
     user_roles: [],
   };
+}
 
-  const [
-    patients,
-    doctors,
-    doctor_schedules,
-    appointments,
-    exam_results,
-    employees,
-    exam_catalog,
-    financial_transactions,
-    cash_closings,
-    time_entries,
-    employee_days_off,
-    salary_advances,
-    balancesRes,
-    dashboardRes,
-  ] = await Promise.all([
-    safeList("/patients"),
-    safeList("/schedules/doctors"),
-    safeList("/schedules/doctor-schedules"),
-    safeList("/schedules/appointments"),
-    safeList("/exams"),
-    isStaff ? safeList("/employees") : Promise.resolve([]),
-    isStaff ? safeList("/finance/catalog") : Promise.resolve([]),
-    isStaff ? safeList("/finance/transactions") : Promise.resolve([]),
-    isStaff ? safeList("/finance/cash-closings") : Promise.resolve([]),
-    isStaff ? safeList("/time-tracking") : Promise.resolve([]),
-    isStaff ? safeList("/days-off") : Promise.resolve([]),
-    isStaff ? safeList("/salary-advances") : Promise.resolve([]),
-    isStaff
-      ? apiFetch<ApiEnvelope<Array<{ employee_id: string; full_name: string; minutes: number }>>>(
-          "/time-tracking/balances",
-        ).catch(() => null)
-      : Promise.resolve(null),
-    isStaff
-      ? apiFetch<ApiEnvelope<Record<string, unknown>>>(`/dashboard/metrics?day=${today()}`).catch(
-          () => null,
-        )
-      : Promise.resolve(null),
-  ]);
-
-  const rows: Record<Table, Row[]> = {
-    ...emptyRows,
-    patients,
-    doctors,
-    doctor_schedules,
-    appointments,
-    exam_results,
-    employees,
-    exam_catalog,
-    financial_transactions,
-    cash_closings,
-    time_entries,
-    employee_days_off,
-    salary_advances,
-  };
-
-  const balances: Row[] = (balancesRes?.data ?? []).map((b) => ({
-    id: b.employee_id,
-    full_name: b.full_name,
-    minutes: b.minutes,
-  }));
-
-  const dash = dashboardRes?.data as
-    | {
-        daily_revenue?: { receipts_count?: number };
-        exams_released_today?: number;
-        appointments_today?: { total?: number; confirmed?: number; requested?: number };
-        team?: { active_employees?: number; open_time_entries_today?: number };
-        next_ultrasound_coverage?: {
-          day: string;
-          ultrasound: boolean;
-          remaining: number;
-          available: boolean;
-        };
-      }
-    | undefined;
-
+export function buildClinicSessionFromUser(me: SessionUser): ClinicData {
   return {
     demo: false,
-    role,
+    role: me.role || "paciente",
     name: me.name,
     userId: String(me.id),
-    rows,
-    metrics: {
-      finance: financial_transactions,
-      balances,
-      advances: salary_advances,
-      ...(dash
-        ? {
-            dashboard: {
-              released: Number(dash.exams_released_today ?? 0),
-              appointments: Number(dash.appointments_today?.total ?? 0),
-              confirmed: Number(dash.appointments_today?.confirmed ?? 0),
-              requested: Number(dash.appointments_today?.requested ?? 0),
-              open: Number(dash.team?.open_time_entries_today ?? 0),
-              employees: Number(dash.team?.active_employees ?? 0),
-              receipts: Number(dash.daily_revenue?.receipts_count ?? 0),
-            },
-            ...(dash.next_ultrasound_coverage
-              ? { coverage: dash.next_ultrasound_coverage }
-              : {}),
-          }
-        : {}),
-    },
+    rows: buildEmptyClinicRows(),
+  };
+}
+
+/**
+ * Lightweight session bootstrap: reuses user seeded by POST /auth/login (0 requests)
+ * or performs a single deduplicated GET /auth/me on cold reload / Google OAuth redirect.
+ */
+export async function getClinicData(): Promise<ClinicData> {
+  const me = await fetchCurrentUser();
+  return buildClinicSessionFromUser(me);
+}
+
+export async function getLookupTable(table: Table): Promise<Row[]> {
+  const endpoint = endpointForTable(table);
+  if (!endpoint) return [];
+  return safeList(endpoint);
+}
+
+export interface DashboardPayload {
+  date: string;
+  daily_revenue: {
+    cash: number;
+    card: number;
+    total: number;
+    receipts_count: number;
+  };
+  exams_released_today: number;
+  exams_pending_count: number;
+  appointments_today: {
+    total: number;
+    confirmed: number;
+    requested: number;
+  };
+  team: {
+    active_employees: number;
+    open_time_entries_today: number;
+  };
+  next_ultrasound_coverage: {
+    day: string;
+    ultrasound: boolean;
+    remaining: number;
+    available: boolean;
+  } | null;
+  monthly_advances: {
+    month: string;
+    total_all: number;
+    total_pending: number;
+    pending_count: number;
+    total_approved: number;
+    total_deducted: number;
+  };
+  finance_series: Array<{
+    transaction_date: string;
+    financial_category: string;
+    payment_method: string;
+    amount: number;
+  }>;
+  overtime_balances: Array<{
+    employee_id: string;
+    full_name: string;
+    minutes: number;
+    formatted?: string;
+  }>;
+  recent_exams: Row[];
+  today_appointments: Row[];
+}
+
+export async function getDashboardData(day: string = today()): Promise<DashboardPayload> {
+  const [metricsRes, recentExamsRes, todayAppointmentsRes] = await Promise.all([
+    apiFetch<ApiEnvelope<Omit<DashboardPayload, "recent_exams" | "today_appointments">>>(
+      `/dashboard/metrics?day=${encodeURIComponent(day)}`,
+    ),
+    apiFetch<ApiEnvelope<Row[]>>("/exams?per_page=5").catch(() => ({
+      success: true,
+      data: [] as Row[],
+    })),
+    apiFetch<ApiEnvelope<Row[]>>(
+      `/schedules/appointments?date=${encodeURIComponent(day)}&per_page=6`,
+    ).catch(() => ({
+      success: true,
+      data: [] as Row[],
+    })),
+  ]);
+
+  return {
+    ...metricsRes.data,
+    recent_exams: Array.isArray(recentExamsRes.data) ? recentExamsRes.data : [],
+    today_appointments: Array.isArray(todayAppointmentsRes.data) ? todayAppointmentsRes.data : [],
   };
 }
 
@@ -473,14 +500,23 @@ export async function punchClock(kind: "clock_in" | "lunch_out" | "lunch_in" | "
   return { ok: true };
 }
 
-export async function getClinicMetrics(day: string) {
+export async function getClinicMetrics(
+  day: string,
+  scope: "finance" | "balances" | "advances" | "all" = "all",
+) {
   const month = day.slice(0, 7);
   const [finance, balancesRes, advances] = await Promise.all([
-    safeList(`/finance/transactions?date=${encodeURIComponent(day)}`),
-    apiFetch<ApiEnvelope<Array<{ employee_id: string; full_name: string; minutes: number }>>>(
-      "/time-tracking/balances",
-    ).catch(() => ({ data: [] })),
-    safeList(`/salary-advances?month=${encodeURIComponent(month)}`),
+    scope === "finance" || scope === "all"
+      ? safeList(`/finance/transactions?date=${encodeURIComponent(day)}`)
+      : Promise.resolve([] as Row[]),
+    scope === "balances" || scope === "all"
+      ? apiFetch<ApiEnvelope<Array<{ employee_id: string; full_name: string; minutes: number }>>>(
+          "/time-tracking/balances",
+        ).catch(() => ({ data: [] }))
+      : Promise.resolve({ data: [] }),
+    scope === "advances" || scope === "all"
+      ? safeList(`/salary-advances?month=${encodeURIComponent(month)}`)
+      : Promise.resolve([] as Row[]),
   ]);
 
   return {

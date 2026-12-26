@@ -1,15 +1,19 @@
+import { lazy, Suspense } from "react";
 import { createFileRoute, notFound, Link } from "@tanstack/react-router";
 import { ShieldAlert } from "lucide-react";
 import { z } from "zod";
 import { modules, allowed } from "@/lib/clinic";
 import { ClinicLayout } from "@/components/ClinicLayout/ClinicLayout";
-import { ClinicModule } from "@/components/ClinicModule/ClinicModule";
 import { EmptyState } from "@/components/EmptyState/EmptyState";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton/LoadingSkeleton";
 import { Button } from "@/components/Button/Button";
 import { clinicQuery, requireAuth, useClinic } from "@/lib/clinic-query";
 import { clinicHead } from "@/lib/clinic-head";
 import styles from "./Module.module.scss";
+
+const ClinicModule = lazy(() =>
+  import("@/components/ClinicModule/ClinicModule").then((m) => ({ default: m.ClinicModule })),
+);
 
 export const Route = createFileRoute("/$module")({
   validateSearch: z.object({
@@ -69,13 +73,15 @@ function ModulePage() {
   return (
     <ClinicLayout active={module} title={info?.label ?? "Módulo"}>
       {allowed(module, data.role) ? (
-        <ClinicModule
-          slug={module}
-          filters={filters}
-          onFilter={(next) => {
-            void navigate({ search: (prev) => ({ ...prev, ...next }) });
-          }}
-        />
+        <Suspense fallback={<LoadingSkeleton variant="table" />}>
+          <ClinicModule
+            slug={module}
+            filters={filters}
+            onFilter={(next) => {
+              void navigate({ search: (prev) => ({ ...prev, ...next }) });
+            }}
+          />
+        </Suspense>
       ) : (
         <section className={styles.restrictedCard}>
           <EmptyState

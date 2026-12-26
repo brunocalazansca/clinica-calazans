@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Repositories\Contracts\EmployeeDayOffRepositoryInterface;
 use App\Repositories\Contracts\EmployeeRepositoryInterface;
 use App\Repositories\Contracts\TimeEntryRepositoryInterface;
+use App\Support\DomainCache;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,7 @@ class TimeTrackingService
         private readonly TimeEntryRepositoryInterface $timeEntries,
         private readonly EmployeeRepositoryInterface $employees,
         private readonly EmployeeDayOffRepositoryInterface $daysOff,
+        private readonly DomainCache $cache,
     ) {}
 
     /**
@@ -166,26 +168,46 @@ class TimeTrackingService
     }
 
     /**
+     * Batch-computes overtime balances in 2 GROUP BY queries (instead of 1 + 2N),
+     * cached per user/role until time entries, days off, or employees change.
+     *
      * @return array<int, array{employee_id: string, full_name: string, minutes: int, formatted: string}>
      */
     public function balancesForUser(User $user): array
     {
-        $employees = $user->hasRole('admin')
-            ? $this->employees->all()
-            : collect([$this->employees->findByUserId($user->id)])->filter();
+        return $this->cache->remember(
+            [DomainCache::DOMAIN_TIME_TRACKING, DomainCache::DOMAIN_DAYS_OFF, DomainCache::DOMAIN_EMPLOYEES],
+            'time_tracking.balances',
+            ['rbac' => DomainCache::userScope($user)],
+            function () use ($user): array {
+                $employees = $user->hasRole('admin')
+                    ? $this->employees->all()
+                    : collect([$this->employees->findByUserId($user->id)])->filter();
 
-        return $employees->map(function (Employee $employee): array {
-            $minutes = $this->balanceMinutes($employee->id);
-            $sign = $minutes < 0 ? '-' : '';
-            $abs = abs($minutes);
+                $employeeIds = $employees->pluck('id')->map(fn ($id): string => (string) $id)->values()->all();
+                if ($employeeIds === []) {
+                    return [];
+                }
 
-            return [
-                'employee_id' => $employee->id,
-                'full_name' => $employee->full_name,
-                'minutes' => $minutes,
-                'formatted' => sprintf('%s%dh %02dmin', $sign, intdiv($abs, 60), $abs % 60),
-            ];
-        })->values()->all();
+                $earnedByEmployee = $this->timeEntries->sumOvertimeMinutesByEmployee($employeeIds);
+                $deductedHoursByEmployee = $this->daysOff->sumApprovedHoursDeductedByEmployee($employeeIds);
+
+                return $employees->map(function (Employee $employee) use ($earnedByEmployee, $deductedHoursByEmployee): array {
+                    $earned = $earnedByEmployee[$employee->id] ?? 0;
+                    $deductedHours = $deductedHoursByEmployee[$employee->id] ?? 0;
+                    $minutes = $earned - ($deductedHours * 60);
+                    $sign = $minutes < 0 ? '-' : '';
+                    $abs = abs($minutes);
+
+                    return [
+                        'employee_id' => $employee->id,
+                        'full_name' => $employee->full_name,
+                        'minutes' => $minutes,
+                        'formatted' => sprintf('%s%dh %02dmin', $sign, intdiv($abs, 60), $abs % 60),
+                    ];
+                })->values()->all();
+            },
+        );
     }
 
     private function toMinutes(string $time): int

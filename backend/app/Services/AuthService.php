@@ -34,7 +34,7 @@ class AuthService
         $token = $user->createToken('spa-auth')->plainTextToken;
 
         return [
-            'user' => $user->load('roles'),
+            'user' => $user->load(['roles.permissions', 'permissions']),
             'token' => $token,
         ];
     }
@@ -55,7 +55,7 @@ class AuthService
         $token = $user->createToken('spa-auth')->plainTextToken;
 
         return [
-            'user' => $user->load('roles'),
+            'user' => $user->load(['roles.permissions', 'permissions']),
             'token' => $token,
         ];
     }
@@ -99,7 +99,7 @@ class AuthService
         $token = $user->createToken('google-oauth')->plainTextToken;
 
         return [
-            'user' => $user->load('roles'),
+            'user' => $user->load(['roles.permissions', 'permissions']),
             'token' => $token,
         ];
     }
@@ -121,7 +121,7 @@ class AuthService
             'quick_pin_hash' => Hash::make($pin),
         ]);
 
-        return $user->refresh()->load('roles');
+        return $user->refresh()->load(['roles.permissions', 'permissions']);
     }
 
     public function verifyPin(User $user, string $pin): bool

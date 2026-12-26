@@ -117,11 +117,13 @@ function ReviewsPage() {
 
   const visitsQuery = useQuery({
     queryKey: ["clinical-visits"],
+    enabled: correctionSheetOpen && targetType === "visit",
     queryFn: () => visitsService.list(),
   });
 
   const docsQuery = useQuery({
     queryKey: ["clinical-documents"],
+    enabled: correctionSheetOpen && targetType === "document",
     queryFn: () => clinicalDocumentsService.list(),
   });
 

@@ -8,6 +8,7 @@ use App\Http\Requests\ClinicalDocument\UpdateClinicalDocumentRequest;
 use App\Http\Resources\ClinicalDocumentResource;
 use App\Services\ClinicalDocumentService;
 use App\Support\ApiResponse;
+use App\Support\DomainCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,31 +16,44 @@ class ClinicalDocumentController extends Controller
 {
     public function __construct(
         private readonly ClinicalDocumentService $documents,
+        private readonly DomainCache $cache,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        $paginator = $this->documents->list(
-            $request->only(['patient_id', 'visit_id', 'doctor_id', 'type', 'q']),
-            (int) $request->integer('per_page', 25),
-        );
+        return $this->cache->rememberApiResponse(
+            [DomainCache::DOMAIN_CLINICAL_DOCUMENTS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
+            'clinical_documents.index',
+            DomainCache::requestScope($request, ['patient_id', 'visit_id', 'doctor_id', 'type', 'q']),
+            function () use ($request): array {
+                $paginator = $this->documents->list(
+                    $request->only(['patient_id', 'visit_id', 'doctor_id', 'type', 'q']),
+                    (int) $request->integer('per_page', 25),
+                );
 
-        return ApiResponse::success(
-            ClinicalDocumentResource::collection($paginator->items()),
-            'OK',
-            200,
-            [
-                'current_page' => $paginator->currentPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
-                'last_page' => $paginator->lastPage(),
-            ],
+                return [
+                    'data' => ClinicalDocumentResource::collection($paginator->items())->resolve($request),
+                    'meta' => [
+                        'current_page' => $paginator->currentPage(),
+                        'per_page' => $paginator->perPage(),
+                        'total' => $paginator->total(),
+                        'last_page' => $paginator->lastPage(),
+                    ],
+                ];
+            },
         );
     }
 
-    public function show(string $document): JsonResponse
+    public function show(Request $request, string $document): JsonResponse
     {
-        return ApiResponse::success(new ClinicalDocumentResource($this->documents->find($document)));
+        return $this->cache->rememberApiResponse(
+            [DomainCache::DOMAIN_CLINICAL_DOCUMENTS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
+            'clinical_documents.show',
+            ['id' => $document],
+            fn (): array => [
+                'data' => (new ClinicalDocumentResource($this->documents->find($document)))->resolve($request),
+            ],
+        );
     }
 
     public function store(StoreClinicalDocumentRequest $request): JsonResponse
@@ -65,6 +79,13 @@ class ClinicalDocumentController extends Controller
 
     public function pdfPayload(string $document): JsonResponse
     {
-        return ApiResponse::success($this->documents->pdfPayload($document));
+        return $this->cache->rememberApiResponse(
+            [DomainCache::DOMAIN_CLINICAL_DOCUMENTS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
+            'clinical_documents.pdf_payload',
+            ['id' => $document],
+            fn (): array => [
+                'data' => $this->documents->pdfPayload($document),
+            ],
+        );
     }
 }

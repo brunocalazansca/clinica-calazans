@@ -38,6 +38,38 @@ abstract class EloquentBaseRepository implements BaseRepositoryInterface
         return $query;
     }
 
+    /**
+     * Applies a sargable date comparison on PostgreSQL (preserving B-Tree indexes on DATE columns)
+     * while remaining compatible with SQLite date string storage in tests.
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    protected function whereDateColumn(Builder $query, string $column, string $operator, string $value): Builder
+    {
+        if ($query->getConnection()->getDriverName() === 'pgsql') {
+            return $query->where($column, $operator, $value);
+        }
+
+        return $query->whereDate($column, $operator, $value);
+    }
+
+    /**
+     * Applies a sargable inclusive date range filter on DATE columns.
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    protected function whereDateBetween(Builder $query, string $column, string $startDate, string $endDate): Builder
+    {
+        if ($query->getConnection()->getDriverName() === 'pgsql') {
+            return $query->whereBetween($column, [$startDate, $endDate]);
+        }
+
+        return $query->whereDate($column, '>=', $startDate)
+            ->whereDate($column, '<=', $endDate);
+    }
+
     public function paginate(array $filters = [], int $perPage = 25): LengthAwarePaginator
     {
         $query = $this->applyFilters($this->newQuery(), $filters);

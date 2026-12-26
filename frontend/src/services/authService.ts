@@ -9,6 +9,7 @@ export interface AuthUser {
   phone?: string | null;
   role: string;
   roles: string[];
+  permissions?: string[];
   has_quick_pin: boolean;
 }
 

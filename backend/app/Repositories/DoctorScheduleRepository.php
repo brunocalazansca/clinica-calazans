@@ -34,7 +34,7 @@ class DoctorScheduleRepository extends EloquentBaseRepository implements DoctorS
         }
 
         if (! empty($filters['specific_date'])) {
-            $query->whereDate('specific_date', $filters['specific_date']);
+            $this->whereDateColumn($query, 'specific_date', '=', (string) $filters['specific_date']);
         }
 
         return $query->orderByDesc('specific_date')->orderBy('day_of_week')->orderBy('start_time');
@@ -47,11 +47,11 @@ class DoctorScheduleRepository extends EloquentBaseRepository implements DoctorS
             ->where('active', true)
             ->whereHas('doctor', fn (Builder $q) => $q->where('active', true))
             ->where(function (Builder $q) use ($date, $dayOfWeek): void {
-                $q->whereDate('specific_date', $date)
-                    ->orWhere(function (Builder $recur) use ($dayOfWeek): void {
-                        $recur->whereNull('specific_date')
-                            ->where('day_of_week', $dayOfWeek);
-                    });
+                $this->whereDateColumn($q, 'specific_date', '=', $date);
+                $q->orWhere(function (Builder $recur) use ($dayOfWeek): void {
+                    $recur->whereNull('specific_date')
+                        ->where('day_of_week', $dayOfWeek);
+                });
             })
             ->orderBy('start_time')
             ->get();
@@ -63,12 +63,27 @@ class DoctorScheduleRepository extends EloquentBaseRepository implements DoctorS
             ->where('active', true)
             ->where('has_ultrasound', true)
             ->where(function (Builder $q) use ($date, $dayOfWeek): void {
-                $q->whereDate('specific_date', $date)
-                    ->orWhere(function (Builder $recur) use ($dayOfWeek): void {
-                        $recur->whereNull('specific_date')
-                            ->where('day_of_week', $dayOfWeek);
-                    });
+                $this->whereDateColumn($q, 'specific_date', '=', $date);
+                $q->orWhere(function (Builder $recur) use ($dayOfWeek): void {
+                    $recur->whereNull('specific_date')
+                        ->where('day_of_week', $dayOfWeek);
+                });
             })
             ->exists();
+    }
+
+    public function getActiveUltrasoundSchedulesInRange(string $startDate, string $endDate): Collection
+    {
+        return $this->newQuery()
+            ->select(['id', 'day_of_week', 'specific_date'])
+            ->where('active', true)
+            ->where('has_ultrasound', true)
+            ->where(function (Builder $q) use ($startDate, $endDate): void {
+                $q->whereNull('specific_date')
+                    ->orWhere(function (Builder $dated) use ($startDate, $endDate): void {
+                        $this->whereDateBetween($dated, 'specific_date', $startDate, $endDate);
+                    });
+            })
+            ->get();
     }
 }

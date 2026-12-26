@@ -1,12 +1,18 @@
+import { lazy, Suspense } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { ClinicLayout } from "@/components/ClinicLayout/ClinicLayout";
-import { Dashboard } from "@/components/Dashboard/Dashboard";
-import { ClinicModule } from "@/components/ClinicModule/ClinicModule";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton/LoadingSkeleton";
 import { Button } from "@/components/Button/Button";
 import { clinicQuery, requireAuth, useClinic } from "@/lib/clinic-query";
 import { clinicHead } from "@/lib/clinic-head";
 import styles from "./Index.module.scss";
+
+const Dashboard = lazy(() =>
+  import("@/components/Dashboard/Dashboard").then((m) => ({ default: m.Dashboard })),
+);
+const ClinicModule = lazy(() =>
+  import("@/components/ClinicModule/ClinicModule").then((m) => ({ default: m.ClinicModule })),
+);
 
 export const Route = createFileRoute("/")({
   beforeLoad: requireAuth,
@@ -43,13 +49,15 @@ function Home() {
             : "Dashboard"
       }
     >
-      {data.role === "paciente" ? (
-        <ClinicModule slug="portal" filters={{}} onFilter={() => {}} />
-      ) : data.role === "medico" ? (
-        <ClinicModule slug="agenda" filters={{}} onFilter={() => {}} />
-      ) : (
-        <Dashboard />
-      )}
+      <Suspense fallback={<LoadingSkeleton variant="dashboard" />}>
+        {data.role === "paciente" ? (
+          <ClinicModule slug="portal" filters={{}} onFilter={() => {}} />
+        ) : data.role === "medico" ? (
+          <ClinicModule slug="agenda" filters={{}} onFilter={() => {}} />
+        ) : (
+          <Dashboard />
+        )}
+      </Suspense>
     </ClinicLayout>
   );
 }

@@ -30,7 +30,7 @@ import { Textarea } from "@/components/Textarea/Textarea";
 import { Switch } from "@/components/Switch/Switch";
 import { ClockDisplay } from "@/components/ClockDisplay/ClockDisplay";
 import { ConfirmDialog } from "@/components/ConfirmDialog/ConfirmDialog";
-import { useClinic } from "@/lib/clinic-query";
+import { invalidateClinicTable, useClinic, useLookupTable } from "@/lib/clinic-query";
 import {
   leaveCoverage,
   modules,
@@ -44,6 +44,7 @@ import {
 } from "@/lib/clinic";
 import {
   getClinicMetrics,
+  getLeaveCalendar,
   getModuleRecords,
   punchClock,
   saveClinicRecord,
@@ -534,10 +535,18 @@ export function RecordForm({
   }, [slug, record, initialValues]);
 
   // Proactive ultrasound coverage check for days off
-  const dayOffCoverage =
-    slug === "folgas" && values["off_date"]
-      ? leaveCoverage(data.rows, String(values["off_date"]))
-      : null;
+  const offDateStr = slug === "folgas" && values["off_date"] ? String(values["off_date"]) : "";
+  const offMonth = offDateStr.slice(0, 7);
+  const coverageMonthQuery = useQuery({
+    queryKey: ["coverage", offMonth ? `${offMonth}-01` : ""],
+    enabled: slug === "folgas" && !data.demo && Boolean(offMonth),
+    queryFn: () => getLeaveCalendar(`${offMonth}-01`),
+  });
+  const dayOffCoverage = offDateStr
+    ? data.demo
+      ? leaveCoverage(data.rows, offDateStr)
+      : (coverageMonthQuery.data?.find((d) => d.day === offDateStr) ?? null)
+    : null;
   const ultrasoundBlocked = Boolean(
     dayOffCoverage && dayOffCoverage.ultrasound && !dayOffCoverage.available,
   );
@@ -657,8 +666,9 @@ export function RecordForm({
     },
     onSuccess: () => {
       if (!data.demo) {
-        for (const key of ["clinic", "records", "metrics", "coverage", "slots"]) {
-          void query.invalidateQueries({ queryKey: [key] });
+        const module = modules.find((m) => m.slug === slug);
+        if (module) {
+          invalidateClinicTable(query, module.table);
         }
       }
       toast.success(
@@ -677,11 +687,12 @@ export function RecordForm({
     },
   });
 
-  const procedure = data.rows.exam_catalog.find((c) => c.id === values["exam_catalog_id"]);
+  const examCatalog = useLookupTable("exam_catalog", slug === "financeiro");
+  const procedure = examCatalog.find((c) => c.id === values["exam_catalog_id"]);
   const cashMetrics = useQuery({
-    queryKey: ["metrics", "cash-form", values["closing_date"]],
+    queryKey: ["metrics", "finance", "cash-form", values["closing_date"]],
     enabled: slug === "caixa" && !data.demo && Boolean(values["closing_date"]),
-    queryFn: () => getClinicMetrics(String(values["closing_date"])),
+    queryFn: () => getClinicMetrics(String(values["closing_date"]), "finance"),
   });
   const cash = totals(
     (data.demo ? data.rows.financial_transactions : (cashMetrics.data?.finance ?? [])).filter(
@@ -701,10 +712,15 @@ export function RecordForm({
     }
   }
 
+  const punchEmployees = useLookupTable("employees", slug === "punch");
+  const punchEntries = useLookupTable("time_entries", slug === "punch");
+
   // Quick Punch Dialog
   if (slug === "punch") {
-    const me = data.rows.employees.find((e) => e["profile_id"] === data.userId);
-    const todayEntry = data.rows.time_entries.find(
+    const me = punchEmployees.find(
+      (e) => String(e["user_id"] ?? e["profile_id"] ?? "") === data.userId,
+    );
+    const todayEntry = punchEntries.find(
       (r) => r["employee_id"] === me?.id && r["entry_date"] === today(),
     );
     const steps: ReadonlyArray<readonly ["clock_in" | "lunch_out" | "lunch_in" | "clock_out", string]> = [
@@ -741,7 +757,7 @@ export function RecordForm({
                           toast.success(`${label} registrada com sucesso.`);
                         } else {
                           await punchClock(kind);
-                          void query.invalidateQueries({ queryKey: ["clinic"] });
+                          invalidateClinicTable(query, "time_entries");
                           toast.success(`${label} registrada com sucesso.`);
                         }
                         onClose();

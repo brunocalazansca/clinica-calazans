@@ -87,7 +87,7 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        return ApiResponse::success(new UserResource($request->user()->load('roles')));
+        return ApiResponse::success(new UserResource($request->user()->load(['roles.permissions', 'permissions'])));
     }
 
     public function logout(Request $request): JsonResponse

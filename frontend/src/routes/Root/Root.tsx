@@ -105,9 +105,6 @@ function RootComponent() {
           queryClient.clear();
           void router.navigate({ to: "/login", replace: true });
         });
-      } else {
-        void queryClient.invalidateQueries();
-        void router.invalidate();
       }
     });
     return () => subscription.unsubscribe();

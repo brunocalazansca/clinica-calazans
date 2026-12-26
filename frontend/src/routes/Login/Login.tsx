@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ArrowRight, CheckCircle2, Loader2, Mail, ShieldCheck } from "lucide-react";
 import { motion } from "framer-motion";
 import {
+  buildClinicSessionFromUser,
   getSession,
   setAuthToken,
   signInWithOAuth,
@@ -111,11 +112,13 @@ function LoginPage() {
           );
         } else {
           query.clear();
+          query.setQueryData(["clinic"], buildClinicSessionFromUser(data.user));
           await navigate({ to: "/", replace: true });
         }
       } else {
-        await signInWithPassword(email, password);
+        const data = await signInWithPassword(email, password);
         query.clear();
+        query.setQueryData(["clinic"], buildClinicSessionFromUser(data.user));
         await navigate({ to: "/", replace: true });
       }
     } catch (e) {

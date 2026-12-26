@@ -44,7 +44,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/Tabs/Tabs";
 import { PinConfirmDialog } from "@/components/PinConfirmDialog/PinConfirmDialog";
 import { clinicHead } from "@/lib/clinic-head";
-import { clinicQuery, requireAuth, useClinic } from "@/lib/clinic-query";
+import { clinicQuery, requireAuth, useClinic, useLookupTable } from "@/lib/clinic-query";
 import {
   queueService,
   type QueueEntryItem,
@@ -103,15 +103,21 @@ function QueuePage() {
 
   const [pinAction, setPinAction] = useState<{ label: string; run: () => void } | null>(null);
 
+  const doctors = useLookupTable("doctors", clinic.role !== "paciente");
+  const patients = useLookupTable("patients", clinic.role !== "paciente" && sheetOpen);
+
   const queueQuery = useQuery({
     queryKey: ["clinical-queue"],
     queryFn: () => queueService.list(),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 
   const enqueueMutation = useMutation({
     mutationFn: () => {
-      const pat = clinic.rows.patients.find((p) => p.id === patientId);
-      const doc = clinic.rows.doctors.find((d) => d.id === doctorId);
+      const pat = patients.find((p) => p.id === patientId);
+      const doc = doctors.find((d) => d.id === doctorId);
       return queueService.enqueue({
         patient_id: patientId,
         doctor_id: doctorId,
@@ -345,7 +351,7 @@ function QueuePage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Todos os médicos</SelectItem>
-                  {clinic.rows.doctors.map((d) => (
+                  {doctors.map((d) => (
                     <SelectItem key={d.id} value={d.id}>
                       {String(d["full_name"])}
                     </SelectItem>
@@ -459,7 +465,7 @@ function QueuePage() {
                     <SelectValue placeholder="Selecione o paciente" />
                   </SelectTrigger>
                   <SelectContent>
-                    {clinic.rows.patients.map((p) => (
+                    {patients.map((p) => (
                       <SelectItem key={p.id} value={p.id}>
                         {String(p["full_name"])}
                       </SelectItem>
@@ -475,7 +481,7 @@ function QueuePage() {
                     <SelectValue placeholder="Selecione o médico" />
                   </SelectTrigger>
                   <SelectContent>
-                    {clinic.rows.doctors.map((d) => (
+                    {doctors.map((d) => (
                       <SelectItem key={d.id} value={d.id}>
                         {String(d["full_name"])} · {String(d["specialty"])}
                       </SelectItem>

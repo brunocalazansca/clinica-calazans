@@ -8,6 +8,7 @@ use App\Http\Requests\Exam\UpdateExamResultRequest;
 use App\Http\Resources\ExamResultResource;
 use App\Services\ExamResultService;
 use App\Support\ApiResponse;
+use App\Support\DomainCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,33 +16,47 @@ class ExamResultController extends Controller
 {
     public function __construct(
         private readonly ExamResultService $examResults,
+        private readonly DomainCache $cache,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        $paginator = $this->examResults->list(
-            $request->user(),
-            $request->only(['q', 'date', 'category', 'status', 'patient_id']),
-            (int) $request->integer('per_page', 25),
-        );
+        return $this->cache->rememberApiResponse(
+            [DomainCache::DOMAIN_EXAMS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
+            'exams.index',
+            DomainCache::requestScope($request, ['q', 'date', 'category', 'status', 'patient_id'], $request->user()),
+            function () use ($request): array {
+                $paginator = $this->examResults->list(
+                    $request->user(),
+                    $request->only(['q', 'date', 'category', 'status', 'patient_id']),
+                    (int) $request->integer('per_page', 25),
+                );
 
-        return ApiResponse::success(
-            ExamResultResource::collection($paginator->items()),
-            'OK',
-            200,
-            [
-                'current_page' => $paginator->currentPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
-                'last_page' => $paginator->lastPage(),
-            ],
+                return [
+                    'data' => ExamResultResource::collection($paginator->items())->resolve($request),
+                    'meta' => [
+                        'current_page' => $paginator->currentPage(),
+                        'per_page' => $paginator->perPage(),
+                        'total' => $paginator->total(),
+                        'last_page' => $paginator->lastPage(),
+                    ],
+                ];
+            },
         );
     }
 
     public function show(Request $request, string $exam): JsonResponse
     {
-        return ApiResponse::success(
-            new ExamResultResource($this->examResults->findForUser($request->user(), $exam)),
+        return $this->cache->rememberApiResponse(
+            [DomainCache::DOMAIN_EXAMS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
+            'exams.show',
+            [
+                'id' => $exam,
+                'rbac' => DomainCache::userScope($request->user()),
+            ],
+            fn (): array => [
+                'data' => (new ExamResultResource($this->examResults->findForUser($request->user(), $exam)))->resolve($request),
+            ],
         );
     }
 

@@ -8,6 +8,7 @@ use App\Http\Requests\DayOff\StoreDayOffRequest;
 use App\Http\Resources\EmployeeDayOffResource;
 use App\Services\DayOffService;
 use App\Support\ApiResponse;
+use App\Support\DomainCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,26 +16,32 @@ class DayOffController extends Controller
 {
     public function __construct(
         private readonly DayOffService $dayOffService,
+        private readonly DomainCache $cache,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        $paginator = $this->dayOffService->list(
-            $request->user(),
-            $request->only(['employee_id', 'status', 'date', 'month']),
-            (int) $request->integer('per_page', 25),
-        );
+        return $this->cache->rememberApiResponse(
+            [DomainCache::DOMAIN_DAYS_OFF, DomainCache::DOMAIN_EMPLOYEES],
+            'days_off.index',
+            DomainCache::requestScope($request, ['employee_id', 'status', 'date', 'month'], $request->user()),
+            function () use ($request): array {
+                $paginator = $this->dayOffService->list(
+                    $request->user(),
+                    $request->only(['employee_id', 'status', 'date', 'month']),
+                    (int) $request->integer('per_page', 25),
+                );
 
-        return ApiResponse::success(
-            EmployeeDayOffResource::collection($paginator->items()),
-            'OK',
-            200,
-            [
-                'current_page' => $paginator->currentPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
-                'last_page' => $paginator->lastPage(),
-            ],
+                return [
+                    'data' => EmployeeDayOffResource::collection($paginator->items())->resolve($request),
+                    'meta' => [
+                        'current_page' => $paginator->currentPage(),
+                        'per_page' => $paginator->perPage(),
+                        'total' => $paginator->total(),
+                        'last_page' => $paginator->lastPage(),
+                    ],
+                ];
+            },
         );
     }
 

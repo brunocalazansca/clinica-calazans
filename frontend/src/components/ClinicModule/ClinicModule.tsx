@@ -47,7 +47,12 @@ import { PageHeader } from "@/components/PageHeader/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
 import { ClockDisplay } from "@/components/ClockDisplay/ClockDisplay";
 import { RecordForm } from "@/components/RecordForm/RecordForm";
-import { resolveName, useClinic } from "@/lib/clinic-query";
+import {
+  invalidateClinicTable,
+  resolveName,
+  useClinic,
+  useLookupTable,
+} from "@/lib/clinic-query";
 import {
   canWrite,
   hours,
@@ -172,11 +177,24 @@ export function ClinicModule({
     enabled: !data.demo,
   });
 
+  const metricScope =
+    slug === "financeiro" || slug === "caixa"
+      ? "finance"
+      : slug === "horas"
+        ? "balances"
+        : slug === "vales"
+          ? "advances"
+          : null;
+
   const metrics = useQuery({
-    queryKey: ["metrics", date, month],
-    enabled: !data.demo && ["financeiro", "caixa", "horas", "vales"].includes(slug),
-    queryFn: () => getClinicMetrics(date || (month ? month + "-01" : today())),
+    queryKey: ["metrics", metricScope, date, month],
+    enabled: !data.demo && metricScope !== null,
+    queryFn: () => getClinicMetrics(date || (month ? month + "-01" : today()), metricScope ?? "all"),
   });
+
+  const needsEmployees = ["ponto", "horas", "folgas", "vales"].includes(slug);
+  const employeeLookup = useLookupTable("employees", needsEmployees);
+  const portalPatients = useLookupTable("patients", slug === "portal" && data.role === "paciente");
 
   const finance =
     metrics.data?.finance ?? data.metrics?.finance ?? data.rows.financial_transactions;
@@ -232,11 +250,7 @@ export function ClinicModule({
   const count = data.demo ? demoRows.length : (list.data?.count ?? 0);
 
   function refresh() {
-    void query.invalidateQueries({ queryKey: ["clinic"] });
-    void query.invalidateQueries({ queryKey: ["records"] });
-    void query.invalidateQueries({ queryKey: ["metrics"] });
-    void query.invalidateQueries({ queryKey: ["coverage"] });
-    void query.invalidateQueries({ queryKey: ["slots"] });
+    invalidateClinicTable(query, table);
   }
 
   function openNewForm(
@@ -470,7 +484,7 @@ export function ClinicModule({
           subtitle="Acesse seus laudos com segurança e consulte horários livres dos médicos."
         />
 
-        {!data.demo && !data.rows.patients.length && (
+        {!data.demo && data.role === "paciente" && !portalPatients.length && (
           <div className={styles.portalAlert}>
             Sua conta ainda não está vinculada a um cadastro de paciente. Solicite à recepção para
             vincular seus exames.
@@ -818,9 +832,12 @@ export function ClinicModule({
           </div>
 
           <div className={styles.balancesGrid}>
-            {data.rows.employees
+            {employeeLookup
               .filter(
-                (e) => data.role === "admin" || data.demo || e["profile_id"] === data.userId,
+                (e) =>
+                  data.role === "admin" ||
+                  data.demo ||
+                  String(e["user_id"] ?? e["profile_id"] ?? "") === data.userId,
               )
               .map((e) => {
                 const paid = (metrics.data?.advances ?? data.rows.salary_advances)
@@ -985,7 +1002,7 @@ export function ClinicModule({
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="all">Todos os funcionários</SelectItem>
-                          {data.rows.employees.map((e) => (
+                          {employeeLookup.map((e) => (
                             <SelectItem key={e.id} value={e.id}>
                               {String(e["full_name"])}
                             </SelectItem>
@@ -1691,8 +1708,12 @@ function QuickPunchCard({
   onPunch: (kind: "clock_in" | "lunch_out" | "lunch_in" | "clock_out") => void;
 }) {
   const data = useClinic();
-  const me = data.rows.employees.find((e) => e["profile_id"] === data.userId);
-  const todayEntry = data.rows.time_entries.find(
+  const employees = useLookupTable("employees", true);
+  const timeEntries = useLookupTable("time_entries", true);
+  const me = employees.find(
+    (e) => String(e["user_id"] ?? e["profile_id"] ?? "") === data.userId,
+  );
+  const todayEntry = timeEntries.find(
     (r) => r["employee_id"] === me?.id && r["entry_date"] === today(),
   );
 
@@ -1899,6 +1920,7 @@ function AvailableAgenda({
   onRequest: () => void;
 }) {
   const data = useClinic();
+  const doctors = useLookupTable("doctors", true);
   const [doctor, setDoctor] = useState("");
   const [day, setDay] = useState(today());
 
@@ -1946,7 +1968,7 @@ function AvailableAgenda({
               <SelectValue placeholder="Selecione o médico ou especialidade" />
             </SelectTrigger>
             <SelectContent>
-              {data.rows.doctors
+              {doctors
                 .filter((d) => d["active"])
                 .map((d) => (
                   <SelectItem key={d.id} value={d.id}>

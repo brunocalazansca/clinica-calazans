@@ -29,14 +29,13 @@ class EmployeeDayOffRepository extends EloquentBaseRepository implements Employe
         }
 
         if (! empty($filters['date'])) {
-            $query->whereDate('off_date', $filters['date']);
+            $this->whereDateColumn($query, 'off_date', '=', (string) $filters['date']);
         }
 
         if (! empty($filters['month'])) {
             $start = $filters['month'].'-01';
             $end = date('Y-m-t', strtotime($start));
-            $query->whereDate('off_date', '>=', $start)
-                ->whereDate('off_date', '<=', $end);
+            $this->whereDateBetween($query, 'off_date', $start, $end);
         }
 
         return $query->orderByDesc('off_date');
@@ -45,8 +44,8 @@ class EmployeeDayOffRepository extends EloquentBaseRepository implements Employe
     public function existsForEmployeeOnDate(string $employeeId, string $date, ?string $ignoreId = null): bool
     {
         $query = $this->newQuery()
-            ->where('employee_id', $employeeId)
-            ->whereDate('off_date', $date);
+            ->where('employee_id', $employeeId);
+        $this->whereDateColumn($query, 'off_date', '=', $date);
 
         if ($ignoreId !== null) {
             $query->where('id', '!=', $ignoreId);
@@ -61,9 +60,9 @@ class EmployeeDayOffRepository extends EloquentBaseRepository implements Employe
         ?string $ignoreDayOffId = null,
     ): int {
         $query = $this->newQuery()
-            ->whereDate('off_date', $date)
             ->where('status', 'Aprovado')
             ->whereHas('employee', fn (Builder $q) => $q->where('active', true)->where('department', 'Recepção'));
+        $this->whereDateColumn($query, 'off_date', '=', $date);
 
         if ($excludeEmployeeId !== null) {
             $query->where('employee_id', '!=', $excludeEmployeeId);
@@ -74,6 +73,27 @@ class EmployeeDayOffRepository extends EloquentBaseRepository implements Employe
         }
 
         return $query->distinct('employee_id')->count('employee_id');
+    }
+
+    public function countApprovedReceptionistsOffByDateRange(string $startDate, string $endDate): array
+    {
+        $query = $this->newQuery()
+            ->selectRaw('off_date, COUNT(DISTINCT employee_id) as total')
+            ->where('status', 'Aprovado')
+            ->whereHas('employee', fn (Builder $q) => $q->where('active', true)->where('department', 'Recepção'));
+
+        $this->whereDateBetween($query, 'off_date', $startDate, $endDate);
+
+        $rows = $query->groupBy('off_date')->get();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $rawDate = (string) $row->getRawOriginal('off_date');
+            $day = substr($rawDate, 0, 10);
+            $counts[$day] = ($counts[$day] ?? 0) + (int) $row->getAttribute('total');
+        }
+
+        return $counts;
     }
 
     public function sumApprovedHoursDeducted(string $employeeId, ?string $ignoreDayOffId = null): int
@@ -87,5 +107,25 @@ class EmployeeDayOffRepository extends EloquentBaseRepository implements Employe
         }
 
         return (int) $query->sum('hours_deducted');
+    }
+
+    public function sumApprovedHoursDeductedByEmployee(?array $employeeIds = null): array
+    {
+        if ($employeeIds !== null && $employeeIds === []) {
+            return [];
+        }
+
+        $query = $this->newQuery()
+            ->selectRaw('employee_id, COALESCE(SUM(hours_deducted), 0) as total_hours')
+            ->where('status', 'Aprovado');
+
+        if ($employeeIds !== null) {
+            $query->whereIn('employee_id', $employeeIds);
+        }
+
+        return $query->groupBy('employee_id')
+            ->pluck('total_hours', 'employee_id')
+            ->map(fn ($v): int => (int) $v)
+            ->all();
     }
 }

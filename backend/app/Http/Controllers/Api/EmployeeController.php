@@ -8,6 +8,7 @@ use App\Http\Requests\Employee\UpdateEmployeeRequest;
 use App\Http\Resources\EmployeeResource;
 use App\Services\EmployeeService;
 use App\Support\ApiResponse;
+use App\Support\DomainCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,32 +16,45 @@ class EmployeeController extends Controller
 {
     public function __construct(
         private readonly EmployeeService $employees,
+        private readonly DomainCache $cache,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        $paginator = $this->employees->list(
-            $request->user(),
-            $request->only(['q', 'active', 'department']),
-            (int) $request->integer('per_page', 25),
-        );
+        return $this->cache->rememberApiResponse(
+            DomainCache::DOMAIN_EMPLOYEES,
+            'employees.index',
+            DomainCache::requestScope($request, ['q', 'active', 'department'], $request->user()),
+            function () use ($request): array {
+                $paginator = $this->employees->list(
+                    $request->user(),
+                    $request->only(['q', 'active', 'department']),
+                    (int) $request->integer('per_page', 25),
+                );
 
-        return ApiResponse::success(
-            EmployeeResource::collection($paginator->items()),
-            'OK',
-            200,
-            [
-                'current_page' => $paginator->currentPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
-                'last_page' => $paginator->lastPage(),
-            ],
+                return [
+                    'data' => EmployeeResource::collection($paginator->items())->resolve($request),
+                    'meta' => [
+                        'current_page' => $paginator->currentPage(),
+                        'per_page' => $paginator->perPage(),
+                        'total' => $paginator->total(),
+                        'last_page' => $paginator->lastPage(),
+                    ],
+                ];
+            },
         );
     }
 
-    public function show(string $employee): JsonResponse
+    public function show(Request $request, string $employee): JsonResponse
     {
-        return ApiResponse::success(new EmployeeResource($this->employees->find($employee)));
+        return $this->cache->rememberApiResponse(
+            DomainCache::DOMAIN_EMPLOYEES,
+            'employees.show',
+            ['id' => $employee],
+            fn (): array => [
+                'data' => (new EmployeeResource($this->employees->find($employee)))->resolve($request),
+            ],
+        );
     }
 
     public function store(StoreEmployeeRequest $request): JsonResponse

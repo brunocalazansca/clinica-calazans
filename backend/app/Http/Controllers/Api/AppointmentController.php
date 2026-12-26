@@ -8,6 +8,7 @@ use App\Http\Requests\Schedule\UpdateAppointmentRequest;
 use App\Http\Resources\AppointmentResource;
 use App\Services\AppointmentService;
 use App\Support\ApiResponse;
+use App\Support\DomainCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,26 +16,32 @@ class AppointmentController extends Controller
 {
     public function __construct(
         private readonly AppointmentService $appointments,
+        private readonly DomainCache $cache,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        $paginator = $this->appointments->list(
-            $request->user(),
-            $request->only(['q', 'date', 'status', 'doctor_id', 'patient_id']),
-            (int) $request->integer('per_page', 25),
-        );
+        return $this->cache->rememberApiResponse(
+            [DomainCache::DOMAIN_APPOINTMENTS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
+            'appointments.index',
+            DomainCache::requestScope($request, ['q', 'date', 'status', 'doctor_id', 'patient_id'], $request->user()),
+            function () use ($request): array {
+                $paginator = $this->appointments->list(
+                    $request->user(),
+                    $request->only(['q', 'date', 'status', 'doctor_id', 'patient_id']),
+                    (int) $request->integer('per_page', 25),
+                );
 
-        return ApiResponse::success(
-            AppointmentResource::collection($paginator->items()),
-            'OK',
-            200,
-            [
-                'current_page' => $paginator->currentPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
-                'last_page' => $paginator->lastPage(),
-            ],
+                return [
+                    'data' => AppointmentResource::collection($paginator->items())->resolve($request),
+                    'meta' => [
+                        'current_page' => $paginator->currentPage(),
+                        'per_page' => $paginator->perPage(),
+                        'total' => $paginator->total(),
+                        'last_page' => $paginator->lastPage(),
+                    ],
+                ];
+            },
         );
     }
 
@@ -50,9 +57,16 @@ class AppointmentController extends Controller
         );
     }
 
-    public function show(string $appointment): JsonResponse
+    public function show(Request $request, string $appointment): JsonResponse
     {
-        return ApiResponse::success(new AppointmentResource($this->appointments->find($appointment)));
+        return $this->cache->rememberApiResponse(
+            [DomainCache::DOMAIN_APPOINTMENTS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
+            'appointments.show',
+            ['id' => $appointment],
+            fn (): array => [
+                'data' => (new AppointmentResource($this->appointments->find($appointment)))->resolve($request),
+            ],
+        );
     }
 
     public function store(StoreAppointmentRequest $request): JsonResponse

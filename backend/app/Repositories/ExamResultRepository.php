@@ -41,7 +41,7 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
         }
 
         if (! empty($filters['date'])) {
-            $query->whereDate('exam_date', $filters['date']);
+            $this->whereDateColumn($query, 'exam_date', '=', (string) $filters['date']);
         }
 
         if (! empty($filters['q'])) {
@@ -57,9 +57,20 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
 
     public function countReleasedOnDate(string $date): int
     {
+        $start = $date.' 00:00:00';
+        $nextDay = date('Y-m-d', strtotime($date.' +1 day')).' 00:00:00';
+
         return $this->newQuery()
             ->whereNotNull('released_at')
-            ->whereDate('released_at', $date)
+            ->where('released_at', '>=', $start)
+            ->where('released_at', '<', $nextDay)
+            ->count();
+    }
+
+    public function countInAnalysis(): int
+    {
+        return $this->newQuery()
+            ->where('status', 'Em análise')
             ->count();
     }
 }

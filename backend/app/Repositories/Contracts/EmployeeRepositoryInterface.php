@@ -19,5 +19,7 @@ interface EmployeeRepositoryInterface extends BaseRepositoryInterface
      */
     public function getActiveReceptionists(): Collection;
 
+    public function countActiveReceptionists(): int;
+
     public function countActive(): int;
 }

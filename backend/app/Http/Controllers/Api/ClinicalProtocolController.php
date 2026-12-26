@@ -8,6 +8,7 @@ use App\Http\Requests\ClinicalProtocol\UpdateClinicalProtocolRequest;
 use App\Http\Resources\ClinicalProtocolResource;
 use App\Services\ClinicalProtocolService;
 use App\Support\ApiResponse;
+use App\Support\DomainCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,31 +16,44 @@ class ClinicalProtocolController extends Controller
 {
     public function __construct(
         private readonly ClinicalProtocolService $protocols,
+        private readonly DomainCache $cache,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        $paginator = $this->protocols->list(
-            $request->only(['category', 'specialty', 'active', 'q']),
-            (int) $request->integer('per_page', 50),
-        );
+        return $this->cache->rememberApiResponse(
+            DomainCache::DOMAIN_PROTOCOLS,
+            'protocols.index',
+            DomainCache::requestScope($request, ['category', 'specialty', 'active', 'q']),
+            function () use ($request): array {
+                $paginator = $this->protocols->list(
+                    $request->only(['category', 'specialty', 'active', 'q']),
+                    (int) $request->integer('per_page', 50),
+                );
 
-        return ApiResponse::success(
-            ClinicalProtocolResource::collection($paginator->items()),
-            'OK',
-            200,
-            [
-                'current_page' => $paginator->currentPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
-                'last_page' => $paginator->lastPage(),
-            ],
+                return [
+                    'data' => ClinicalProtocolResource::collection($paginator->items())->resolve($request),
+                    'meta' => [
+                        'current_page' => $paginator->currentPage(),
+                        'per_page' => $paginator->perPage(),
+                        'total' => $paginator->total(),
+                        'last_page' => $paginator->lastPage(),
+                    ],
+                ];
+            },
         );
     }
 
-    public function show(string $protocol): JsonResponse
+    public function show(Request $request, string $protocol): JsonResponse
     {
-        return ApiResponse::success(new ClinicalProtocolResource($this->protocols->find($protocol)));
+        return $this->cache->rememberApiResponse(
+            DomainCache::DOMAIN_PROTOCOLS,
+            'protocols.show',
+            ['id' => $protocol],
+            fn (): array => [
+                'data' => (new ClinicalProtocolResource($this->protocols->find($protocol)))->resolve($request),
+            ],
+        );
     }
 
     public function store(StoreClinicalProtocolRequest $request): JsonResponse

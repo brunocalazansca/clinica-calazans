@@ -8,6 +8,7 @@ use App\Http\Requests\Queue\UpdateQueueStatusRequest;
 use App\Http\Resources\QueueEntryResource;
 use App\Services\QueueService;
 use App\Support\ApiResponse;
+use App\Support\DomainCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,25 +16,34 @@ class QueueController extends Controller
 {
     public function __construct(
         private readonly QueueService $queue,
+        private readonly DomainCache $cache,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        $paginator = $this->queue->list(
-            $request->only(['date', 'all_dates', 'status', 'doctor_id', 'service_type', 'priority', 'q']),
-            (int) $request->integer('per_page', 50),
-        );
+        return $this->cache->rememberApiResponse(
+            [DomainCache::DOMAIN_QUEUE, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
+            'queue.index',
+            array_merge(
+                DomainCache::requestScope($request, ['date', 'all_dates', 'status', 'doctor_id', 'service_type', 'priority', 'q']),
+                ['default_date' => now(config('app.timezone'))->toDateString()],
+            ),
+            function () use ($request): array {
+                $paginator = $this->queue->list(
+                    $request->only(['date', 'all_dates', 'status', 'doctor_id', 'service_type', 'priority', 'q']),
+                    (int) $request->integer('per_page', 50),
+                );
 
-        return ApiResponse::success(
-            QueueEntryResource::collection($paginator->items()),
-            'OK',
-            200,
-            [
-                'current_page' => $paginator->currentPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
-                'last_page' => $paginator->lastPage(),
-            ],
+                return [
+                    'data' => QueueEntryResource::collection($paginator->items())->resolve($request),
+                    'meta' => [
+                        'current_page' => $paginator->currentPage(),
+                        'per_page' => $paginator->perPage(),
+                        'total' => $paginator->total(),
+                        'last_page' => $paginator->lastPage(),
+                    ],
+                ];
+            },
         );
     }
 

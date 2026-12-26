@@ -1,5 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { getAuthToken, onAuthStateChange } from "@/lib/api";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  fetchCurrentUser,
+  getAuthToken,
+  getCachedAuthUser,
+  onAuthStateChange,
+  setCachedAuthUser,
+} from "@/lib/api";
 import { authService, type AuthUser } from "@/services/authService";
 
 interface AuthContextValue {
@@ -23,18 +29,22 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(() => getCachedAuthUser());
   const [loading, setLoading] = useState(false);
   const [demoPinReady, setDemoPinReady] = useState(true);
 
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(async (force = false) => {
     if (!getAuthToken()) {
       setUser(null);
       return;
     }
+    if (!force && getCachedAuthUser()) {
+      setUser(getCachedAuthUser());
+      return;
+    }
     setLoading(true);
     try {
-      const me = await authService.me();
+      const me = await fetchCurrentUser(force);
       setUser(me);
     } catch {
       setUser(null);
@@ -44,12 +54,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refreshUser();
-    const sub = onAuthStateChange((event) => {
+    if (getAuthToken() && !getCachedAuthUser()) {
+      void refreshUser(false);
+    }
+    const sub = onAuthStateChange((event, eventUser) => {
       if (event === "SIGNED_OUT") {
         setUser(null);
+      } else if (eventUser) {
+        setUser(eventUser);
       } else {
-        void refreshUser();
+        void refreshUser(false);
       }
     });
     return () => sub.unsubscribe();
@@ -61,10 +75,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!getAuthToken()) {
         setDemoPinReady(true);
       } else {
-        await refreshUser();
+        setCachedAuthUser(user ? { ...user, has_quick_pin: true } : null);
+        await refreshUser(true);
       }
     },
-    [refreshUser],
+    [refreshUser, user],
   );
 
   const verifyPin = useCallback(async (pin: string) => {
@@ -79,25 +94,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const isDemo = !getAuthToken();
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        isAuthenticated: Boolean(user),
-        isDemo,
-        hasQuickPin: isDemo ? demoPinReady : Boolean(user?.has_quick_pin),
-        loading,
-        refreshUser,
-        setupPin,
-        verifyPin,
-        forgotPassword: authService.forgotPassword,
-        resetPassword: authService.resetPassword,
-        logout,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      isAuthenticated: Boolean(user),
+      isDemo,
+      hasQuickPin: isDemo ? demoPinReady : Boolean(user?.has_quick_pin),
+      loading,
+      refreshUser: () => refreshUser(true),
+      setupPin,
+      verifyPin,
+      forgotPassword: authService.forgotPassword,
+      resetPassword: authService.resetPassword,
+      logout,
+    }),
+    [user, isDemo, demoPinReady, loading, refreshUser, setupPin, verifyPin, logout],
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {

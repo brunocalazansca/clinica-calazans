@@ -10,4 +10,6 @@ use App\Models\ExamResult;
 interface ExamResultRepositoryInterface extends BaseRepositoryInterface
 {
     public function countReleasedOnDate(string $date): int;
+
+    public function countInAnalysis(): int;
 }

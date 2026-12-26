@@ -33,7 +33,7 @@ import {
 } from "@/components/Select/Select";
 import { clinicHead } from "@/lib/clinic-head";
 import { clinicalDocumentPdf } from "@/lib/clinic-pdf";
-import { clinicQuery, requireAuth, useClinic } from "@/lib/clinic-query";
+import { clinicQuery, requireAuth, useClinic, useLookupTable } from "@/lib/clinic-query";
 import {
   clinicalDocumentsService,
   type ClinicalDocumentItem,
@@ -73,10 +73,11 @@ function ClinicalDocumentsPage() {
   const search = Route.useSearch();
   const queryClient = useQueryClient();
 
-  const [patientId, setPatientId] = useState(
-    search.patientId ?? clinic.rows.patients[0]?.id ?? "",
-  );
-  const [doctorId, setDoctorId] = useState(search.doctorId ?? clinic.rows.doctors[0]?.id ?? "");
+  const patients = useLookupTable("patients", clinic.role !== "paciente");
+  const doctors = useLookupTable("doctors", clinic.role !== "paciente");
+
+  const [patientId, setPatientId] = useState(search.patientId ?? "");
+  const [doctorId, setDoctorId] = useState(search.doctorId ?? "");
   const [visitId] = useState<string | null>(search.visitId ?? null);
   const [docType, setDocType] = useState<ClinicalDocumentType>("receituario");
   const [protocolId, setProtocolId] = useState<string>("none");
@@ -90,6 +91,14 @@ function ClinicalDocumentsPage() {
     if (search.doctorId) setDoctorId(search.doctorId);
   }, [search.doctorId, search.patientId]);
 
+  useEffect(() => {
+    if (!patientId && patients[0]?.id) setPatientId(patients[0].id);
+  }, [patientId, patients]);
+
+  useEffect(() => {
+    if (!doctorId && doctors[0]?.id) setDoctorId(doctors[0].id);
+  }, [doctorId, doctors]);
+
   const docsQuery = useQuery({
     queryKey: ["clinical-documents"],
     queryFn: () => clinicalDocumentsService.list(),
@@ -100,8 +109,8 @@ function ClinicalDocumentsPage() {
     queryFn: () => protocolsService.list({ active: true }),
   });
 
-  const selectedPatient = clinic.rows.patients.find((p) => p.id === patientId);
-  const selectedDoctor = clinic.rows.doctors.find((d) => d.id === doctorId);
+  const selectedPatient = patients.find((p) => p.id === patientId);
+  const selectedDoctor = doctors.find((d) => d.id === doctorId);
 
   const issueMutation = useMutation({
     mutationFn: () =>
@@ -291,7 +300,7 @@ function ClinicalDocumentsPage() {
                       <SelectValue placeholder="Selecione o paciente" />
                     </SelectTrigger>
                     <SelectContent>
-                      {clinic.rows.patients.map((p) => (
+                      {patients.map((p) => (
                         <SelectItem key={p.id} value={p.id}>
                           {String(p["full_name"])}
                         </SelectItem>
@@ -307,7 +316,7 @@ function ClinicalDocumentsPage() {
                       <SelectValue placeholder="Selecione o médico" />
                     </SelectTrigger>
                     <SelectContent>
-                      {clinic.rows.doctors.map((d) => (
+                      {doctors.map((d) => (
                         <SelectItem key={d.id} value={d.id}>
                           {String(d["full_name"])} · {String(d["crm"])}
                         </SelectItem>

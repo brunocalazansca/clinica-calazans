@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Repositories\Contracts\DoctorScheduleRepositoryInterface;
 use App\Repositories\Contracts\EmployeeDayOffRepositoryInterface;
 use App\Repositories\Contracts\EmployeeRepositoryInterface;
+use App\Support\DomainCache;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -23,6 +24,7 @@ class DayOffService
         private readonly EmployeeRepositoryInterface $employees,
         private readonly DoctorScheduleRepositoryInterface $schedules,
         private readonly TimeTrackingService $timeTracking,
+        private readonly DomainCache $cache,
     ) {}
 
     /**
@@ -47,7 +49,7 @@ class DayOffService
         $carbon = Carbon::parse($date, config('app.timezone'));
         $day = $carbon->toDateString();
         $ultrasound = $this->schedules->hasActiveUltrasoundOnDate($day, $carbon->dayOfWeek);
-        $activeReceptionists = $this->employees->getActiveReceptionists()->count();
+        $activeReceptionists = $this->employees->countActiveReceptionists();
         $approvedOff = $this->daysOff->countApprovedReceptionistsOffOnDate($day);
         $remaining = max(0, $activeReceptionists - $approvedOff);
 
@@ -60,17 +62,85 @@ class DayOffService
     }
 
     /**
+     * Batch-computes coverage for every day in a month using 3 SQL queries total (instead of ~93),
+     * cached until schedules, employees, or days off change.
+     *
      * @return array<int, array{day: string, ultrasound: bool, remaining: int, available: bool}>
      */
     public function monthlyCalendar(string $month): array
     {
-        $start = Carbon::parse($month.'-01', config('app.timezone'));
-        $daysInMonth = $start->daysInMonth;
-        $calendar = [];
+        return $this->cache->remember(
+            [DomainCache::DOMAIN_DAYS_OFF, DomainCache::DOMAIN_SCHEDULES, DomainCache::DOMAIN_EMPLOYEES],
+            'days_off.monthly_calendar',
+            ['month' => $month],
+            function () use ($month): array {
+                $start = Carbon::parse($month.'-01', config('app.timezone'));
+                $end = $start->copy()->endOfMonth();
 
-        for ($dayNumber = 1; $dayNumber <= $daysInMonth; $dayNumber++) {
-            $date = $start->copy()->day($dayNumber)->toDateString();
-            $calendar[] = $this->coverageForDate($date);
+                return $this->coverageForRange($start, $end);
+            },
+        );
+    }
+
+    /**
+     * Finds the next ultrasound day within `$maxDays` using 3 SQL queries total (instead of up to 183).
+     *
+     * @return array{day: string, ultrasound: bool, remaining: int, available: bool}|null
+     */
+    public function findNextUltrasoundCoverage(Carbon $from, int $maxDays = 60): ?array
+    {
+        $start = $from->copy()->startOfDay();
+        $end = $start->copy()->addDays($maxDays);
+
+        foreach ($this->coverageForRange($start, $end) as $coverage) {
+            if ($coverage['ultrasound']) {
+                return $coverage;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<int, array{day: string, ultrasound: bool, remaining: int, available: bool}>
+     */
+    private function coverageForRange(Carbon $start, Carbon $end): array
+    {
+        $startStr = $start->toDateString();
+        $endStr = $end->toDateString();
+
+        $ultrasoundSchedules = $this->schedules->getActiveUltrasoundSchedulesInRange($startStr, $endStr);
+        $activeReceptionists = $this->employees->countActiveReceptionists();
+        $approvedOffByDate = $this->daysOff->countApprovedReceptionistsOffByDateRange($startStr, $endStr);
+
+        $recurringWeekdays = [];
+        $specificDates = [];
+
+        foreach ($ultrasoundSchedules as $schedule) {
+            if ($schedule->specific_date !== null) {
+                $specificDates[$schedule->specific_date->toDateString()] = true;
+            } elseif ($schedule->day_of_week !== null) {
+                $recurringWeekdays[(int) $schedule->day_of_week] = true;
+            }
+        }
+
+        $calendar = [];
+        $cursor = $start->copy();
+
+        while ($cursor->lte($end)) {
+            $day = $cursor->toDateString();
+            $ultrasound = isset($specificDates[$day]) || isset($recurringWeekdays[$cursor->dayOfWeek]);
+            $approvedOff = $approvedOffByDate[$day] ?? 0;
+            $remaining = max(0, $activeReceptionists - $approvedOff);
+
+            $calendar[] = [
+                'day' => $day,
+                'ultrasound' => $ultrasound,
+                'remaining' => $remaining,
+                'available' => ! $ultrasound || $remaining > 1,
+            ];
+
+            $cursor->addDay();
         }
 
         return $calendar;
@@ -199,7 +269,7 @@ class DayOffService
             return;
         }
 
-        $totalActiveReceptionists = $this->employees->getActiveReceptionists()->count();
+        $totalActiveReceptionists = $this->employees->countActiveReceptionists();
         $otherApprovedOff = $this->daysOff->countApprovedReceptionistsOffOnDate(
             $carbon->toDateString(),
             $employee->id,

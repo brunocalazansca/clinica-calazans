@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -22,10 +23,11 @@ import { Button } from "@/components/Button/Button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/Tabs/Tabs";
 import { Person } from "@/components/Person/Person";
 import { EmptyState } from "@/components/EmptyState/EmptyState";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton/LoadingSkeleton";
 import { PageHeader } from "@/components/PageHeader/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
 import { RecordForm } from "@/components/RecordForm/RecordForm";
-import { resolveName, useClinic } from "@/lib/clinic-query";
+import { dashboardQuery, resolveName, useClinic } from "@/lib/clinic-query";
 import { hours, leaveCoverage, money, today, totals } from "@/lib/clinic";
 import styles from "./Dashboard.module.scss";
 
@@ -35,65 +37,127 @@ export function Dashboard() {
   const [period, setPeriod] = useState<"semana" | "mes">("semana");
 
   const d = today();
-  const finance = data.metrics?.finance ?? data.rows.financial_transactions;
-  const daily = finance.filter((r) => r["transaction_date"] === d);
-  const sum = totals(daily);
-  const exams = data.rows.exam_results;
-  const appointments = data.rows.appointments.filter((r) => r["scheduled_date"] === d);
-  const open = data.rows.time_entries.filter(
-    (r) => r["entry_date"] === d && !r["clock_out"] && r["clock_in"],
-  );
-  const activeEmployees = data.rows.employees.filter((r) => r["active"]);
-
-  const chart = Array.from({ length: period === "semana" ? 7 : new Date().getDate() }, (_, i) => {
-    const date = new Date(d + "T12:00:00");
-    date.setDate(period === "semana" ? date.getDate() - (6 - i) : i + 1);
-    const key = date.toLocaleDateString("en-CA");
-    return {
-      ...totals(finance.filter((r) => r["transaction_date"] === key)),
-      label: date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
-    };
+  const dashQuery = useQuery({
+    ...dashboardQuery(d),
+    enabled: !data.demo,
   });
+
+  const dash = dashQuery.data;
+
+  const finance = useMemo(
+    () =>
+      dash
+        ? dash.finance_series.map((s) => ({
+            id: `${s.transaction_date}-${s.financial_category}-${s.payment_method}`,
+            transaction_date: s.transaction_date,
+            financial_category: s.financial_category,
+            payment_method: s.payment_method,
+            amount: s.amount,
+          }))
+        : (data.metrics?.finance ?? data.rows.financial_transactions),
+    [dash, data.metrics?.finance, data.rows.financial_transactions],
+  );
+
+  const daily = useMemo(
+    () => finance.filter((r) => r["transaction_date"] === d),
+    [finance, d],
+  );
+
+  const sum = useMemo(() => {
+    if (dash?.daily_revenue) {
+      return {
+        all: dash.daily_revenue.total,
+        cash: dash.daily_revenue.cash,
+        card: dash.daily_revenue.card,
+      };
+    }
+    return totals(daily);
+  }, [dash, daily]);
+
+  const exams = dash ? dash.recent_exams : data.rows.exam_results;
+  const appointments = useMemo(
+    () =>
+      dash
+        ? dash.today_appointments
+        : data.rows.appointments.filter((r) => r["scheduled_date"] === d),
+    [dash, data.rows.appointments, d],
+  );
+
+  const chart = useMemo(() => {
+    return Array.from({ length: period === "semana" ? 7 : new Date().getDate() }, (_, i) => {
+      const date = new Date(d + "T12:00:00");
+      date.setDate(period === "semana" ? date.getDate() - (6 - i) : i + 1);
+      const key = date.toLocaleDateString("en-CA");
+      return {
+        ...totals(finance.filter((r) => r["transaction_date"] === key)),
+        label: date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
+      };
+    });
+  }, [finance, period, d]);
 
   const max = Math.max(...chart.flatMap((v) => [v.cash, v.card]), 1);
   const periodSum = chart.reduce((a, b) => a + b.all, 0);
-  const kpi = data.metrics?.dashboard;
-  const coverage = data.metrics?.coverage ?? { day: d, ...leaveCoverage(data.rows, d) };
+
+  if (!data.demo && dashQuery.isPending) {
+    return <LoadingSkeleton variant="dashboard" />;
+  }
+
+  const coverage =
+    dash?.next_ultrasound_coverage ??
+    data.metrics?.coverage ?? { day: d, ...leaveCoverage(data.rows, d) };
 
   const releasedToday =
-    kpi?.["released"] ??
+    dash?.exams_released_today ??
     exams.filter(
       (r) =>
         String(r["released_at"] ?? r["exam_date"]).slice(0, 10) === d &&
         r["status"] !== "Em análise",
     ).length;
 
+  const appointmentsTotal = dash?.appointments_today?.total ?? appointments.length;
   const confirmedCount =
-    kpi?.["confirmed"] ?? appointments.filter((r) => r["status"] === "Confirmado").length;
+    dash?.appointments_today?.confirmed ??
+    appointments.filter((r) => r["status"] === "Confirmado").length;
   const requestedCount =
-    kpi?.["requested"] ?? appointments.filter((r) => r["status"] === "Solicitado").length;
+    dash?.appointments_today?.requested ??
+    appointments.filter((r) => r["status"] === "Solicitado").length;
 
-  const pendingAdvances = (data.metrics?.advances ?? data.rows.salary_advances).filter(
-    (r) => r["status"] === "Pendente",
-  );
-  const pendingAdvancesTotal = pendingAdvances.reduce((n, r) => n + Number(r["amount"]), 0);
-  const pendingAdvancesCount = data.rows.salary_advances.filter(
-    (r) => r["status"] === "Pendente",
-  ).length;
+  const openCount =
+    dash?.team?.open_time_entries_today ??
+    data.rows.time_entries.filter((r) => r["entry_date"] === d && !r["clock_out"] && r["clock_in"])
+      .length;
+  const activeEmployeesCount =
+    dash?.team?.active_employees ?? data.rows.employees.filter((r) => r["active"]).length;
 
-  const balances =
-    data.metrics?.balances ??
-    data.rows.employees.map((e) => ({
-      id: e.id,
-      full_name: e["full_name"] ?? "",
-      minutes:
-        data.rows.time_entries
-          .filter((t) => t["employee_id"] === e.id)
-          .reduce((n, t) => n + Number(t["overtime_minutes"]), 0) -
-        data.rows.employee_days_off
-          .filter((t) => t["employee_id"] === e.id && t["status"] === "Aprovado")
-          .reduce((n, t) => n + Number(t["hours_deducted"]) * 60, 0),
-    }));
+  const receiptsCount = dash?.daily_revenue?.receipts_count ?? daily.length;
+
+  const pendingAdvancesTotal =
+    dash?.monthly_advances?.total_pending ??
+    (data.metrics?.advances ?? data.rows.salary_advances)
+      .filter((r) => r["status"] === "Pendente")
+      .reduce((n, r) => n + Number(r["amount"]), 0);
+  const pendingAdvancesCount =
+    dash?.monthly_advances?.pending_count ??
+    data.rows.salary_advances.filter((r) => r["status"] === "Pendente").length;
+
+  const balances = dash
+    ? dash.overtime_balances.map((b) => ({
+        id: b.employee_id,
+        full_name: b.full_name,
+        minutes: b.minutes,
+      }))
+    : (data.metrics?.balances ??
+      data.rows.employees.map((e) => ({
+        id: e.id,
+        full_name: e["full_name"] ?? "",
+        minutes:
+          data.rows.time_entries
+            .filter((t) => t["employee_id"] === e.id)
+            .reduce((n, t) => n + Number(t["overtime_minutes"]), 0) -
+          data.rows.employee_days_off
+            .filter((t) => t["employee_id"] === e.id && t["status"] === "Aprovado")
+            .reduce((n, t) => n + Number(t["hours_deducted"]) * 60, 0),
+      })));
 
   const formattedDate = new Date().toLocaleDateString("pt-BR", {
     weekday: "long",
@@ -165,7 +229,7 @@ export function Dashboard() {
               <CalendarDays className="h-4 w-4" />
             </span>
           </div>
-          <p className={styles.kpiValue}>{kpi?.["appointments"] ?? appointments.length}</p>
+          <p className={styles.kpiValue}>{appointmentsTotal}</p>
           <div className={styles.kpiFooter}>
             <span>
               {confirmedCount} confirmados · {requestedCount} pendentes
@@ -189,10 +253,8 @@ export function Dashboard() {
             </span>
           </div>
           <p className={styles.kpiValue}>
-            {kpi?.["open"] ?? open.length}
-            <span className={styles.kpiSuffix}>
-              / {kpi?.["employees"] ?? activeEmployees.length} ativos
-            </span>
+            {openCount}
+            <span className={styles.kpiSuffix}>/ {activeEmployeesCount} ativos</span>
           </p>
           <div className={styles.kpiFooter}>
             <span className={styles.positiveText}>Ponto em dia</span>
@@ -270,7 +332,7 @@ export function Dashboard() {
           </div>
 
           <div className={styles.panelFooter}>
-            <span>{kpi?.["receipts"] ?? daily.length} recebimento(s) registrados hoje</span>
+            <span>{receiptsCount} recebimento(s) registrados hoje</span>
             <Link to="/$module" params={{ module: "financeiro" }} className={styles.kpiLink}>
               Abrir financeiro
               <ArrowRight className="h-3.5 w-3.5" />
@@ -369,7 +431,11 @@ export function Dashboard() {
                   {exams.slice(0, 5).map((r) => (
                     <tr key={r.id} className={styles.tableRow}>
                       <td className={styles.td}>
-                        <Person name={resolveName(data, "patients", r["patient_id"])} />
+                        <Person
+                          name={String(
+                            r["patient_name"] ?? resolveName(data, "patients", r["patient_id"]),
+                          )}
+                        />
                       </td>
                       <td className={styles.td}>
                         <strong className={styles.examTitle}>{String(r["title"])}</strong>
@@ -418,10 +484,10 @@ export function Dashboard() {
                   <div className={styles.agendaTime}>{String(r["scheduled_time"]).slice(0, 5)}</div>
                   <div className={styles.agendaInfo}>
                     <strong className={styles.quickTitle}>
-                      {resolveName(data, "patients", r["patient_id"])}
+                      {String(r["patient_name"] ?? resolveName(data, "patients", r["patient_id"]))}
                     </strong>
                     <small className={styles.quickSub}>
-                      {resolveName(data, "doctors", r["doctor_id"])} ·{" "}
+                      {String(r["doctor_name"] ?? resolveName(data, "doctors", r["doctor_id"]))} ·{" "}
                       {String(r["exam_or_consult_type"])}
                     </small>
                   </div>

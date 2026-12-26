@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -33,8 +33,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { signOut as apiSignOut } from "@/lib/api";
-import { allowed } from "@/lib/clinic";
-import { useClinic } from "@/lib/clinic-query";
+import { allowed, today } from "@/lib/clinic";
+import { dashboardQuery, useClinic } from "@/lib/clinic-query";
 import { cn } from "@/lib/utils";
 import { Brand } from "@/components/Brand/Brand";
 import { Button } from "@/components/Button/Button";
@@ -232,13 +232,43 @@ export function ClinicLayout({
     await navigate({ to: "/login", replace: true });
   }
 
-  const pendingExamsCount = data.rows.exam_results.filter(
-    (r) => r["status"] === "Em análise",
-  ).length;
-  const pendingAdvancesCount = data.rows.salary_advances.filter(
-    (r) => r["status"] === "Pendente",
-  ).length;
+  const cachedDash = useQuery({
+    ...dashboardQuery(today()),
+    enabled: false,
+  }).data;
+
+  const pendingExamsCount =
+    cachedDash?.exams_pending_count ??
+    data.rows.exam_results.filter((r) => r["status"] === "Em análise").length;
+  const pendingAdvancesCount =
+    cachedDash?.monthly_advances?.pending_count ??
+    data.rows.salary_advances.filter((r) => r["status"] === "Pendente").length;
   const totalAlerts = pendingExamsCount + pendingAdvancesCount;
+
+  const visibleNavGroups = useMemo(
+    () =>
+      navGroups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) => {
+            if (item.roles) return item.roles.includes(data.role);
+            return item.toHome || allowed(item.slug, data.role);
+          }),
+        }))
+        .filter((group) => group.items.length > 0),
+    [data.role],
+  );
+
+  const filteredSearchModules = useMemo(() => {
+    if (!search) return [];
+    const needle = search.toLowerCase();
+    return searchableModules.filter((item) => {
+      const canAccess = item.roles
+        ? item.roles.includes(data.role)
+        : allowed(item.slug, data.role);
+      return canAccess && item.label.toLowerCase().includes(needle);
+    });
+  }, [search, data.role]);
 
   const isPatientPortalView = data.role === "paciente" || active === "portal";
 
@@ -335,17 +365,10 @@ export function ClinicLayout({
         </div>
 
         <nav className={styles.nav}>
-          {navGroups.map((group) => {
-            const visibleItems = group.items.filter((item) => {
-              if (item.roles) return item.roles.includes(data.role);
-              return item.toHome || allowed(item.slug, data.role);
-            });
-            if (visibleItems.length === 0) return null;
-
-            return (
-              <div key={group.heading} className={styles.navGroup}>
-                {!collapsed && <p className={styles.navGroupHeading}>{group.heading}</p>}
-                {visibleItems.map((item) => {
+          {visibleNavGroups.map((group) => (
+            <div key={group.heading} className={styles.navGroup}>
+              {!collapsed && <p className={styles.navGroupHeading}>{group.heading}</p>}
+              {group.items.map((item) => {
                   const Icon = item.icon;
                   const isActive = item.matches
                     ? item.matches.includes(active)
@@ -410,10 +433,9 @@ export function ClinicLayout({
                       {content}
                     </Link>
                   );
-                })}
-              </div>
-            );
-          })}
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className={styles.sidebarFooter}>
@@ -517,14 +539,7 @@ export function ClinicLayout({
               </div>
               {search && (
                 <div className={styles.searchDropdown}>
-                  {searchableModules
-                    .filter((item) => {
-                      const canAccess = item.roles
-                        ? item.roles.includes(data.role)
-                        : allowed(item.slug, data.role);
-                      return canAccess && item.label.toLowerCase().includes(search.toLowerCase());
-                    })
-                    .map((item) =>
+                  {filteredSearchModules.map((item) =>
                       item.directTo ? (
                         <Link
                           key={item.slug}
@@ -595,8 +610,6 @@ export function ClinicLayout({
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuLabel>Perfil: {data.role}</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => setPinDialogOpen(true)}>
                     <KeyRound className="h-3.5 w-3.5" />
                     Configurar PIN rápido

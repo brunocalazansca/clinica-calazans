@@ -8,6 +8,7 @@ use App\Http\Requests\Patient\UpdatePatientRequest;
 use App\Http\Resources\PatientResource;
 use App\Services\PatientService;
 use App\Support\ApiResponse;
+use App\Support\DomainCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,32 +16,45 @@ class PatientController extends Controller
 {
     public function __construct(
         private readonly PatientService $patients,
+        private readonly DomainCache $cache,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        $paginator = $this->patients->list(
-            $request->user(),
-            $request->only(['q']),
-            (int) $request->integer('per_page', 25),
-        );
+        return $this->cache->rememberApiResponse(
+            DomainCache::DOMAIN_PATIENTS,
+            'patients.index',
+            DomainCache::requestScope($request, ['q'], $request->user()),
+            function () use ($request): array {
+                $paginator = $this->patients->list(
+                    $request->user(),
+                    $request->only(['q']),
+                    (int) $request->integer('per_page', 25),
+                );
 
-        return ApiResponse::success(
-            PatientResource::collection($paginator->items()),
-            'OK',
-            200,
-            [
-                'current_page' => $paginator->currentPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
-                'last_page' => $paginator->lastPage(),
-            ],
+                return [
+                    'data' => PatientResource::collection($paginator->items())->resolve($request),
+                    'meta' => [
+                        'current_page' => $paginator->currentPage(),
+                        'per_page' => $paginator->perPage(),
+                        'total' => $paginator->total(),
+                        'last_page' => $paginator->lastPage(),
+                    ],
+                ];
+            },
         );
     }
 
-    public function show(string $patient): JsonResponse
+    public function show(Request $request, string $patient): JsonResponse
     {
-        return ApiResponse::success(new PatientResource($this->patients->find($patient)));
+        return $this->cache->rememberApiResponse(
+            DomainCache::DOMAIN_PATIENTS,
+            'patients.show',
+            ['id' => $patient],
+            fn (): array => [
+                'data' => (new PatientResource($this->patients->find($patient)))->resolve($request),
+            ],
+        );
     }
 
     public function store(StorePatientRequest $request): JsonResponse

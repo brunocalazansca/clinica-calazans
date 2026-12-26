@@ -7,6 +7,7 @@ use App\Models\SalaryAdvance;
 use App\Models\User;
 use App\Repositories\Contracts\EmployeeRepositoryInterface;
 use App\Repositories\Contracts\SalaryAdvanceRepositoryInterface;
+use App\Support\DomainCache;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
@@ -16,6 +17,7 @@ class SalaryAdvanceService
     public function __construct(
         private readonly SalaryAdvanceRepositoryInterface $advances,
         private readonly EmployeeRepositoryInterface $employees,
+        private readonly DomainCache $cache,
     ) {}
 
     /**
@@ -95,45 +97,55 @@ class SalaryAdvanceService
      */
     public function monthlySummary(User $user, string $month): array
     {
-        $isAdmin = $user->hasRole('admin');
-        $ownEmployee = $isAdmin ? null : $this->employees->findByUserId($user->id);
+        return $this->cache->remember(
+            [DomainCache::DOMAIN_SALARY_ADVANCES, DomainCache::DOMAIN_EMPLOYEES],
+            'salary_advances.monthly_summary',
+            [
+                'month' => $month,
+                'rbac' => DomainCache::userScope($user),
+            ],
+            function () use ($user, $month): array {
+                $isAdmin = $user->hasRole('admin');
+                $ownEmployee = $isAdmin ? null : $this->employees->findByUserId($user->id);
 
-        $employees = $isAdmin
-            ? $this->employees->all()
-            : collect([$ownEmployee])->filter();
+                $employees = $isAdmin
+                    ? $this->employees->all()
+                    : collect([$ownEmployee])->filter();
 
-        $advances = $this->advances->getForMonth($month, $isAdmin ? null : ($ownEmployee?->id ?? '00000000-0000-0000-0000-000000000000'));
+                $advances = $this->advances->getForMonth($month, $isAdmin ? null : ($ownEmployee?->id ?? '00000000-0000-0000-0000-000000000000'));
 
-        $totalsByStatus = [];
-        foreach (SalaryAdvance::STATUSES as $status) {
-            $totalsByStatus[$status] = round((float) $advances->where('status', $status)->sum('amount'), 2);
-        }
+                $totalsByStatus = [];
+                foreach (SalaryAdvance::STATUSES as $status) {
+                    $totalsByStatus[$status] = round((float) $advances->where('status', $status)->sum('amount'), 2);
+                }
 
-        $perEmployee = $employees->map(function (Employee $employee) use ($advances): array {
-            $empAdvances = $advances->where('employee_id', $employee->id);
-            $paid = round(
-                (float) $empAdvances->whereIn('status', ['Aprovado', 'Descontado na Folha'])->sum('amount'),
-                2,
-            );
-            $pending = round((float) $empAdvances->where('status', 'Pendente')->sum('amount'), 2);
-            $baseSalary = (float) $employee->base_salary;
+                $perEmployee = $employees->map(function (Employee $employee) use ($advances): array {
+                    $empAdvances = $advances->where('employee_id', $employee->id);
+                    $paid = round(
+                        (float) $empAdvances->whereIn('status', ['Aprovado', 'Descontado na Folha'])->sum('amount'),
+                        2,
+                    );
+                    $pending = round((float) $empAdvances->where('status', 'Pendente')->sum('amount'), 2);
+                    $baseSalary = (float) $employee->base_salary;
 
-            return [
-                'employee_id' => $employee->id,
-                'full_name' => $employee->full_name,
-                'base_salary' => $baseSalary,
-                'total_approved_and_deducted' => $paid,
-                'total_pending' => $pending,
-                'remaining_salary' => round(max(0, $baseSalary - $paid), 2),
-                'percentage_of_salary' => $baseSalary > 0 ? round(($paid / $baseSalary) * 100, 2) : 0.0,
-            ];
-        })->values()->all();
+                    return [
+                        'employee_id' => $employee->id,
+                        'full_name' => $employee->full_name,
+                        'base_salary' => $baseSalary,
+                        'total_approved_and_deducted' => $paid,
+                        'total_pending' => $pending,
+                        'remaining_salary' => round(max(0, $baseSalary - $paid), 2),
+                        'percentage_of_salary' => $baseSalary > 0 ? round(($paid / $baseSalary) * 100, 2) : 0.0,
+                    ];
+                })->values()->all();
 
-        return [
-            'month' => $month,
-            'totals_by_status' => $totalsByStatus,
-            'total_month' => round((float) $advances->sum('amount'), 2),
-            'employees' => $perEmployee,
-        ];
+                return [
+                    'month' => $month,
+                    'totals_by_status' => $totalsByStatus,
+                    'total_month' => round((float) $advances->sum('amount'), 2),
+                    'employees' => $perEmployee,
+                ];
+            },
+        );
     }
 }

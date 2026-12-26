@@ -32,8 +32,7 @@ class SalaryAdvanceRepository extends EloquentBaseRepository implements SalaryAd
         if (! empty($filters['month'])) {
             $start = $filters['month'].'-01';
             $end = date('Y-m-t', strtotime($start));
-            $query->whereDate('request_date', '>=', $start)
-                ->whereDate('request_date', '<=', $end);
+            $this->whereDateBetween($query, 'request_date', $start, $end);
         }
 
         return $query->orderByDesc('request_date')->orderByDesc('created_at');
@@ -44,15 +43,57 @@ class SalaryAdvanceRepository extends EloquentBaseRepository implements SalaryAd
         $start = $month.'-01';
         $end = date('Y-m-t', strtotime($start));
 
-        $query = $this->newQuery()
-            ->with('employee')
-            ->whereDate('request_date', '>=', $start)
-            ->whereDate('request_date', '<=', $end);
+        $query = $this->newQuery()->with('employee');
+        $this->whereDateBetween($query, 'request_date', $start, $end);
 
         if ($employeeId !== null) {
             $query->where('employee_id', $employeeId);
         }
 
         return $query->get();
+    }
+
+    public function summarizeForMonth(string $month): array
+    {
+        $start = $month.'-01';
+        $end = date('Y-m-t', strtotime($start));
+
+        $query = $this->newQuery()
+            ->selectRaw('status, COUNT(*) as total_count, COALESCE(SUM(amount), 0) as total_amount');
+        $this->whereDateBetween($query, 'request_date', $start, $end);
+
+        $rows = $query->groupBy('status')->get();
+
+        $totalAll = 0.0;
+        $totalPending = 0.0;
+        $pendingCount = 0;
+        $totalApproved = 0.0;
+        $totalDeducted = 0.0;
+
+        foreach ($rows as $row) {
+            $amount = round((float) $row->getAttribute('total_amount'), 2);
+            $count = (int) $row->getAttribute('total_count');
+            $status = (string) $row->getAttribute('status');
+
+            $totalAll = round($totalAll + $amount, 2);
+
+            if ($status === 'Pendente') {
+                $totalPending = $amount;
+                $pendingCount = $count;
+            } elseif ($status === 'Aprovado') {
+                $totalApproved = $amount;
+            } elseif ($status === 'Descontado na Folha') {
+                $totalDeducted = $amount;
+            }
+        }
+
+        return [
+            'month' => $month,
+            'total_all' => $totalAll,
+            'total_pending' => $totalPending,
+            'pending_count' => $pendingCount,
+            'total_approved' => $totalApproved,
+            'total_deducted' => $totalDeducted,
+        ];
     }
 }

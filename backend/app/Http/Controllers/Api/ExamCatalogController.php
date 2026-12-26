@@ -8,6 +8,7 @@ use App\Http\Requests\Finance\UpdateExamCatalogRequest;
 use App\Http\Resources\ExamCatalogResource;
 use App\Services\ExamCatalogService;
 use App\Support\ApiResponse;
+use App\Support\DomainCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,31 +16,44 @@ class ExamCatalogController extends Controller
 {
     public function __construct(
         private readonly ExamCatalogService $catalog,
+        private readonly DomainCache $cache,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        $paginator = $this->catalog->list(
-            $request->only(['q', 'category', 'active']),
-            (int) $request->integer('per_page', 25),
-        );
+        return $this->cache->rememberApiResponse(
+            DomainCache::DOMAIN_FINANCE,
+            'finance.catalog.index',
+            DomainCache::requestScope($request, ['q', 'category', 'active']),
+            function () use ($request): array {
+                $paginator = $this->catalog->list(
+                    $request->only(['q', 'category', 'active']),
+                    (int) $request->integer('per_page', 25),
+                );
 
-        return ApiResponse::success(
-            ExamCatalogResource::collection($paginator->items()),
-            'OK',
-            200,
-            [
-                'current_page' => $paginator->currentPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
-                'last_page' => $paginator->lastPage(),
-            ],
+                return [
+                    'data' => ExamCatalogResource::collection($paginator->items())->resolve($request),
+                    'meta' => [
+                        'current_page' => $paginator->currentPage(),
+                        'per_page' => $paginator->perPage(),
+                        'total' => $paginator->total(),
+                        'last_page' => $paginator->lastPage(),
+                    ],
+                ];
+            },
         );
     }
 
-    public function show(string $catalog): JsonResponse
+    public function show(Request $request, string $catalog): JsonResponse
     {
-        return ApiResponse::success(new ExamCatalogResource($this->catalog->find($catalog)));
+        return $this->cache->rememberApiResponse(
+            DomainCache::DOMAIN_FINANCE,
+            'finance.catalog.show',
+            ['id' => $catalog],
+            fn (): array => [
+                'data' => (new ExamCatalogResource($this->catalog->find($catalog)))->resolve($request),
+            ],
+        );
     }
 
     public function store(StoreExamCatalogRequest $request): JsonResponse

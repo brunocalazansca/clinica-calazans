@@ -64,6 +64,14 @@ class EmployeeRepository extends EloquentBaseRepository implements EmployeeRepos
             ->get();
     }
 
+    public function countActiveReceptionists(): int
+    {
+        return $this->newQuery()
+            ->where('active', true)
+            ->where('department', 'Recepção')
+            ->count();
+    }
+
     public function countActive(): int
     {
         return $this->newQuery()->where('active', true)->count();

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { MoreHorizontal, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/Button/Button";
@@ -28,7 +28,7 @@ export type RowMenuAction<T> = {
   separatorBefore?: boolean;
 };
 
-export function DataTable<T extends { id: string }>({
+function DataTableInner<T extends { id: string }>({
   rows,
   columns,
   loading = false,
@@ -138,3 +138,5 @@ export function DataTable<T extends { id: string }>({
     </div>
   );
 }
+
+export const DataTable = memo(DataTableInner) as typeof DataTableInner;

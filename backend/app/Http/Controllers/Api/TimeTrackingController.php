@@ -8,6 +8,7 @@ use App\Http\Requests\TimeTracking\PunchClockRequest;
 use App\Http\Resources\TimeEntryResource;
 use App\Services\TimeTrackingService;
 use App\Support\ApiResponse;
+use App\Support\DomainCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,26 +16,32 @@ class TimeTrackingController extends Controller
 {
     public function __construct(
         private readonly TimeTrackingService $timeTracking,
+        private readonly DomainCache $cache,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        $paginator = $this->timeTracking->list(
-            $request->user(),
-            $request->only(['employee_id', 'date', 'month']),
-            (int) $request->integer('per_page', 25),
-        );
+        return $this->cache->rememberApiResponse(
+            [DomainCache::DOMAIN_TIME_TRACKING, DomainCache::DOMAIN_EMPLOYEES],
+            'time_tracking.index',
+            DomainCache::requestScope($request, ['employee_id', 'date', 'month'], $request->user()),
+            function () use ($request): array {
+                $paginator = $this->timeTracking->list(
+                    $request->user(),
+                    $request->only(['employee_id', 'date', 'month']),
+                    (int) $request->integer('per_page', 25),
+                );
 
-        return ApiResponse::success(
-            TimeEntryResource::collection($paginator->items()),
-            'OK',
-            200,
-            [
-                'current_page' => $paginator->currentPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
-                'last_page' => $paginator->lastPage(),
-            ],
+                return [
+                    'data' => TimeEntryResource::collection($paginator->items())->resolve($request),
+                    'meta' => [
+                        'current_page' => $paginator->currentPage(),
+                        'per_page' => $paginator->perPage(),
+                        'total' => $paginator->total(),
+                        'last_page' => $paginator->lastPage(),
+                    ],
+                ];
+            },
         );
     }
 

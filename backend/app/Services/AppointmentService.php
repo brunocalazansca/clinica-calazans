@@ -8,6 +8,7 @@ use App\Repositories\Contracts\AppointmentRepositoryInterface;
 use App\Repositories\Contracts\DoctorRepositoryInterface;
 use App\Repositories\Contracts\DoctorScheduleRepositoryInterface;
 use App\Repositories\Contracts\PatientRepositoryInterface;
+use App\Support\DomainCache;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -20,6 +21,7 @@ class AppointmentService
         private readonly DoctorScheduleRepositoryInterface $schedules,
         private readonly PatientRepositoryInterface $patients,
         private readonly DoctorRepositoryInterface $doctors,
+        private readonly DomainCache $cache,
     ) {}
 
     /**
@@ -58,44 +60,56 @@ class AppointmentService
             return [];
         }
 
-        $schedules = $this->schedules->getActiveForDoctorOnDate(
-            $doctorId,
-            $target->toDateString(),
-            $target->dayOfWeek,
-        );
+        $dateStr = $target->toDateString();
 
-        $bookedTimes = $this->appointments
-            ->getNonCancelledForDoctorOnDate($doctorId, $target->toDateString())
-            ->map(fn (Appointment $a): string => substr((string) $a->scheduled_time, 0, 5))
-            ->all();
+        return $this->cache->remember(
+            [DomainCache::DOMAIN_APPOINTMENTS, DomainCache::DOMAIN_SCHEDULES, DomainCache::DOMAIN_DOCTORS],
+            'appointments.available_slots',
+            [
+                'doctor_id' => $doctorId,
+                'date' => $dateStr,
+            ],
+            function () use ($doctorId, $target, $dateStr): array {
+                $schedules = $this->schedules->getActiveForDoctorOnDate(
+                    $doctorId,
+                    $dateStr,
+                    $target->dayOfWeek,
+                );
 
-        $slots = [];
-        $seen = [];
+                $bookedTimes = $this->appointments
+                    ->getNonCancelledForDoctorOnDate($doctorId, $dateStr)
+                    ->map(fn (Appointment $a): string => substr((string) $a->scheduled_time, 0, 5))
+                    ->all();
 
-        foreach ($schedules as $schedule) {
-            $startMinutes = $this->timeToMinutes($schedule->start_time);
-            $endMinutes = $this->timeToMinutes($schedule->end_time);
-            $step = max(5, (int) $schedule->slot_duration_minutes);
+                $slots = [];
+                $seen = [];
 
-            for ($m = $startMinutes; $m + $step <= $endMinutes; $m += $step) {
-                $slot = sprintf('%02d:%02d', intdiv($m, 60), $m % 60);
-                $key = $slot.'|'.$schedule->service_type;
+                foreach ($schedules as $schedule) {
+                    $startMinutes = $this->timeToMinutes($schedule->start_time);
+                    $endMinutes = $this->timeToMinutes($schedule->end_time);
+                    $step = max(5, (int) $schedule->slot_duration_minutes);
 
-                if (in_array($slot, $bookedTimes, true) || isset($seen[$key])) {
-                    continue;
+                    for ($m = $startMinutes; $m + $step <= $endMinutes; $m += $step) {
+                        $slot = sprintf('%02d:%02d', intdiv($m, 60), $m % 60);
+                        $key = $slot.'|'.$schedule->service_type;
+
+                        if (in_array($slot, $bookedTimes, true) || isset($seen[$key])) {
+                            continue;
+                        }
+
+                        $seen[$key] = true;
+                        $slots[] = [
+                            'slot' => $slot,
+                            'service' => $schedule->service_type,
+                        ];
+                    }
                 }
 
-                $seen[$key] = true;
-                $slots[] = [
-                    'slot' => $slot,
-                    'service' => $schedule->service_type,
-                ];
-            }
-        }
+                usort($slots, fn (array $a, array $b): int => strcmp($a['slot'], $b['slot']));
 
-        usort($slots, fn (array $a, array $b): int => strcmp($a['slot'], $b['slot']));
-
-        return $slots;
+                return $slots;
+            },
+        );
     }
 
     /**

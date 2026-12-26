@@ -30,7 +30,7 @@ class AppointmentRepository extends EloquentBaseRepository implements Appointmen
         }
 
         if (! empty($filters['date'])) {
-            $query->whereDate('scheduled_date', $filters['date']);
+            $this->whereDateColumn($query, 'scheduled_date', '=', (string) $filters['date']);
         }
 
         if (! empty($filters['status'])) {
@@ -51,11 +51,12 @@ class AppointmentRepository extends EloquentBaseRepository implements Appointmen
 
     public function getNonCancelledForDoctorOnDate(string $doctorId, string $date): Collection
     {
-        return $this->newQuery()
+        $query = $this->newQuery()
             ->where('doctor_id', $doctorId)
-            ->whereDate('scheduled_date', $date)
-            ->where('status', '!=', 'Cancelado')
-            ->get();
+            ->where('status', '!=', 'Cancelado');
+        $this->whereDateColumn($query, 'scheduled_date', '=', $date);
+
+        return $query->get();
     }
 
     public function slotExists(string $doctorId, string $date, string $time, ?string $ignoreId = null): bool
@@ -64,13 +65,13 @@ class AppointmentRepository extends EloquentBaseRepository implements Appointmen
 
         $query = $this->newQuery()
             ->where('doctor_id', $doctorId)
-            ->whereDate('scheduled_date', $date)
             ->where('status', '!=', 'Cancelado')
             ->where(function (Builder $q) use ($normalized, $time): void {
                 $q->where('scheduled_time', $normalized)
                     ->orWhere('scheduled_time', $normalized.':00')
                     ->orWhere('scheduled_time', $time);
             });
+        $this->whereDateColumn($query, 'scheduled_date', '=', $date);
 
         if ($ignoreId !== null) {
             $query->where('id', '!=', $ignoreId);
@@ -81,14 +82,32 @@ class AppointmentRepository extends EloquentBaseRepository implements Appointmen
 
     public function countDailySummary(string $date): array
     {
-        $rows = $this->newQuery()
-            ->whereDate('scheduled_date', $date)
-            ->get(['status']);
+        $query = $this->newQuery()
+            ->selectRaw('status, COUNT(*) as total_count');
+        $this->whereDateColumn($query, 'scheduled_date', '=', $date);
+
+        $rows = $query->groupBy('status')->get();
+
+        $total = 0;
+        $confirmed = 0;
+        $requested = 0;
+
+        foreach ($rows as $row) {
+            $count = (int) $row->getAttribute('total_count');
+            $status = (string) $row->getAttribute('status');
+            $total += $count;
+
+            if ($status === 'Confirmado') {
+                $confirmed = $count;
+            } elseif ($status === 'Solicitado') {
+                $requested = $count;
+            }
+        }
 
         return [
-            'total' => $rows->count(),
-            'confirmed' => $rows->where('status', 'Confirmado')->count(),
-            'requested' => $rows->where('status', 'Solicitado')->count(),
+            'total' => $total,
+            'confirmed' => $confirmed,
+            'requested' => $requested,
         ];
     }
 }

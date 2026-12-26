@@ -25,14 +25,13 @@ class TimeEntryRepository extends EloquentBaseRepository implements TimeEntryRep
         }
 
         if (! empty($filters['date'])) {
-            $query->whereDate('entry_date', $filters['date']);
+            $this->whereDateColumn($query, 'entry_date', '=', (string) $filters['date']);
         }
 
         if (! empty($filters['month'])) {
             $start = $filters['month'].'-01';
             $end = date('Y-m-t', strtotime($start));
-            $query->whereDate('entry_date', '>=', $start)
-                ->whereDate('entry_date', '<=', $end);
+            $this->whereDateBetween($query, 'entry_date', $start, $end);
         }
 
         return $query->orderByDesc('entry_date')->orderByDesc('created_at');
@@ -40,10 +39,10 @@ class TimeEntryRepository extends EloquentBaseRepository implements TimeEntryRep
 
     public function findForEmployeeOnDate(string $employeeId, string $date): ?TimeEntry
     {
-        return $this->newQuery()
-            ->where('employee_id', $employeeId)
-            ->whereDate('entry_date', $date)
-            ->first();
+        $query = $this->newQuery()->where('employee_id', $employeeId);
+        $this->whereDateColumn($query, 'entry_date', '=', $date);
+
+        return $query->first();
     }
 
     public function sumOvertimeMinutes(string $employeeId): int
@@ -53,12 +52,32 @@ class TimeEntryRepository extends EloquentBaseRepository implements TimeEntryRep
             ->sum('overtime_minutes');
     }
 
+    public function sumOvertimeMinutesByEmployee(?array $employeeIds = null): array
+    {
+        if ($employeeIds !== null && $employeeIds === []) {
+            return [];
+        }
+
+        $query = $this->newQuery()
+            ->selectRaw('employee_id, COALESCE(SUM(overtime_minutes), 0) as total_minutes');
+
+        if ($employeeIds !== null) {
+            $query->whereIn('employee_id', $employeeIds);
+        }
+
+        return $query->groupBy('employee_id')
+            ->pluck('total_minutes', 'employee_id')
+            ->map(fn ($v): int => (int) $v)
+            ->all();
+    }
+
     public function countOpenOnDate(string $date): int
     {
-        return $this->newQuery()
-            ->whereDate('entry_date', $date)
+        $query = $this->newQuery()
             ->whereNotNull('clock_in')
-            ->whereNull('clock_out')
-            ->count();
+            ->whereNull('clock_out');
+        $this->whereDateColumn($query, 'entry_date', '=', $date);
+
+        return $query->count();
     }
 }

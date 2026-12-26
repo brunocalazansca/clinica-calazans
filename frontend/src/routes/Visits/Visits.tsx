@@ -39,7 +39,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/Tabs/Tabs";
 import { clinicHead } from "@/lib/clinic-head";
 import { today } from "@/lib/clinic";
-import { clinicQuery, requireAuth, useClinic } from "@/lib/clinic-query";
+import { clinicQuery, requireAuth, useClinic, useLookupTable } from "@/lib/clinic-query";
 import { visitsService, type ClinicalVisitItem } from "@/services/visitsService";
 import { protocolsService, type ClinicalProtocolItem } from "@/services/protocolsService";
 import styles from "./Visits.module.scss";
@@ -71,11 +71,12 @@ function VisitsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  const patients = useLookupTable("patients", clinic.role !== "paciente");
+  const doctors = useLookupTable("doctors", clinic.role !== "paciente");
+
   const [editingId, setEditingId] = useState<string | null>(search.visitId ?? null);
-  const [patientId, setPatientId] = useState(
-    search.patientId ?? clinic.rows.patients[0]?.id ?? "",
-  );
-  const [doctorId, setDoctorId] = useState(search.doctorId ?? clinic.rows.doctors[0]?.id ?? "");
+  const [patientId, setPatientId] = useState(search.patientId ?? "");
+  const [doctorId, setDoctorId] = useState(search.doctorId ?? "");
   const [queueEntryId, setQueueEntryId] = useState<string | null>(search.queueEntryId ?? null);
   const [visitDate, setVisitDate] = useState(today());
   const [chiefComplaint, setChiefComplaint] = useState("");
@@ -94,6 +95,14 @@ function VisitsPage() {
     if (search.queueEntryId) setQueueEntryId(search.queueEntryId);
   }, [search.doctorId, search.patientId, search.queueEntryId]);
 
+  useEffect(() => {
+    if (!patientId && patients[0]?.id) setPatientId(patients[0].id);
+  }, [patientId, patients]);
+
+  useEffect(() => {
+    if (!doctorId && doctors[0]?.id) setDoctorId(doctors[0].id);
+  }, [doctorId, doctors]);
+
   const historyQuery = useQuery({
     queryKey: ["patient-clinical-history", patientId],
     enabled: Boolean(patientId),
@@ -102,13 +111,14 @@ function VisitsPage() {
 
   const protocolsQuery = useQuery({
     queryKey: ["clinical-protocols", "active"],
+    enabled: protocolDialogOpen,
     queryFn: () => protocolsService.list({ active: true }),
   });
 
   const saveMutation = useMutation({
     mutationFn: (targetStatus: "rascunho" | "finalizado") => {
-      const pat = clinic.rows.patients.find((p) => p.id === patientId);
-      const doc = clinic.rows.doctors.find((d) => d.id === doctorId);
+      const pat = patients.find((p) => p.id === patientId);
+      const doc = doctors.find((d) => d.id === doctorId);
       const payload = {
         patient_id: patientId,
         doctor_id: doctorId,
@@ -283,7 +293,7 @@ function VisitsPage() {
                       <SelectValue placeholder="Selecione o paciente" />
                     </SelectTrigger>
                     <SelectContent>
-                      {clinic.rows.patients.map((p) => (
+                      {patients.map((p) => (
                         <SelectItem key={p.id} value={p.id}>
                           {String(p["full_name"])}
                         </SelectItem>
@@ -299,7 +309,7 @@ function VisitsPage() {
                       <SelectValue placeholder="Selecione o médico" />
                     </SelectTrigger>
                     <SelectContent>
-                      {clinic.rows.doctors.map((d) => (
+                      {doctors.map((d) => (
                         <SelectItem key={d.id} value={d.id}>
                           {String(d["full_name"])}
                         </SelectItem>
