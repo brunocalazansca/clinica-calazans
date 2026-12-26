@@ -110,3 +110,125 @@ export async function cashPdf(closing: Row, transactions: Row[], demo: boolean) 
   doc.text("Gerente da Clínica", 115, y + 6);
   doc.save(`fechamento-${String(closing["closing_date"])}.pdf`);
 }
+
+export interface ClinicalPdfInput {
+  title: string;
+  typeLabel: string;
+  content: string;
+  issuedAt?: string | null;
+  patientName: string;
+  patientCpf?: string | null;
+  doctorName: string;
+  doctorCrm?: string | null;
+  doctorSpecialty?: string | null;
+}
+
+export async function clinicalDocumentPdf(input: ClinicalPdfInput) {
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const logo = await loadLogoDataUrl();
+
+  // Clean white header with logo and clinic text only (no background fill, no gold stripe)
+  if (logo) {
+    doc.addImage(logo, "PNG", 14, 10, 22, 18);
+  }
+
+  const textX = logo ? 41 : 14;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  doc.setTextColor(10, 47, 63);
+  doc.text("Calazans Medicina e Diagnóstico", textX, 18);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text("Ultrassonografia · Exames Laboratoriais · Consultas Especializadas · (61) 3637-3733", textX, 24);
+
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.3);
+  doc.line(14, 32, 196, 32);
+
+  // Document type & title
+  doc.setTextColor(10, 47, 63);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.text(input.typeLabel.toUpperCase(), 14, 42);
+
+  doc.setFontSize(14);
+  doc.text(input.title, 14, 49);
+
+  // Patient metadata box
+  doc.setDrawColor(226, 232, 240);
+  doc.setFillColor(248, 250, 252);
+  doc.roundedRect(14, 54, 182, 18, 2, 2, "FD");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(71, 85, 105);
+  doc.text("PACIENTE:", 18, 61);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(15, 23, 42);
+  doc.text(input.patientName, 40, 61);
+
+  const issuedStr = input.issuedAt
+    ? new Date(input.issuedAt).toLocaleDateString("pt-BR")
+    : new Date().toLocaleDateString("pt-BR");
+
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(71, 85, 105);
+  doc.text("DATA DE EMISSÃO:", 134, 61);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(15, 23, 42);
+  doc.text(issuedStr, 168, 61);
+
+  if (input.patientCpf) {
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(71, 85, 105);
+    doc.text("CPF:", 18, 68);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(15, 23, 42);
+    doc.text(input.patientCpf, 40, 68);
+  }
+
+  // Body content with automatic page wrap
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+
+  const lines = doc.splitTextToSize(input.content || "", 180) as string[];
+  let cursorY = 84;
+  for (const line of lines) {
+    if (cursorY > 245) {
+      doc.addPage();
+      cursorY = 24;
+    }
+    doc.text(line, 15, cursorY);
+    cursorY += 6;
+  }
+
+  // Doctor Signature Block (Name + CRM + Specialty)
+  const sigY = Math.max(cursorY + 24, 245);
+  const finalSigY = sigY > 268 ? (doc.addPage(), 60) : sigY;
+
+  doc.setDrawColor(10, 47, 63);
+  doc.line(62, finalSigY, 148, finalSigY);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10.5);
+  doc.setTextColor(10, 47, 63);
+  doc.text(input.doctorName, 105, finalSigY + 6, { align: "center" });
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(71, 85, 105);
+  const crmLine = [input.doctorCrm, input.doctorSpecialty].filter(Boolean).join(" · ");
+  if (crmLine) {
+    doc.text(crmLine, 105, finalSigY + 11, { align: "center" });
+  }
+
+  const safeSlug = input.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 40);
+  doc.save(`${safeSlug || "documento-clinico"}.pdf`);
+}

@@ -4,11 +4,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
 import {
   getSession,
-  resetPasswordForEmail,
   signInWithOAuth,
   signInWithPassword,
   signUp,
 } from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
 import { Brand } from "@/components/Brand/Brand";
 import { Button } from "@/components/Button/Button";
 import { Input } from "@/components/Input/Input";
@@ -48,12 +48,14 @@ function GoogleMark() {
 function LoginPage() {
   const navigate = useNavigate();
   const query = useQueryClient();
+  const { forgotPassword } = useAuth();
   const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [recoveryLink, setRecoveryLink] = useState("");
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
 
@@ -69,12 +71,16 @@ function LoginPage() {
     setBusy(true);
     setError("");
     setMessage("");
+    setRecoveryLink("");
     try {
       if (mode === "forgot") {
-        await resetPasswordForEmail(email);
-        setMessage(
-          "Se houver uma conta com este e-mail, você receberá um link para redefinir a senha.",
-        );
+        const res = await forgotPassword(email);
+        setMessage(res.message);
+        if (res.dev_token) {
+          setRecoveryLink(
+            `/reset-password?email=${encodeURIComponent(email)}&token=${encodeURIComponent(res.dev_token)}`,
+          );
+        }
       } else if (mode === "signup") {
         const data = await signUp({ email, password, full_name: name });
         if (!data.token) {
@@ -274,6 +280,14 @@ function LoginPage() {
             {message && (
               <p role="status" className={styles.statusMsg}>
                 {message}
+                {recoveryLink && (
+                  <>
+                    {" "}
+                    <Link to="/reset-password" search={{ email, token: new URLSearchParams(recoveryLink.split("?")[1] ?? "").get("token") ?? undefined }} className={styles.inlineLink}>
+                      Redefinir senha agora
+                    </Link>
+                  </>
+                )}
               </p>
             )}
 

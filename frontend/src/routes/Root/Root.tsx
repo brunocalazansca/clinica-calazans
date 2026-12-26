@@ -10,6 +10,7 @@ import {
 import { useEffect } from "react";
 
 import { onAuthStateChange } from "@/lib/api";
+import { AuthProvider } from "@/contexts/AuthContext";
 import { Toaster } from "@/components/Toaster/Toaster";
 import styles from "./Root.module.scss";
 
@@ -113,9 +114,11 @@ function RootComponent() {
   }, [queryClient, router]);
   return (
     <QueryClientProvider client={queryClient}>
-      <HeadContent />
-      <Outlet />
-      <Toaster richColors position="top-right" />
+      <AuthProvider>
+        <HeadContent />
+        <Outlet />
+        <Toaster richColors position="top-right" />
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

@@ -5,19 +5,65 @@ export type StatusTone = "success" | "warning" | "info" | "danger" | "neutral";
 
 function resolveStatusTone(value: string): StatusTone {
   if (
-    ["Disponível", "Confirmado", "Aprovado", "Concluído", "Ativo", "Descontado na Folha"].includes(
-      value,
-    )
+    [
+      "Disponível",
+      "Confirmado",
+      "Aprovado",
+      "aprovado",
+      "Concluído",
+      "Finalizado",
+      "finalizado",
+      "Ativo",
+      "Aplicada",
+      "Descontado na Folha",
+    ].includes(value)
   ) {
     return "success";
   }
-  if (["Pendente", "Em análise", "Solicitado"].includes(value)) {
+  if (
+    [
+      "Pendente",
+      "pendente",
+      "Em análise",
+      "Solicitado",
+      "Aguardando",
+      "aguardando",
+      "Rascunho",
+      "rascunho",
+      "Em revisão",
+      "em_revisao",
+      "Prioritário",
+      "prioritario",
+    ].includes(value)
+  ) {
     return "warning";
   }
-  if (["Entregue", "Em atendimento"].includes(value)) {
+  if (
+    [
+      "Entregue",
+      "Em atendimento",
+      "em_atendimento",
+      "Chamado",
+      "chamado",
+    ].includes(value)
+  ) {
     return "info";
   }
-  if (["Recusado", "Cancelado", "Inativo", "Divergência", "Bloqueado"].includes(value)) {
+  if (
+    [
+      "Recusado",
+      "Cancelado",
+      "Inativo",
+      "Divergência",
+      "Bloqueado",
+      "Ausente",
+      "ausente",
+      "Urgente",
+      "urgente",
+      "Correção solicitada",
+      "correcao_solicitada",
+    ].includes(value)
+  ) {
     return "danger";
   }
   return "neutral";

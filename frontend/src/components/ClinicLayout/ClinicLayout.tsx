@@ -5,14 +5,20 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Bell,
+  BookOpenText,
   CalendarDays,
   ChevronDown,
   CircleHelp,
+  ClipboardCheck,
+  ClipboardList,
   Clock3,
   FileHeart,
+  FilePenLine,
   HandCoins,
   HeartPulse,
+  KeyRound,
   LayoutDashboard,
+  ListOrdered,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -32,6 +38,7 @@ import { useClinic } from "@/lib/clinic-query";
 import { cn } from "@/lib/utils";
 import { Brand } from "@/components/Brand/Brand";
 import { Button } from "@/components/Button/Button";
+import { PinConfirmDialog } from "@/components/PinConfirmDialog/PinConfirmDialog";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/Dialog/Dialog";
 import {
   DropdownMenu,
@@ -43,13 +50,25 @@ import {
 } from "@/components/DropdownMenu/DropdownMenu";
 import styles from "./ClinicLayout.module.scss";
 
+type DirectPath =
+  | "/"
+  | "/queue"
+  | "/visits"
+  | "/clinical-documents"
+  | "/protocols"
+  | "/reviews";
+
 type NavItem = {
   slug: string;
   label: string;
   icon: LucideIcon;
   matches?: readonly string[];
   toHome?: boolean;
+  directTo?: DirectPath;
+  roles?: readonly string[];
 };
+
+const CLINICAL_ROLES = ["admin", "medico", "recepcao"] as const;
 
 const navGroups: ReadonlyArray<{ heading: string; items: ReadonlyArray<NavItem> }> = [
   {
@@ -60,6 +79,46 @@ const navGroups: ReadonlyArray<{ heading: string; items: ReadonlyArray<NavItem> 
       { slug: "pacientes", label: "Pacientes", icon: Users },
       { slug: "resultados", label: "Exames", icon: FileHeart },
       { slug: "medicos", label: "Médicos", icon: Stethoscope, matches: ["medicos", "horarios"] },
+    ],
+  },
+  {
+    heading: "Clínico",
+    items: [
+      {
+        slug: "queue",
+        label: "Fila de Atendimento",
+        icon: ListOrdered,
+        directTo: "/queue",
+        roles: CLINICAL_ROLES,
+      },
+      {
+        slug: "visits",
+        label: "Prontuários",
+        icon: ClipboardList,
+        directTo: "/visits",
+        roles: CLINICAL_ROLES,
+      },
+      {
+        slug: "clinical-documents",
+        label: "Receituário e Docs",
+        icon: FilePenLine,
+        directTo: "/clinical-documents",
+        roles: CLINICAL_ROLES,
+      },
+      {
+        slug: "protocols",
+        label: "Protocolos",
+        icon: BookOpenText,
+        directTo: "/protocols",
+        roles: CLINICAL_ROLES,
+      },
+      {
+        slug: "reviews",
+        label: "Revisões e Correções",
+        icon: ClipboardCheck,
+        directTo: "/reviews",
+        roles: CLINICAL_ROLES,
+      },
     ],
   },
   {
@@ -88,22 +147,42 @@ const navGroups: ReadonlyArray<{ heading: string; items: ReadonlyArray<NavItem> 
   },
 ];
 
-const searchableModules: ReadonlyArray<readonly [string, string]> = [
-  ["agenda", "Agenda médica"],
-  ["pacientes", "Pacientes"],
-  ["resultados", "Resultados de exames"],
-  ["medicos", "Médicos"],
-  ["horarios", "Horários dos médicos"],
-  ["financeiro", "Lançamentos do dia"],
-  ["caixa", "Fechamento de caixa"],
-  ["procedimentos", "Catálogo de exames"],
-  ["vales", "Vales e adiantamentos"],
-  ["funcionarios", "Funcionários"],
-  ["ponto", "Registro de ponto"],
-  ["horas", "Banco de horas"],
-  ["folgas", "Escala de folgas"],
-  ["portal", "Portal do paciente"],
-  ["usuarios", "Gestão de usuários"],
+const searchableModules: ReadonlyArray<{
+  slug: string;
+  label: string;
+  directTo?: DirectPath;
+  roles?: readonly string[];
+}> = [
+  { slug: "agenda", label: "Agenda médica" },
+  { slug: "pacientes", label: "Pacientes" },
+  { slug: "resultados", label: "Resultados de exames" },
+  { slug: "medicos", label: "Médicos" },
+  { slug: "horarios", label: "Horários dos médicos" },
+  { slug: "queue", label: "Fila de Atendimento", directTo: "/queue", roles: CLINICAL_ROLES },
+  { slug: "visits", label: "Prontuários", directTo: "/visits", roles: CLINICAL_ROLES },
+  {
+    slug: "clinical-documents",
+    label: "Receituário e Docs",
+    directTo: "/clinical-documents",
+    roles: CLINICAL_ROLES,
+  },
+  { slug: "protocols", label: "Protocolos Clínicos", directTo: "/protocols", roles: CLINICAL_ROLES },
+  {
+    slug: "reviews",
+    label: "Revisões e Correções",
+    directTo: "/reviews",
+    roles: CLINICAL_ROLES,
+  },
+  { slug: "financeiro", label: "Lançamentos do dia" },
+  { slug: "caixa", label: "Fechamento de caixa" },
+  { slug: "procedimentos", label: "Catálogo de exames" },
+  { slug: "vales", label: "Vales e adiantamentos" },
+  { slug: "funcionarios", label: "Funcionários" },
+  { slug: "ponto", label: "Registro de ponto" },
+  { slug: "horas", label: "Banco de horas" },
+  { slug: "folgas", label: "Escala de folgas" },
+  { slug: "portal", label: "Portal do paciente" },
+  { slug: "usuarios", label: "Gestão de usuários" },
 ];
 
 export function ClinicLayout({
@@ -123,6 +202,7 @@ export function ClinicLayout({
   const [mobile, setMobile] = useState(false);
   const [help, setHelp] = useState(false);
   const [notifications, setNotifications] = useState(false);
+  const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [ready, setReady] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -256,9 +336,10 @@ export function ClinicLayout({
 
         <nav className={styles.nav}>
           {navGroups.map((group) => {
-            const visibleItems = group.items.filter(
-              (item) => item.toHome || allowed(item.slug, data.role),
-            );
+            const visibleItems = group.items.filter((item) => {
+              if (item.roles) return item.roles.includes(data.role);
+              return item.toHome || allowed(item.slug, data.role);
+            });
             if (visibleItems.length === 0) return null;
 
             return (
@@ -294,6 +375,20 @@ export function ClinicLayout({
                       <Link
                         key={item.slug}
                         to="/"
+                        title={collapsed ? item.label : undefined}
+                        onClick={() => setMobile(false)}
+                        className={itemClasses}
+                      >
+                        {content}
+                      </Link>
+                    );
+                  }
+
+                  if (item.directTo) {
+                    return (
+                      <Link
+                        key={item.slug}
+                        to={item.directTo}
                         title={collapsed ? item.label : undefined}
                         onClick={() => setMobile(false)}
                         className={itemClasses}
@@ -423,26 +518,49 @@ export function ClinicLayout({
               {search && (
                 <div className={styles.searchDropdown}>
                   {searchableModules
-                    .filter(
-                      ([slug, label]) =>
-                        allowed(slug, data.role) &&
-                        label.toLowerCase().includes(search.toLowerCase()),
-                    )
-                    .map(([slug, label]) => (
-                      <Link
-                        key={slug}
-                        to="/$module"
-                        params={{ module: slug }}
-                        onClick={() => setSearch("")}
-                        className={styles.searchResultLink}
-                      >
-                        {label}
-                        <ArrowUpRight className="h-3.5 w-3.5 text-slate-400" />
-                      </Link>
-                    ))}
+                    .filter((item) => {
+                      const canAccess = item.roles
+                        ? item.roles.includes(data.role)
+                        : allowed(item.slug, data.role);
+                      return canAccess && item.label.toLowerCase().includes(search.toLowerCase());
+                    })
+                    .map((item) =>
+                      item.directTo ? (
+                        <Link
+                          key={item.slug}
+                          to={item.directTo}
+                          onClick={() => setSearch("")}
+                          className={styles.searchResultLink}
+                        >
+                          {item.label}
+                          <ArrowUpRight className="h-3.5 w-3.5 text-slate-400" />
+                        </Link>
+                      ) : (
+                        <Link
+                          key={item.slug}
+                          to="/$module"
+                          params={{ module: item.slug }}
+                          onClick={() => setSearch("")}
+                          className={styles.searchResultLink}
+                        >
+                          {item.label}
+                          <ArrowUpRight className="h-3.5 w-3.5 text-slate-400" />
+                        </Link>
+                      ),
+                    )}
                 </div>
               )}
             </div>
+
+            <button
+              type="button"
+              className={styles.iconBtn}
+              aria-label="PIN rápido"
+              title="PIN rápido da recepção"
+              onClick={() => setPinDialogOpen(true)}
+            >
+              <KeyRound className="h-4 w-4" />
+            </button>
 
             <button
               type="button"
@@ -479,6 +597,10 @@ export function ClinicLayout({
                 <DropdownMenuContent align="end">
                   <DropdownMenuLabel>Perfil: {data.role}</DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setPinDialogOpen(true)}>
+                    <KeyRound className="h-3.5 w-3.5" />
+                    Configurar PIN rápido
+                  </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => {
                       void handleSignOut();
@@ -567,6 +689,12 @@ export function ClinicLayout({
           </div>
         </DialogContent>
       </Dialog>
+
+      <PinConfirmDialog
+        open={pinDialogOpen}
+        onOpenChange={setPinDialogOpen}
+        mode="setup"
+      />
     </div>
   );
 }

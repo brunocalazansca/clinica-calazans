@@ -24,6 +24,7 @@ class UserResource extends JsonResource
             'birth_date' => $this->birth_date?->toDateString(),
             'role' => $this->primaryRole(),
             'roles' => $this->getRoleNames()->values()->all(),
+            'has_quick_pin' => ! empty($this->quick_pin_hash),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

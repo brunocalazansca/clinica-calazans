@@ -4,14 +4,20 @@ use App\Http\Controllers\Api\AppointmentController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CashClosingController;
 use App\Http\Controllers\Api\ClinicDashboardController;
+use App\Http\Controllers\Api\ClinicalDocumentController;
+use App\Http\Controllers\Api\ClinicalProtocolController;
+use App\Http\Controllers\Api\ClinicalVisitController;
 use App\Http\Controllers\Api\DayOffController;
 use App\Http\Controllers\Api\DoctorController;
 use App\Http\Controllers\Api\DoctorScheduleController;
+use App\Http\Controllers\Api\DocumentReviewController;
 use App\Http\Controllers\Api\EmployeeController;
 use App\Http\Controllers\Api\ExamCatalogController;
 use App\Http\Controllers\Api\ExamResultController;
 use App\Http\Controllers\Api\FinancialTransactionController;
 use App\Http\Controllers\Api\PatientController;
+use App\Http\Controllers\Api\QueueController;
+use App\Http\Controllers\Api\RecordCorrectionController;
 use App\Http\Controllers\Api\SalaryAdvanceController;
 use App\Http\Controllers\Api\TimeTrackingController;
 use App\Http\Resources\UserResource;
@@ -35,12 +41,16 @@ Route::get('/health', function () {
 Route::prefix('auth')->group(function (): void {
     Route::post('/register', [AuthController::class, 'register']);
     Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
+    Route::post('/reset-password', [AuthController::class, 'resetPassword']);
     Route::get('/google', [AuthController::class, 'googleRedirect']);
     Route::get('/google/callback', [AuthController::class, 'googleCallback']);
 
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
+        Route::post('/pin/setup', [AuthController::class, 'setupPin']);
+        Route::post('/pin/verify', [AuthController::class, 'verifyPin']);
     });
 });
 
@@ -65,6 +75,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
             ->middleware('role:admin|recepcao|paciente');
         Route::get('/{patient}', [PatientController::class, 'show'])
             ->middleware('role:admin|recepcao');
+        Route::get('/{patient}/clinical-history', [ClinicalVisitController::class, 'patientHistory'])
+            ->middleware('role:admin|recepcao|medico');
         Route::post('/', [PatientController::class, 'store'])
             ->middleware('role:admin|recepcao');
         Route::put('/{patient}', [PatientController::class, 'update'])
@@ -207,5 +219,70 @@ Route::middleware('auth:sanctum')->group(function (): void {
                 ->middleware('role:admin');
             Route::delete('/{advance}', [SalaryAdvanceController::class, 'destroy'])
                 ->middleware('role:admin');
+        });
+
+    // Fila de Atendimento (/api/queue)
+    Route::prefix('queue')
+        ->middleware('role:admin|recepcao|medico')
+        ->group(function (): void {
+            Route::get('/', [QueueController::class, 'index']);
+            Route::post('/', [QueueController::class, 'store']);
+            Route::patch('/{entry}/status', [QueueController::class, 'updateStatus']);
+            Route::post('/call-next', [QueueController::class, 'callNext']);
+        });
+
+    // Prontuários e Atendimentos (/api/visits)
+    Route::prefix('visits')
+        ->middleware('role:admin|recepcao|medico')
+        ->group(function (): void {
+            Route::get('/', [ClinicalVisitController::class, 'index']);
+            Route::get('/{visit}', [ClinicalVisitController::class, 'show']);
+            Route::post('/', [ClinicalVisitController::class, 'store']);
+            Route::put('/{visit}', [ClinicalVisitController::class, 'update']);
+            Route::delete('/{visit}', [ClinicalVisitController::class, 'destroy'])
+                ->middleware('role:admin|medico');
+        });
+
+    // Protocolos Clínicos (/api/protocols)
+    Route::prefix('protocols')
+        ->middleware('role:admin|recepcao|medico')
+        ->group(function (): void {
+            Route::get('/', [ClinicalProtocolController::class, 'index']);
+            Route::get('/{protocol}', [ClinicalProtocolController::class, 'show']);
+            Route::post('/', [ClinicalProtocolController::class, 'store']);
+            Route::put('/{protocol}', [ClinicalProtocolController::class, 'update']);
+            Route::delete('/{protocol}', [ClinicalProtocolController::class, 'destroy'])
+                ->middleware('role:admin|medico');
+        });
+
+    // Documentos Clínicos e Receituário (/api/clinical-documents)
+    Route::prefix('clinical-documents')
+        ->middleware('role:admin|recepcao|medico')
+        ->group(function (): void {
+            Route::get('/', [ClinicalDocumentController::class, 'index']);
+            Route::get('/{document}', [ClinicalDocumentController::class, 'show']);
+            Route::get('/{document}/pdf-payload', [ClinicalDocumentController::class, 'pdfPayload']);
+            Route::post('/', [ClinicalDocumentController::class, 'store']);
+            Route::put('/{document}', [ClinicalDocumentController::class, 'update']);
+            Route::delete('/{document}', [ClinicalDocumentController::class, 'destroy'])
+                ->middleware('role:admin|medico');
+        });
+
+    // Revisões Clínicas (/api/reviews)
+    Route::prefix('reviews')
+        ->middleware('role:admin|recepcao|medico')
+        ->group(function (): void {
+            Route::get('/', [DocumentReviewController::class, 'index']);
+            Route::post('/', [DocumentReviewController::class, 'store']);
+            Route::patch('/{review}/decide', [DocumentReviewController::class, 'decide']);
+        });
+
+    // Correções Auditadas (/api/corrections)
+    Route::prefix('corrections')
+        ->middleware('role:admin|recepcao|medico')
+        ->group(function (): void {
+            Route::get('/', [RecordCorrectionController::class, 'index']);
+            Route::post('/', [RecordCorrectionController::class, 'store']);
+            Route::post('/{correction}/apply', [RecordCorrectionController::class, 'apply']);
         });
 });

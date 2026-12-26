@@ -3,8 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\ForgotPasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
+use App\Http\Requests\Auth\ResetPasswordRequest;
+use App\Http\Requests\Auth\SetupPinRequest;
+use App\Http\Requests\Auth\VerifyPinRequest;
 use App\Http\Resources\UserResource;
 use App\Services\AuthService;
 use App\Support\ApiResponse;
@@ -67,5 +71,53 @@ class AuthController extends Controller
         $this->authService->logout($request->user());
 
         return ApiResponse::success(null, 'Sessão encerrada com sucesso.');
+    }
+
+    public function setupPin(SetupPinRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        $user = $this->authService->setupPin(
+            $request->user(),
+            $validated['pin'],
+            $validated['password'] ?? null,
+        );
+
+        return ApiResponse::success([
+            'user' => new UserResource($user),
+            'has_quick_pin' => true,
+        ], 'PIN rápido configurado com sucesso.');
+    }
+
+    public function verifyPin(VerifyPinRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        $this->authService->verifyPin($request->user(), $validated['pin']);
+
+        return ApiResponse::success([
+            'verified' => true,
+            'verified_at' => now()->toIso8601String(),
+        ], 'PIN validado com sucesso.');
+    }
+
+    public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
+    {
+        $result = $this->authService->forgotPassword($request->validated()['email']);
+
+        return ApiResponse::success(
+            $result,
+            'Se o e-mail estiver cadastrado, enviaremos as instruções de recuperação.',
+        );
+    }
+
+    public function resetPassword(ResetPasswordRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        $this->authService->resetPassword(
+            $validated['email'],
+            $validated['token'],
+            $validated['password'],
+        );
+
+        return ApiResponse::success(null, 'Senha redefinida com sucesso.');
     }
 }

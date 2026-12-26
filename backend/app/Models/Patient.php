@@ -49,4 +49,19 @@ class Patient extends Model
     {
         return $this->hasMany(FinancialTransaction::class);
     }
+
+    public function queueEntries(): HasMany
+    {
+        return $this->hasMany(QueueEntry::class);
+    }
+
+    public function clinicalVisits(): HasMany
+    {
+        return $this->hasMany(ClinicalVisit::class);
+    }
+
+    public function clinicalDocuments(): HasMany
+    {
+        return $this->hasMany(ClinicalDocument::class);
+    }
 }

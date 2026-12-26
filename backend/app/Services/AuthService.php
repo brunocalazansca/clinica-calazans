@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -106,5 +107,105 @@ class AuthService
     public function logout(User $user): void
     {
         $user->currentAccessToken()?->delete();
+    }
+
+    public function setupPin(User $user, string $pin, ?string $currentPassword = null): User
+    {
+        if ($currentPassword !== null && ! Hash::check($currentPassword, $user->password)) {
+            throw ValidationException::withMessages([
+                'password' => ['Senha atual incorreta.'],
+            ]);
+        }
+
+        $user->update([
+            'quick_pin_hash' => Hash::make($pin),
+        ]);
+
+        return $user->refresh()->load('roles');
+    }
+
+    public function verifyPin(User $user, string $pin): bool
+    {
+        if (empty($user->quick_pin_hash)) {
+            throw ValidationException::withMessages([
+                'pin' => ['Nenhum PIN rápido configurado para este usuário.'],
+            ]);
+        }
+
+        if (! Hash::check($pin, $user->quick_pin_hash)) {
+            throw ValidationException::withMessages([
+                'pin' => ['PIN incorreto. Tente novamente.'],
+            ]);
+        }
+
+        return true;
+    }
+
+    /**
+     * Generates a password reset token stored hashed in password_reset_tokens.
+     *
+     * @return array{email: string, reset_token_issued: bool, dev_token?: string}
+     */
+    public function forgotPassword(string $email): array
+    {
+        $user = User::where('email', $email)->first();
+
+        if (! $user) {
+            return [
+                'email' => $email,
+                'reset_token_issued' => false,
+            ];
+        }
+
+        $plainToken = Str::random(64);
+
+        DB::table('password_reset_tokens')->updateOrInsert(
+            ['email' => $user->email],
+            [
+                'token' => Hash::make($plainToken),
+                'created_at' => now(),
+            ],
+        );
+
+        $payload = [
+            'email' => $user->email,
+            'reset_token_issued' => true,
+        ];
+
+        if (app()->environment(['local', 'testing'])) {
+            $payload['dev_token'] = $plainToken;
+        }
+
+        return $payload;
+    }
+
+    public function resetPassword(string $email, string $token, string $newPassword): void
+    {
+        $record = DB::table('password_reset_tokens')->where('email', $email)->first();
+
+        if (! $record || ! Hash::check($token, (string) $record->token)) {
+            throw ValidationException::withMessages([
+                'token' => ['Token de recuperação inválido ou expirado.'],
+            ]);
+        }
+
+        $createdAt = \Illuminate\Support\Carbon::parse($record->created_at);
+        if ($createdAt->addMinutes(60)->isPast()) {
+            DB::table('password_reset_tokens')->where('email', $email)->delete();
+            throw ValidationException::withMessages([
+                'token' => ['Token de recuperação expirado. Solicite um novo link.'],
+            ]);
+        }
+
+        $user = User::where('email', $email)->first();
+        if (! $user) {
+            throw ValidationException::withMessages([
+                'email' => ['Usuário não encontrado.'],
+            ]);
+        }
+
+        $user->update(['password' => $newPassword]);
+        $user->tokens()->delete();
+        DB::table('password_reset_tokens')->where('email', $email)->delete();
     }
 }

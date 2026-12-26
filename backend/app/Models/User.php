@@ -28,6 +28,7 @@ class User extends Authenticatable
         'phone',
         'birth_date',
         'password',
+        'quick_pin_hash',
     ];
 
     /**
@@ -35,6 +36,7 @@ class User extends Authenticatable
      */
     protected $hidden = [
         'password',
+        'quick_pin_hash',
         'remember_token',
     ];
 

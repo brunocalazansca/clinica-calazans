@@ -1,0 +1,270 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\ClinicalDocument;
+use App\Models\ClinicalVisit;
+use App\Models\Doctor;
+use App\Models\Patient;
+use App\Models\User;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class ClinicalWorkflowModulesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(RoleSeeder::class);
+    }
+
+    private function createUserWithRole(string $role, array $overrides = []): User
+    {
+        $user = User::factory()->create($overrides);
+        $user->assignRole($role);
+
+        return $user;
+    }
+
+    public function test_queue_priority_ordering_and_call_next_workflow(): void
+    {
+        $reception = $this->createUserWithRole('recepcao');
+        $patientUser = $this->createUserWithRole('paciente');
+
+        $patientNormal = Patient::create(['full_name' => 'Carlos Normal', 'cpf' => '101.101.101-01']);
+        $patientUrgent = Patient::create(['full_name' => 'Ana Urgente', 'cpf' => '202.202.202-02']);
+        $doctor = Doctor::create([
+            'full_name' => 'Dra. Marina Costa',
+            'crm' => 'CRM-DF 8899',
+            'specialty' => 'Clínica Médica',
+            'active' => true,
+        ]);
+
+        // Patient role must be forbidden from clinical queue
+        Sanctum::actingAs($patientUser);
+        $this->getJson('/api/queue')->assertForbidden();
+
+        Sanctum::actingAs($reception);
+
+        $this->postJson('/api/queue', [
+            'patient_id' => $patientNormal->id,
+            'doctor_id' => $doctor->id,
+            'service_type' => 'consulta',
+            'priority' => 'normal',
+        ])->assertCreated();
+
+        $urgent = $this->postJson('/api/queue', [
+            'patient_id' => $patientUrgent->id,
+            'doctor_id' => $doctor->id,
+            'service_type' => 'ultrassom',
+            'priority' => 'urgente',
+        ])->assertCreated();
+
+        // Call next must pick urgent patient first
+        $called = $this->postJson('/api/queue/call-next', [
+            'doctor_id' => $doctor->id,
+        ]);
+
+        $called
+            ->assertOk()
+            ->assertJsonPath('data.id', $urgent->json('data.id'))
+            ->assertJsonPath('data.status', 'chamado');
+
+        $this->assertNotNull($called->json('data.called_at'));
+
+        // Transition status to em_atendimento and finalizado
+        $this->patchJson("/api/queue/{$urgent->json('data.id')}/status", [
+            'status' => 'em_atendimento',
+        ])->assertOk()->assertJsonPath('data.status', 'em_atendimento');
+
+        $this->patchJson("/api/queue/{$urgent->json('data.id')}/status", [
+            'status' => 'finalizado',
+        ])->assertOk()->assertJsonPath('data.status', 'finalizado');
+    }
+
+    public function test_visits_protocols_documents_pdf_payload_and_patient_history(): void
+    {
+        $doctorUser = $this->createUserWithRole('medico', ['name' => 'Dr. João Med']);
+        Sanctum::actingAs($doctorUser);
+
+        $patient = Patient::create(['full_name' => 'Beatriz Lima', 'cpf' => '303.303.303-03']);
+        $doctor = Doctor::create([
+            'user_id' => $doctorUser->id,
+            'full_name' => 'Dr. João Med',
+            'crm' => 'CRM-DF 44556',
+            'specialty' => 'Gastroenterologia',
+            'active' => true,
+        ]);
+
+        $protocol = $this->postJson('/api/protocols', [
+            'title' => 'Receituário Gastrite Leve',
+            'category' => 'receituario',
+            'specialty' => 'Gastroenterologia',
+            'content_template' => 'Omeprazol 20mg - tomar 1 cápsula em jejum por 30 dias.',
+        ])->assertCreated();
+
+        $visit = $this->postJson('/api/visits', [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'visit_date' => '2026-12-25',
+            'chief_complaint' => 'Dor epigástrica',
+            'anamnesis' => 'Sintomas há 2 semanas',
+            'diagnosis' => 'Dispepsia funcional',
+            'conduct' => 'Inibidor de bomba de prótons',
+            'status' => 'finalizado',
+        ])->assertCreated();
+
+        $document = $this->postJson('/api/clinical-documents', [
+            'visit_id' => $visit->json('data.id'),
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'protocol_id' => $protocol->json('data.id'),
+            'type' => 'receituario',
+        ])->assertCreated()
+            ->assertJsonPath('data.title', 'Receituário Gastrite Leve');
+
+        $this->getJson("/api/clinical-documents/{$document->json('data.id')}/pdf-payload")
+            ->assertOk()
+            ->assertJsonPath('data.clinic.name', 'Calazans Medicina e Diagnóstico')
+            ->assertJsonPath('data.doctor.crm', 'CRM-DF 44556')
+            ->assertJsonPath('data.patient.full_name', 'Beatriz Lima');
+
+        $this->getJson("/api/patients/{$patient->id}/clinical-history")
+            ->assertOk()
+            ->assertJsonCount(1, 'data.visits')
+            ->assertJsonCount(1, 'data.documents');
+    }
+
+    public function test_reviews_and_audited_corrections_preserve_before_and_after_snapshots(): void
+    {
+        $doctorUser = $this->createUserWithRole('medico');
+        $admin = $this->createUserWithRole('admin');
+        Sanctum::actingAs($doctorUser);
+
+        $patient = Patient::create(['full_name' => 'Lucas Rocha', 'cpf' => '404.404.404-04']);
+        $doctor = Doctor::create([
+            'full_name' => 'Dra. Helena Silva',
+            'crm' => 'CRM-DF 77889',
+            'specialty' => 'Clínica Médica',
+            'active' => true,
+        ]);
+
+        $visit = ClinicalVisit::create([
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'visit_date' => '2026-12-25',
+            'chief_complaint' => 'Cefaleia',
+            'diagnosis' => 'Cefaleia tensional',
+            'conduct' => 'Analgésico simples',
+            'status' => 'finalizado',
+        ]);
+
+        // Direct update on finalized visit must fail with 422
+        $this->putJson("/api/visits/{$visit->id}", [
+            'diagnosis' => 'Enxaqueca',
+        ])->assertUnprocessable();
+
+        // Request review & request correction
+        $review = $this->postJson('/api/reviews', [
+            'reviewable_type' => 'visit',
+            'reviewable_id' => $visit->id,
+            'comments' => 'Revisar conduta final',
+        ])->assertCreated();
+
+        Sanctum::actingAs($admin);
+        $this->patchJson("/api/reviews/{$review->json('data.id')}/decide", [
+            'status' => 'correcao_solicitada',
+            'comments' => 'Ajustar diagnóstico conforme exame físico',
+        ])->assertOk()->assertJsonPath('data.status', 'correcao_solicitada');
+
+        // Apply audited correction -> stores previous_snapshot AND new_snapshot before updating
+        $correction = $this->postJson('/api/corrections', [
+            'correctable_type' => 'visit',
+            'correctable_id' => $visit->id,
+            'reason' => 'Retificação diagnóstica após revisão clínica',
+            'changes' => [
+                'diagnosis' => 'Enxaqueca sem aura',
+                'status' => 'finalizado',
+            ],
+            'apply_immediately' => true,
+        ]);
+
+        $correction
+            ->assertCreated()
+            ->assertJsonPath('data.previous_snapshot.diagnosis', 'Cefaleia tensional')
+            ->assertJsonPath('data.new_snapshot.diagnosis', 'Enxaqueca sem aura');
+
+        $this->assertEquals('Enxaqueca sem aura', $visit->fresh()->diagnosis);
+
+        // Also test correction on issued ClinicalDocument
+        $doc = ClinicalDocument::create([
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'type' => 'atestado',
+            'title' => 'Atestado Médico',
+            'content' => 'Afastamento de 1 dia.',
+            'issued_at' => now(),
+            'created_by' => $doctorUser->id,
+        ]);
+
+        $this->postJson('/api/corrections', [
+            'correctable_type' => 'document',
+            'correctable_id' => $doc->id,
+            'reason' => 'Corrigir prazo de afastamento para 2 dias',
+            'changes' => [
+                'content' => 'Afastamento de 2 dias.',
+            ],
+        ])->assertCreated()
+            ->assertJsonPath('data.previous_snapshot.content', 'Afastamento de 1 dia.')
+            ->assertJsonPath('data.new_snapshot.content', 'Afastamento de 2 dias.');
+    }
+
+    public function test_quick_pin_setup_verify_and_password_recovery_flow(): void
+    {
+        $user = $this->createUserWithRole('recepcao', [
+            'email' => 'recepcao.pin@calazans.med.br',
+            'password' => 'senhaAntiga123',
+        ]);
+
+        Sanctum::actingAs($user);
+
+        // Setup PIN
+        $this->postJson('/api/auth/pin/setup', [
+            'pin' => '4829',
+        ])->assertOk()->assertJsonPath('data.has_quick_pin', true);
+
+        // Wrong PIN fails with 422
+        $this->postJson('/api/auth/pin/verify', [
+            'pin' => '0000',
+        ])->assertUnprocessable();
+
+        // Correct PIN succeeds
+        $this->postJson('/api/auth/pin/verify', [
+            'pin' => '4829',
+        ])->assertOk()->assertJsonPath('data.verified', true);
+
+        // Forgot password generates token
+        $forgot = $this->postJson('/api/auth/forgot-password', [
+            'email' => 'recepcao.pin@calazans.med.br',
+        ])->assertOk();
+
+        $token = $forgot->json('data.dev_token');
+        $this->assertNotEmpty($token);
+
+        // Reset password updates password and allows login with new password
+        $this->postJson('/api/auth/reset-password', [
+            'email' => 'recepcao.pin@calazans.med.br',
+            'token' => $token,
+            'password' => 'novaSenha456',
+        ])->assertOk();
+
+        $this->postJson('/api/auth/login', [
+            'email' => 'recepcao.pin@calazans.med.br',
+            'password' => 'novaSenha456',
+        ])->assertOk();
+    }
+}

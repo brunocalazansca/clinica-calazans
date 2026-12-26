@@ -11,8 +11,13 @@
 import { Route as rootRouteImport } from './routes/Root/Root'
 import { Route as IndexIndexRouteImport } from './routes/Index/Index'
 import { Route as ModuleModuleRouteImport } from './routes/Module/Module'
+import { Route as ClinicalDocumentsClinicalDocumentsRouteImport } from './routes/ClinicalDocuments/ClinicalDocuments'
 import { Route as LoginLoginRouteImport } from './routes/Login/Login'
+import { Route as ProtocolsProtocolsRouteImport } from './routes/Protocols/Protocols'
+import { Route as QueueQueueRouteImport } from './routes/Queue/Queue'
 import { Route as ResetPasswordResetPasswordRouteImport } from './routes/ResetPassword/ResetPassword'
+import { Route as ReviewsReviewsRouteImport } from './routes/Reviews/Reviews'
+import { Route as VisitsVisitsRouteImport } from './routes/Visits/Visits'
 
 const IndexIndexRoute = IndexIndexRouteImport.update({
   id: '/',
@@ -24,9 +29,25 @@ const ModuleModuleRoute = ModuleModuleRouteImport.update({
   path: '/$module',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ClinicalDocumentsClinicalDocumentsRoute =
+  ClinicalDocumentsClinicalDocumentsRouteImport.update({
+    id: '/clinical-documents',
+    path: '/clinical-documents',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const LoginLoginRoute = LoginLoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProtocolsProtocolsRoute = ProtocolsProtocolsRouteImport.update({
+  id: '/protocols',
+  path: '/protocols',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QueueQueueRoute = QueueQueueRouteImport.update({
+  id: '/queue',
+  path: '/queue',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordResetPasswordRoute =
@@ -35,39 +56,97 @@ const ResetPasswordResetPasswordRoute =
     path: '/reset-password',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ReviewsReviewsRoute = ReviewsReviewsRouteImport.update({
+  id: '/reviews',
+  path: '/reviews',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VisitsVisitsRoute = VisitsVisitsRouteImport.update({
+  id: '/visits',
+  path: '/visits',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexIndexRoute
   '/$module': typeof ModuleModuleRoute
+  '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
   '/login': typeof LoginLoginRoute
+  '/protocols': typeof ProtocolsProtocolsRoute
+  '/queue': typeof QueueQueueRoute
   '/reset-password': typeof ResetPasswordResetPasswordRoute
+  '/reviews': typeof ReviewsReviewsRoute
+  '/visits': typeof VisitsVisitsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexIndexRoute
   '/$module': typeof ModuleModuleRoute
+  '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
   '/login': typeof LoginLoginRoute
+  '/protocols': typeof ProtocolsProtocolsRoute
+  '/queue': typeof QueueQueueRoute
   '/reset-password': typeof ResetPasswordResetPasswordRoute
+  '/reviews': typeof ReviewsReviewsRoute
+  '/visits': typeof VisitsVisitsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexIndexRoute
   '/$module': typeof ModuleModuleRoute
+  '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
   '/login': typeof LoginLoginRoute
+  '/protocols': typeof ProtocolsProtocolsRoute
+  '/queue': typeof QueueQueueRoute
   '/reset-password': typeof ResetPasswordResetPasswordRoute
+  '/reviews': typeof ReviewsReviewsRoute
+  '/visits': typeof VisitsVisitsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/$module' | '/login' | '/reset-password'
+  fullPaths:
+    | '/'
+    | '/$module'
+    | '/clinical-documents'
+    | '/login'
+    | '/protocols'
+    | '/queue'
+    | '/reset-password'
+    | '/reviews'
+    | '/visits'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/$module' | '/login' | '/reset-password'
-  id: '__root__' | '/' | '/$module' | '/login' | '/reset-password'
+  to:
+    | '/'
+    | '/$module'
+    | '/clinical-documents'
+    | '/login'
+    | '/protocols'
+    | '/queue'
+    | '/reset-password'
+    | '/reviews'
+    | '/visits'
+  id:
+    | '__root__'
+    | '/'
+    | '/$module'
+    | '/clinical-documents'
+    | '/login'
+    | '/protocols'
+    | '/queue'
+    | '/reset-password'
+    | '/reviews'
+    | '/visits'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexIndexRoute: typeof IndexIndexRoute
   ModuleModuleRoute: typeof ModuleModuleRoute
+  ClinicalDocumentsClinicalDocumentsRoute: typeof ClinicalDocumentsClinicalDocumentsRoute
   LoginLoginRoute: typeof LoginLoginRoute
+  ProtocolsProtocolsRoute: typeof ProtocolsProtocolsRoute
+  QueueQueueRoute: typeof QueueQueueRoute
   ResetPasswordResetPasswordRoute: typeof ResetPasswordResetPasswordRoute
+  ReviewsReviewsRoute: typeof ReviewsReviewsRoute
+  VisitsVisitsRoute: typeof VisitsVisitsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -86,11 +165,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ModuleModuleRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/clinical-documents': {
+      id: '/clinical-documents'
+      path: '/clinical-documents'
+      fullPath: '/clinical-documents'
+      preLoaderRoute: typeof ClinicalDocumentsClinicalDocumentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/protocols': {
+      id: '/protocols'
+      path: '/protocols'
+      fullPath: '/protocols'
+      preLoaderRoute: typeof ProtocolsProtocolsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/queue': {
+      id: '/queue'
+      path: '/queue'
+      fullPath: '/queue'
+      preLoaderRoute: typeof QueueQueueRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -100,14 +200,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResetPasswordResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reviews': {
+      id: '/reviews'
+      path: '/reviews'
+      fullPath: '/reviews'
+      preLoaderRoute: typeof ReviewsReviewsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/visits': {
+      id: '/visits'
+      path: '/visits'
+      fullPath: '/visits'
+      preLoaderRoute: typeof VisitsVisitsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexIndexRoute: IndexIndexRoute,
   ModuleModuleRoute: ModuleModuleRoute,
+  ClinicalDocumentsClinicalDocumentsRoute:
+    ClinicalDocumentsClinicalDocumentsRoute,
   LoginLoginRoute: LoginLoginRoute,
+  ProtocolsProtocolsRoute: ProtocolsProtocolsRoute,
+  QueueQueueRoute: QueueQueueRoute,
   ResetPasswordResetPasswordRoute: ResetPasswordResetPasswordRoute,
+  ReviewsReviewsRoute: ReviewsReviewsRoute,
+  VisitsVisitsRoute: VisitsVisitsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
