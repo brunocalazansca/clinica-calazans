@@ -429,14 +429,19 @@ export function ClinicModule({
       toast.info("No ambiente de demonstração não há arquivo clínico anexado.");
       return;
     }
-    if (!r["file_path"]) {
+    if (!r["has_file"] && !r["file_path"]) {
       toast.error("Este exame ainda não possui arquivo anexado.");
       return;
     }
     setBusyRowId(r.id);
     try {
       const { url } = await getExamFileUrl(r.id, download);
-      window.location.assign(url);
+      if (download) {
+        window.location.assign(url);
+      } else {
+        const opened = window.open(url, "_blank", "noopener,noreferrer");
+        if (!opened) window.location.assign(url);
+      }
       refresh();
       toast.success(download ? "Download do laudo iniciado." : "Laudo aberto com segurança.");
     } catch (e) {
@@ -481,7 +486,7 @@ export function ClinicModule({
       >
         <PageHeader
           title="Portal do Paciente"
-          subtitle="Acesse seus laudos com segurança e consulte horários livres dos médicos."
+          subtitle="Acesse e baixe seus laudos de exames liberados com segurança."
         />
 
         {!data.demo && data.role === "paciente" && !portalPatients.length && (
@@ -570,20 +575,6 @@ export function ClinicModule({
               })}
             </div>
           )}
-        </section>
-
-        {/* Block 2: Agenda dos Médicos */}
-        <section className={styles.portalSection}>
-          <div>
-            <h2 className={styles.sectionTitle}>Agenda dos Médicos</h2>
-            <p className={styles.sectionSub}>
-              Escolha o médico e a data para consultar os horários disponíveis.
-            </p>
-          </div>
-          <AvailableAgenda
-            onSelectSlot={(slotInfo) => openNewForm("agenda", slotInfo)}
-            onRequest={() => openNewForm("agenda")}
-          />
         </section>
 
         <RecordForm

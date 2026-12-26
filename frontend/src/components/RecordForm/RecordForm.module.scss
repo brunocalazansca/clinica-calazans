@@ -147,6 +147,34 @@
     background-color: $color-white;
   }
 
+  .existingFileBar {
+    margin-top: 0.625rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    border-radius: $radius-md;
+    border: 1px solid $color-border;
+    background-color: $color-white;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .existingFileInfo {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .existingFileName {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: $color-text;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .uploadHint {
     margin-top: 0.5rem;
     font-size: 0.6875rem;

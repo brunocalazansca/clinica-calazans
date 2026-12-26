@@ -26,6 +26,7 @@ class ExamResultResource extends JsonResource
             'title' => $this->title,
             'exam_date' => $this->exam_date?->toDateString(),
             'has_file' => $this->file_path !== null,
+            'file_name' => $this->file_path ? basename($this->file_path) : null,
             'status' => $this->status,
             'notes' => $this->notes,
             'released_at' => $this->released_at?->toIso8601String(),

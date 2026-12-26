@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Loader2, Save, ShieldCheck, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Eye, FileText, Loader2, Save, ShieldCheck, Upload } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -44,6 +44,7 @@ import {
 } from "@/lib/clinic";
 import {
   getClinicMetrics,
+  getExamFileUrl,
   getLeaveCalendar,
   getModuleRecords,
   punchClock,
@@ -486,6 +487,7 @@ export function RecordForm({
   const [file, setFile] = useState<File | null>(null);
   const [confirmCashClose, setConfirmCashClose] = useState(false);
   const [punchingKind, setPunchingKind] = useState<string | null>(null);
+  const [openingCurrentFile, setOpeningCurrentFile] = useState(false);
 
   const fields = (fieldMap[slug ?? ""] ?? []).filter(
     (f) => !(slug === "agenda" && data.role === "paciente" && f.key === "status"),
@@ -932,6 +934,43 @@ export function RecordForm({
                     <Upload className="h-4 w-4" />
                     <Label htmlFor="exam-file">Arquivo do laudo (PDF, JPG ou PNG)</Label>
                   </div>
+                  {record && Boolean(record["has_file"] || record["file_path"]) && (
+                    <div className={styles.existingFileBar}>
+                      <div className={styles.existingFileInfo}>
+                        <FileText className="h-4 w-4 shrink-0 text-primary" />
+                        <span className={styles.existingFileName}>
+                          Laudo anexado{record["file_name"] ? ` · ${String(record["file_name"])}` : ""}
+                        </span>
+                      </div>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        disabled={openingCurrentFile}
+                        onClick={async () => {
+                          setOpeningCurrentFile(true);
+                          try {
+                            const { url } = await getExamFileUrl(record.id, false);
+                            const opened = window.open(url, "_blank", "noopener,noreferrer");
+                            if (!opened) window.location.assign(url);
+                          } catch (e) {
+                            toast.error(
+                              e instanceof Error ? e.message : "Não foi possível abrir o laudo.",
+                            );
+                          } finally {
+                            setOpeningCurrentFile(false);
+                          }
+                        }}
+                      >
+                        {openingCurrentFile ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                        Visualizar atual
+                      </Button>
+                    </div>
+                  )}
                   <Input
                     id="exam-file"
                     type="file"
@@ -941,7 +980,9 @@ export function RecordForm({
                     required={!record}
                   />
                   <p className={styles.uploadHint}>
-                    Máximo 20 MB · Armazenamento privado com acesso restrito ao paciente e equipe.
+                    {record && Boolean(record["has_file"] || record["file_path"])
+                      ? "Selecione um novo arquivo acima apenas se desejar substituir o laudo atual."
+                      : "Máximo 20 MB · Armazenamento privado com acesso restrito ao paciente e equipe."}
                   </p>
                 </div>
               )}
@@ -1153,15 +1194,18 @@ function ReferenceSelect({
           .filter(
             (r) =>
               !(field.ref === "employees" && data.role !== "admin") ||
-              r["profile_id"] === data.userId,
+              String(r["user_id"] ?? r["profile_id"] ?? "") === data.userId,
           )
-          .filter((r) => !["exam_catalog", "doctors"].includes(field.ref ?? "") || r["active"])
+          .filter((r) => !["exam_catalog", "doctors"].includes(field.ref ?? "") || r["active"] !== false)
           .map((r) => (
             <SelectItem key={r.id} value={r.id}>
               {String(r["full_name"] ?? r["name"] ?? r["email"] ?? r.id)}
             </SelectItem>
           ))}
         {!data.demo && result.isPending && <p className={styles.refNote}>Carregando opções…</p>}
+        {!data.demo && !result.isPending && !result.isError && rows.length === 0 && (
+          <p className={styles.refNote}>Nenhuma opção encontrada.</p>
+        )}
         {!data.demo && result.isError && (
           <p role="alert" className={styles.refError}>
             Não foi possível carregar as opções.

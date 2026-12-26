@@ -187,4 +187,38 @@ class DomainCacheTest extends TestCase
         $this->assertIsArray($response->json('data.user.permissions'));
         $this->assertGreaterThanOrEqual(1, app(DomainCache::class)->version(DomainCache::DOMAIN_DASHBOARD));
     }
+
+    public function test_public_register_creates_and_links_patient_record_in_patients_table(): void
+    {
+        $response = $this->postJson('/api/auth/register', [
+            'name' => 'Joana Pereira',
+            'email' => 'joana@example.com',
+            'password' => 'secret123',
+        ])->assertCreated();
+
+        $userId = $response->json('data.user.id');
+
+        $this->assertDatabaseHas('patients', [
+            'user_id' => $userId,
+            'full_name' => 'Joana Pereira',
+            'email' => 'joana@example.com',
+        ]);
+
+        // Pre-existing reception patient should be linked by CPF/email instead of duplicated
+        $existing = Patient::create([
+            'full_name' => 'Carlos Recepção',
+            'cpf' => '999.888.777-66',
+            'email' => 'carlos@example.com',
+        ]);
+
+        $res2 = $this->postJson('/api/auth/register', [
+            'name' => 'Carlos Recepção',
+            'email' => 'carlos@example.com',
+            'password' => 'secret123',
+            'cpf' => '999.888.777-66',
+        ])->assertCreated();
+
+        $this->assertSame($res2->json('data.user.id'), $existing->fresh()->user_id);
+        $this->assertSame(1, Patient::where('email', 'carlos@example.com')->count());
+    }
 }

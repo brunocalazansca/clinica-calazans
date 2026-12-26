@@ -161,13 +161,21 @@ export async function signInWithPassword(email: string, password: string) {
   return res.data;
 }
 
-export async function signUp(payload: { email: string; password: string; full_name: string }) {
+export async function signUp(payload: {
+  email: string;
+  password: string;
+  full_name: string;
+  cpf?: string;
+  phone?: string;
+}) {
   const res = await apiFetch<ApiEnvelope<{ user: SessionUser; token?: string }>>("/auth/register", {
     method: "POST",
     body: JSON.stringify({
       name: payload.full_name,
       email: payload.email,
       password: payload.password,
+      ...(payload.cpf?.trim() ? { cpf: payload.cpf.trim() } : {}),
+      ...(payload.phone?.trim() ? { phone: payload.phone.trim() } : {}),
     }),
   });
   if (res.data.token) {

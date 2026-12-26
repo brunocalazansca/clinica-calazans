@@ -62,6 +62,7 @@ export function useLookupTable(table: Table, enabled = true): Row[] {
 export function invalidateClinicTable(queryClient: QueryClient, table: Table) {
   void queryClient.invalidateQueries({ queryKey: ["records", table] });
   void queryClient.invalidateQueries({ queryKey: ["lookup", table] });
+  void queryClient.invalidateQueries({ queryKey: ["reference", table] });
 
   switch (table) {
     case "financial_transactions":

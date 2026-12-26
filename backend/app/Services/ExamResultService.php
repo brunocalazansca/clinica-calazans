@@ -66,7 +66,10 @@ class ExamResultService
                 dirname($uploadedPath),
                 $file,
                 basename($uploadedPath),
-                ['visibility' => 'private'],
+                [
+                    'visibility' => 'private',
+                    'ContentType' => $file->getMimeType() ?: 'application/octet-stream',
+                ],
             );
             $data['file_path'] = $uploadedPath;
         }
@@ -110,7 +113,10 @@ class ExamResultService
                 dirname($uploadedPath),
                 $file,
                 basename($uploadedPath),
-                ['visibility' => 'private'],
+                [
+                    'visibility' => 'private',
+                    'ContentType' => $file->getMimeType() ?: 'application/octet-stream',
+                ],
             );
             $data['file_path'] = $uploadedPath;
         }

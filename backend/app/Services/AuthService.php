@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Patient;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -19,17 +20,30 @@ class AuthService
      */
     public function register(array $data): array
     {
-        $user = User::create([
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'password' => $data['password'],
-            'cpf' => $data['cpf'] ?? null,
-            'phone' => $data['phone'] ?? null,
-        ]);
+        $user = DB::transaction(function () use ($data): User {
+            $cpf = isset($data['cpf']) && trim((string) $data['cpf']) !== ''
+                ? trim((string) $data['cpf'])
+                : null;
+            $phone = isset($data['phone']) && trim((string) $data['phone']) !== ''
+                ? trim((string) $data['phone'])
+                : null;
 
-        // Public signups always receive only the 'paciente' role to prevent privilege escalation.
-        Role::firstOrCreate(['name' => 'paciente', 'guard_name' => 'web']);
-        $user->assignRole('paciente');
+            $user = User::create([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'password' => $data['password'],
+                'cpf' => $cpf,
+                'phone' => $phone,
+            ]);
+
+            // Public signups always receive only the 'paciente' role to prevent privilege escalation.
+            Role::firstOrCreate(['name' => 'paciente', 'guard_name' => 'web']);
+            $user->assignRole('paciente');
+
+            $this->ensurePatientProfile($user);
+
+            return $user;
+        });
 
         $token = $user->createToken('spa-auth')->plainTextToken;
 
@@ -92,8 +106,13 @@ class AuthService
 
             Role::firstOrCreate(['name' => 'paciente', 'guard_name' => 'web']);
             $user->assignRole('paciente');
+            $this->ensurePatientProfile($user);
         } elseif (! $user->google_id) {
             $user->update(['google_id' => $socialUser->getId()]);
+        }
+
+        if ($user->hasRole('paciente')) {
+            $this->ensurePatientProfile($user);
         }
 
         $token = $user->createToken('google-oauth')->plainTextToken;
@@ -207,5 +226,48 @@ class AuthService
         $user->update(['password' => $newPassword]);
         $user->tokens()->delete();
         DB::table('password_reset_tokens')->where('email', $email)->delete();
+    }
+
+    /**
+     * Ensures every `paciente` user has a linked record in `patients`.
+     * If reception already created a patient with matching CPF or email (without user_id), links it.
+     */
+    private function ensurePatientProfile(User $user): void
+    {
+        if (Patient::where('user_id', $user->id)->exists()) {
+            return;
+        }
+
+        $existing = null;
+
+        if (! empty($user->cpf)) {
+            $existing = Patient::whereNull('user_id')
+                ->where('cpf', $user->cpf)
+                ->first();
+        }
+
+        if (! $existing && ! empty($user->email)) {
+            $existing = Patient::whereNull('user_id')
+                ->whereRaw('LOWER(email) = ?', [strtolower($user->email)])
+                ->first();
+        }
+
+        if ($existing) {
+            $existing->update([
+                'user_id' => $user->id,
+                'email' => $existing->email ?: $user->email,
+                'phone' => $existing->phone ?: $user->phone,
+            ]);
+
+            return;
+        }
+
+        Patient::create([
+            'user_id' => $user->id,
+            'full_name' => $user->name,
+            'cpf' => $user->cpf ?: null,
+            'phone' => $user->phone ?: null,
+            'email' => $user->email,
+        ]);
     }
 }

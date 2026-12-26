@@ -17,6 +17,7 @@ import { Button } from "@/components/Button/Button";
 import { Input } from "@/components/Input/Input";
 import { Label } from "@/components/Label/Label";
 import { clinicHead } from "@/lib/clinic-head";
+import { maskCpf, maskPhone } from "@/lib/masks";
 import styles from "./Login.module.scss";
 
 export const Route = createFileRoute("/login")({
@@ -57,6 +58,8 @@ function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [cpf, setCpf] = useState("");
+  const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [recoveryLink, setRecoveryLink] = useState("");
@@ -105,7 +108,7 @@ function LoginPage() {
           );
         }
       } else if (mode === "signup") {
-        const data = await signUp({ email, password, full_name: name });
+        const data = await signUp({ email, password, full_name: name, cpf, phone });
         if (!data.token) {
           setMessage(
             "Confira seu e-mail e confirme o cadastro antes de entrar. Novas contas recebem acesso de paciente.",
@@ -187,7 +190,7 @@ function LoginPage() {
             </h2>
             <p className={styles.subtitle}>
               {mode === "signup"
-                ? "Acesse seus laudos liberados e consulte horários disponíveis"
+                ? "Acesse e baixe seus laudos de exames liberados com segurança"
                 : mode === "forgot"
                   ? "Enviaremos as instruções para redefinir sua senha"
                   : "Use sua conta institucional ou de paciente"}
@@ -252,19 +255,47 @@ function LoginPage() {
               className={styles.form}
             >
               {mode === "signup" && (
-                <div className={styles.field}>
-                  <Label htmlFor="full-name" className={styles.label}>
-                    Nome completo
-                  </Label>
-                  <Input
-                    id="full-name"
-                    placeholder="Ex.: Maria Clara Souza"
-                    autoComplete="name"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                  />
-                </div>
+                <>
+                  <div className={styles.field}>
+                    <Label htmlFor="full-name" className={styles.label}>
+                      Nome completo
+                    </Label>
+                    <Input
+                      id="full-name"
+                      placeholder="Ex.: Maria Clara Souza"
+                      autoComplete="name"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                    />
+                  </div>
+
+                  <div className={styles.field}>
+                    <Label htmlFor="cpf" className={styles.label}>
+                      CPF
+                    </Label>
+                    <Input
+                      id="cpf"
+                      placeholder="000.000.000-00"
+                      inputMode="numeric"
+                      value={cpf}
+                      onChange={(e) => setCpf(maskCpf(e.target.value))}
+                    />
+                  </div>
+
+                  <div className={styles.field}>
+                    <Label htmlFor="phone" className={styles.label}>
+                      Telefone / WhatsApp
+                    </Label>
+                    <Input
+                      id="phone"
+                      placeholder="(61) 99999-0000"
+                      inputMode="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(maskPhone(e.target.value))}
+                    />
+                  </div>
+                </>
               )}
 
               <div className={styles.field}>

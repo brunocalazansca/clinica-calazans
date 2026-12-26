@@ -70,7 +70,8 @@
   }
 
   .viewportPopper {
-    height: var(--radix-select-trigger-height);
+    min-height: var(--radix-select-trigger-height);
+    max-height: 16rem;
     width: 100%;
     min-width: var(--radix-select-trigger-width);
   }
