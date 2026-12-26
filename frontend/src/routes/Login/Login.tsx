@@ -1,7 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, Loader2, Mail, ShieldCheck } from "lucide-react";
+import { motion } from "framer-motion";
 import {
   getSession,
   signInWithOAuth,
@@ -50,6 +51,7 @@ function LoginPage() {
   const query = useQueryClient();
   const { forgotPassword } = useAuth();
   const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
+  const [showEmailForm, setShowEmailForm] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -111,7 +113,7 @@ function LoginPage() {
     }
   }
 
-  async function social(provider: "google" | "sso") {
+  async function social(provider: "google") {
     setBusy(true);
     setError("");
     try {
@@ -122,6 +124,8 @@ function LoginPage() {
       setBusy(false);
     }
   }
+
+  const formVisible = mode !== "login" || showEmailForm;
 
   return (
     <div className={styles.layout} data-testid={ready ? "auth-ready" : "auth-loading"}>
@@ -150,11 +154,6 @@ function LoginPage() {
           <Brand variant="auth" />
         </div>
         <section className={styles.card}>
-          <Link to="/" className={styles.backLink}>
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Voltar ao sistema
-          </Link>
-
           <div className={styles.header}>
             <h2 className={styles.title}>
               {mode === "signup"
@@ -186,145 +185,166 @@ function LoginPage() {
                 <GoogleMark />
                 Continuar com Google
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className={styles.ssoBtn}
-                disabled={busy}
-                onClick={() => {
-                  void social("sso");
-                }}
-              >
-                <ShieldCheck className={styles.ssoIcon} />
-                Acesso corporativo
-              </Button>
-              <div className={styles.divider}>
-                <div className={styles.dividerLineWrap}>
-                  <span className={styles.dividerLine} />
+              {mode === "login" && !showEmailForm && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={styles.ssoBtn}
+                  disabled={busy}
+                  onClick={() => {
+                    setShowEmailForm(true);
+                    setError("");
+                  }}
+                >
+                  <Mail className={styles.ssoIcon} />
+                  Entrar com email e senha
+                </Button>
+              )}
+              {formVisible && (
+                <div className={styles.divider}>
+                  <div className={styles.dividerLineWrap}>
+                    <span className={styles.dividerLine} />
+                  </div>
+                  <div className={styles.dividerTextWrap}>
+                    <span className={styles.dividerText}>ou use seu e-mail</span>
+                  </div>
                 </div>
-                <div className={styles.dividerTextWrap}>
-                  <span className={styles.dividerText}>ou use seu e-mail</span>
-                </div>
-              </div>
+              )}
             </div>
           )}
 
-          <form onSubmit={submit} className={styles.form}>
-            {mode === "signup" && (
+          {!formVisible && error && (
+            <p role="alert" className={styles.errorMsg}>
+              <AlertCircle className={styles.msgIcon} />
+              <span>{error}</span>
+            </p>
+          )}
+
+          {formVisible && (
+            <motion.form
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.16 }}
+              onSubmit={submit}
+              className={styles.form}
+            >
+              {mode === "signup" && (
+                <div className={styles.field}>
+                  <Label htmlFor="full-name" className={styles.label}>
+                    Nome completo
+                  </Label>
+                  <Input
+                    id="full-name"
+                    placeholder="Ex.: Maria Clara Souza"
+                    autoComplete="name"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </div>
+              )}
+
               <div className={styles.field}>
-                <Label htmlFor="full-name" className={styles.label}>
-                  Nome completo
+                <Label htmlFor="email" className={styles.label}>
+                  E-mail
                 </Label>
                 <Input
-                  id="full-name"
-                  placeholder="Ex.: Maria Clara Souza"
-                  autoComplete="name"
+                  id="email"
+                  type="email"
+                  placeholder="nome@calazans.med.br"
+                  autoComplete="email"
+                  autoFocus={mode === "login" && showEmailForm}
                   required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                 />
               </div>
-            )}
 
-            <div className={styles.field}>
-              <Label htmlFor="email" className={styles.label}>
-                E-mail
-              </Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="nome@calazans.med.br"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-
-            {mode !== "forgot" && (
-              <div className={styles.field}>
-                <div className={styles.fieldRow}>
-                  <Label htmlFor="password" className={styles.label}>
-                    Senha
-                  </Label>
-                  {mode === "login" && (
-                    <button
-                      type="button"
-                      className={styles.inlineLink}
-                      onClick={() => {
-                        setMode("forgot");
-                        setMessage("");
-                        setError("");
-                      }}
-                    >
-                      Esqueci minha senha
-                    </button>
-                  )}
-                </div>
-                <Input
-                  id="password"
-                  type="password"
-                  placeholder="••••••••"
-                  minLength={6}
-                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </div>
-            )}
-
-            {message && (
-              <p role="status" className={styles.statusMsg}>
-                <CheckCircle2 className={styles.msgIcon} />
-                <span>
-                  {message}
-                  {recoveryLink && (
-                    <>
-                      {" "}
-                      <Link
-                        to="/reset-password"
-                        search={{
-                          email,
-                          token:
-                            new URLSearchParams(recoveryLink.split("?")[1] ?? "").get("token") ??
-                            undefined,
-                        }}
+              {mode !== "forgot" && (
+                <div className={styles.field}>
+                  <div className={styles.fieldRow}>
+                    <Label htmlFor="password" className={styles.label}>
+                      Senha
+                    </Label>
+                    {mode === "login" && (
+                      <button
+                        type="button"
                         className={styles.inlineLink}
+                        onClick={() => {
+                          setMode("forgot");
+                          setMessage("");
+                          setError("");
+                        }}
                       >
-                        Redefinir senha agora
-                      </Link>
-                    </>
-                  )}
-                </span>
-              </p>
-            )}
-
-            {error && (
-              <p role="alert" className={styles.errorMsg}>
-                <AlertCircle className={styles.msgIcon} />
-                <span>{error}</span>
-              </p>
-            )}
-
-            <Button type="submit" disabled={busy} className={styles.submitBtn}>
-              {busy ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Aguarde…
-                </>
-              ) : (
-                <>
-                  {mode === "signup"
-                    ? "Criar conta"
-                    : mode === "forgot"
-                      ? "Enviar link"
-                      : "Entrar"}
-                  <ArrowRight className="h-4 w-4" />
-                </>
+                        Esqueci minha senha
+                      </button>
+                    )}
+                  </div>
+                  <Input
+                    id="password"
+                    type="password"
+                    placeholder="••••••••"
+                    minLength={6}
+                    autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </div>
               )}
-            </Button>
-          </form>
+
+              {message && (
+                <p role="status" className={styles.statusMsg}>
+                  <CheckCircle2 className={styles.msgIcon} />
+                  <span>
+                    {message}
+                    {recoveryLink && (
+                      <>
+                        {" "}
+                        <Link
+                          to="/reset-password"
+                          search={{
+                            email,
+                            token:
+                              new URLSearchParams(recoveryLink.split("?")[1] ?? "").get("token") ??
+                              undefined,
+                          }}
+                          className={styles.inlineLink}
+                        >
+                          Redefinir senha agora
+                        </Link>
+                      </>
+                    )}
+                  </span>
+                </p>
+              )}
+
+              {error && (
+                <p role="alert" className={styles.errorMsg}>
+                  <AlertCircle className={styles.msgIcon} />
+                  <span>{error}</span>
+                </p>
+              )}
+
+              <Button type="submit" disabled={busy} className={styles.submitBtn}>
+                {busy ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Aguarde…
+                  </>
+                ) : (
+                  <>
+                    {mode === "signup"
+                      ? "Criar conta"
+                      : mode === "forgot"
+                        ? "Enviar link"
+                        : "Entrar"}
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </Button>
+            </motion.form>
+          )}
 
           <div className={styles.footer}>
             {mode === "login" ? "Ainda não tem uma conta? " : ""}
@@ -332,7 +352,9 @@ function LoginPage() {
               type="button"
               className={styles.switchBtn}
               onClick={() => {
-                setMode(mode === "login" ? "signup" : "login");
+                const nextMode = mode === "login" ? "signup" : "login";
+                setMode(nextMode);
+                if (nextMode === "login") setShowEmailForm(false);
                 setMessage("");
                 setError("");
               }}

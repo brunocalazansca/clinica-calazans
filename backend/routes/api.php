@@ -72,7 +72,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     // Pacientes (/api/patients)
     Route::prefix('patients')->group(function (): void {
         Route::get('/', [PatientController::class, 'index'])
-            ->middleware('role:admin|recepcao|paciente');
+            ->middleware('role:admin|recepcao|medico|paciente');
         Route::get('/{patient}', [PatientController::class, 'show'])
             ->middleware('role:admin|recepcao');
         Route::get('/{patient}/clinical-history', [ClinicalVisitController::class, 'patientHistory'])

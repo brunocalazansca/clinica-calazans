@@ -46,9 +46,7 @@ import {
   getClinicMetrics,
   getModuleRecords,
   punchClock,
-  removeExamFile,
   saveClinicRecord,
-  uploadExamFile,
 } from "@/lib/api";
 import { formatCurrencyInput, maskCpf, maskPhone, parseCurrencyInput } from "@/lib/masks";
 import { cn } from "@/lib/utils";
@@ -120,12 +118,6 @@ export const fieldMap: Record<string, Field[]> = {
       placeholder: "paciente@email.com",
       type: "email",
     },
-    {
-      key: "profile_id",
-      label: "Conta do portal (opcional)",
-      section: "Acesso ao Portal",
-      ref: "profiles",
-    },
   ],
   medicos: [
     {
@@ -149,7 +141,6 @@ export const fieldMap: Record<string, Field[]> = {
       placeholder: "Ex.: Ultrassonografia",
       required: true,
     },
-    { key: "profile_id", label: "Conta vinculada (opcional)", section: "Acesso", ref: "profiles" },
     { key: "active", label: "Médico ativo", section: "Acesso", type: "switch" },
   ],
   agenda: [
@@ -336,13 +327,6 @@ export const fieldMap: Record<string, Field[]> = {
       section: "Dados pessoais",
       placeholder: "colaborador@calazans.med.br",
       type: "email",
-    },
-    {
-      key: "profile_id",
-      label: "Conta de acesso",
-      section: "Dados pessoais",
-      ref: "profiles",
-      required: true,
     },
     {
       key: "job_title",
@@ -569,8 +553,8 @@ export function RecordForm({
         ]),
       );
       if (slug === "financeiro") {
-        payload["amount"] = 0;
-        payload["financial_category"] = "Laboratorial";
+        delete payload["amount"];
+        delete payload["financial_category"];
       }
       if (slug === "agenda" && data.role === "paciente") payload["status"] = "Solicitado";
       if (slug === "horarios") {
@@ -664,22 +648,12 @@ export function RecordForm({
         return;
       }
 
-      let path: string | undefined;
-      if (slug === "resultados" && file) {
-        const uploaded = await uploadExamFile(String(values["patient_id"]), file);
-        path = uploaded.file_path;
-        payload["file_path"] = path;
-      }
-      try {
-        await saveClinicRecord({
-          table: module.table,
-          values: payload,
-          ...(record ? { id: record.id } : {}),
-        });
-      } catch (e) {
-        if (path) await removeExamFile(path).catch(() => undefined);
-        throw e;
-      }
+      await saveClinicRecord({
+        table: module.table,
+        values: payload,
+        file: slug === "resultados" ? file : null,
+        ...(record ? { id: record.id } : {}),
+      });
     },
     onSuccess: () => {
       if (!data.demo) {

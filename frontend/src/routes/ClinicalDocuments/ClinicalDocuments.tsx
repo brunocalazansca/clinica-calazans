@@ -33,7 +33,7 @@ import {
 } from "@/components/Select/Select";
 import { clinicHead } from "@/lib/clinic-head";
 import { clinicalDocumentPdf } from "@/lib/clinic-pdf";
-import { clinicQuery, useClinic } from "@/lib/clinic-query";
+import { clinicQuery, requireAuth, useClinic } from "@/lib/clinic-query";
 import {
   clinicalDocumentsService,
   type ClinicalDocumentItem,
@@ -49,6 +49,7 @@ export const Route = createFileRoute("/clinical-documents")({
     doctorId: z.string().optional(),
     visitId: z.string().optional(),
   }),
+  beforeLoad: requireAuth,
   loader: ({ context }) => context.queryClient.ensureQueryData(clinicQuery),
   head: () =>
     clinicHead(

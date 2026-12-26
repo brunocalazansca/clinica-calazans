@@ -48,5 +48,5 @@ api.interceptors.response.use(
 );
 
 export function isDemoSession(): boolean {
-  return !getAuthToken();
+  return false;
 }

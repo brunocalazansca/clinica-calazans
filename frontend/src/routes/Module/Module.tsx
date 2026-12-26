@@ -7,7 +7,7 @@ import { ClinicModule } from "@/components/ClinicModule/ClinicModule";
 import { EmptyState } from "@/components/EmptyState/EmptyState";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton/LoadingSkeleton";
 import { Button } from "@/components/Button/Button";
-import { clinicQuery, useClinic } from "@/lib/clinic-query";
+import { clinicQuery, requireAuth, useClinic } from "@/lib/clinic-query";
 import { clinicHead } from "@/lib/clinic-head";
 import styles from "./Module.module.scss";
 
@@ -22,6 +22,7 @@ export const Route = createFileRoute("/$module")({
     employee: z.string().optional(),
     page: z.number().optional(),
   }),
+  beforeLoad: requireAuth,
   loader: ({ context, params }) => {
     if (!modules.some((m) => m.slug === params.module)) throw notFound();
     return context.queryClient.ensureQueryData(clinicQuery);

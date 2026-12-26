@@ -44,7 +44,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/Tabs/Tabs";
 import { PinConfirmDialog } from "@/components/PinConfirmDialog/PinConfirmDialog";
 import { clinicHead } from "@/lib/clinic-head";
-import { clinicQuery, useClinic } from "@/lib/clinic-query";
+import { clinicQuery, requireAuth, useClinic } from "@/lib/clinic-query";
 import {
   queueService,
   type QueueEntryItem,
@@ -55,6 +55,7 @@ import {
 import styles from "./Queue.module.scss";
 
 export const Route = createFileRoute("/queue")({
+  beforeLoad: requireAuth,
   loader: ({ context }) => context.queryClient.ensureQueryData(clinicQuery),
   head: () =>
     clinicHead("Fila de Atendimento", "Gerencie a ordem de chamada e inicie atendimentos."),

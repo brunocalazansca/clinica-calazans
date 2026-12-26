@@ -4,11 +4,12 @@ import { Dashboard } from "@/components/Dashboard/Dashboard";
 import { ClinicModule } from "@/components/ClinicModule/ClinicModule";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton/LoadingSkeleton";
 import { Button } from "@/components/Button/Button";
-import { clinicQuery, useClinic } from "@/lib/clinic-query";
+import { clinicQuery, requireAuth, useClinic } from "@/lib/clinic-query";
 import { clinicHead } from "@/lib/clinic-head";
 import styles from "./Index.module.scss";
 
 export const Route = createFileRoute("/")({
+  beforeLoad: requireAuth,
   loader: ({ context }) => context.queryClient.ensureQueryData(clinicQuery),
   head: () => clinicHead("", "Gestão integrada de atendimentos, exames, financeiro e equipe."),
   component: Home,

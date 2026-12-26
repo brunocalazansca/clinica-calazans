@@ -47,7 +47,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/Tabs/Tabs";
 import { PinConfirmDialog } from "@/components/PinConfirmDialog/PinConfirmDialog";
 import { clinicHead } from "@/lib/clinic-head";
-import { clinicQuery, useClinic } from "@/lib/clinic-query";
+import { clinicQuery, requireAuth, useClinic } from "@/lib/clinic-query";
 import {
   reviewsService,
   type DocumentReviewItem,
@@ -58,6 +58,7 @@ import { clinicalDocumentsService } from "@/services/clinicalDocumentsService";
 import styles from "./Reviews.module.scss";
 
 export const Route = createFileRoute("/reviews")({
+  beforeLoad: requireAuth,
   loader: ({ context }) => context.queryClient.ensureQueryData(clinicQuery),
   head: () =>
     clinicHead(

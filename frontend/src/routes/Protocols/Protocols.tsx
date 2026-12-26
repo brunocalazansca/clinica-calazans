@@ -41,7 +41,7 @@ import {
   SheetTitle,
 } from "@/components/Sheet/Sheet";
 import { clinicHead } from "@/lib/clinic-head";
-import { clinicQuery, useClinic } from "@/lib/clinic-query";
+import { clinicQuery, requireAuth, useClinic } from "@/lib/clinic-query";
 import {
   protocolsService,
   type ClinicalProtocolItem,
@@ -50,6 +50,7 @@ import {
 import styles from "./Protocols.module.scss";
 
 export const Route = createFileRoute("/protocols")({
+  beforeLoad: requireAuth,
   loader: ({ context }) => context.queryClient.ensureQueryData(clinicQuery),
   head: () =>
     clinicHead("Protocolos Clínicos", "Modelos padronizados de consultas, exames e receituários."),

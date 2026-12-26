@@ -1,6 +1,13 @@
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { getClinicData } from "@/lib/api";
+import { redirect } from "@tanstack/react-router";
+import { getAuthToken, getClinicData } from "@/lib/api";
 import type { ClinicData } from "@/lib/clinic";
+
+export function requireAuth() {
+  if (typeof window !== "undefined" && !getAuthToken()) {
+    throw redirect({ to: "/login" });
+  }
+}
 
 export const clinicQuery = queryOptions({
   queryKey: ["clinic"],

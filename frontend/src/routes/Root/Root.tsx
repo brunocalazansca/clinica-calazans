@@ -103,7 +103,7 @@ function RootComponent() {
       if (event === "SIGNED_OUT") {
         void queryClient.cancelQueries().then(() => {
           queryClient.clear();
-          void router.invalidate();
+          void router.navigate({ to: "/login", replace: true });
         });
       } else {
         void queryClient.invalidateQueries();
