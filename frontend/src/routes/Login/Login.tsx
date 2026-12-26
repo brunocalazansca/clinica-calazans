@@ -5,6 +5,7 @@ import { AlertCircle, ArrowRight, CheckCircle2, Loader2, Mail, ShieldCheck } fro
 import { motion } from "framer-motion";
 import {
   getSession,
+  setAuthToken,
   signInWithOAuth,
   signInWithPassword,
   signUp,
@@ -63,10 +64,29 @@ function LoginPage() {
 
   useEffect(() => {
     setReady(true);
+
+    // Handle redirect back from Laravel Google OAuth callback (#token=... or #oauth_error=...)
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const oauthToken = hashParams.get("token");
+    const oauthError = hashParams.get("oauth_error");
+
+    if (oauthToken) {
+      setAuthToken(oauthToken);
+      window.history.replaceState(null, "", window.location.pathname);
+      query.clear();
+      void navigate({ to: "/", replace: true });
+      return;
+    }
+
+    if (oauthError) {
+      setError(oauthError);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+
     void getSession().then((session) => {
       if (session) void navigate({ to: "/", replace: true });
     });
-  }, [navigate]);
+  }, [navigate, query]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

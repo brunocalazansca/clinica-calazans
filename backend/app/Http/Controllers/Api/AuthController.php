@@ -47,18 +47,42 @@ class AuthController extends Controller
 
     public function googleRedirect(): RedirectResponse
     {
+        if (empty(config('services.google.client_id')) || empty(config('services.google.client_secret'))) {
+            $frontend = rtrim((string) config('app.frontend_url', env('FRONTEND_URL', 'http://localhost:5173')), '/');
+            $msg = urlencode('Login com Google ainda não configurado no servidor (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).');
+
+            return redirect()->away("{$frontend}/login#oauth_error={$msg}");
+        }
+
         return $this->authService->googleRedirect();
     }
 
-    public function googleCallback(): JsonResponse
+    public function googleCallback(Request $request): JsonResponse|RedirectResponse
     {
-        $result = $this->authService->googleCallback();
+        $frontend = rtrim((string) config('app.frontend_url', env('FRONTEND_URL', 'http://localhost:5173')), '/');
 
-        return ApiResponse::success([
-            'user' => new UserResource($result['user']),
-            'token' => $result['token'],
-            'token_type' => 'Bearer',
-        ], 'Autenticação via Google realizada com sucesso.');
+        try {
+            $result = $this->authService->googleCallback();
+        } catch (\Throwable $e) {
+            if ($request->expectsJson()) {
+                return ApiResponse::error('Falha na autenticação com Google.', 422);
+            }
+            $msg = urlencode('Não foi possível concluir o login com Google. Tente novamente.');
+
+            return redirect()->away("{$frontend}/login#oauth_error={$msg}");
+        }
+
+        if ($request->expectsJson()) {
+            return ApiResponse::success([
+                'user' => new UserResource($result['user']),
+                'token' => $result['token'],
+                'token_type' => 'Bearer',
+            ], 'Autenticação via Google realizada com sucesso.');
+        }
+
+        $token = urlencode($result['token']);
+
+        return redirect()->away("{$frontend}/login#token={$token}");
     }
 
     public function me(Request $request): JsonResponse
