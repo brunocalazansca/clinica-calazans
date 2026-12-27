@@ -33,7 +33,8 @@ import {
 } from "@/components/Select/Select";
 import { clinicHead } from "@/lib/clinic-head";
 import { clinicalDocumentPdf } from "@/lib/clinic-pdf";
-import { clinicQuery, requireAuth, useClinic, useLookupTable } from "@/lib/clinic-query";
+import { enforceModuleAccess, requireAuth, useClinic, useLookupTable } from "@/lib/clinic-query";
+import { hasCapability } from "@/lib/permissions";
 import {
   clinicalDocumentsService,
   type ClinicalDocumentItem,
@@ -50,7 +51,7 @@ export const Route = createFileRoute("/clinical-documents")({
     visitId: z.string().optional(),
   }),
   beforeLoad: requireAuth,
-  loader: ({ context }) => context.queryClient.ensureQueryData(clinicQuery),
+  loader: ({ context }) => enforceModuleAccess(context.queryClient, "clinical-documents"),
   head: () =>
     clinicHead(
       "Receituário e Documentos",
@@ -73,8 +74,11 @@ function ClinicalDocumentsPage() {
   const search = Route.useSearch();
   const queryClient = useQueryClient();
 
-  const patients = useLookupTable("patients", clinic.role !== "paciente");
-  const doctors = useLookupTable("doctors", clinic.role !== "paciente");
+  const canCreateDocument = hasCapability(clinic.role, "canCreateClinicalDocument");
+  const canRequestReview = hasCapability(clinic.role, "canRequestReview");
+
+  const patients = useLookupTable("patients", canCreateDocument);
+  const doctors = useLookupTable("doctors", canCreateDocument);
 
   const [patientId, setPatientId] = useState(search.patientId ?? "");
   const [doctorId, setDoctorId] = useState(search.doctorId ?? "");
@@ -106,6 +110,7 @@ function ClinicalDocumentsPage() {
 
   const protocolsQuery = useQuery({
     queryKey: ["clinical-protocols", "active"],
+    enabled: canCreateDocument,
     queryFn: () => protocolsService.list({ active: true }),
   });
 
@@ -275,9 +280,14 @@ function ClinicalDocumentsPage() {
       >
         <PageHeader
           title="Receituário e Documentos Clínicos"
-          subtitle="Redija receitas, atestados e laudos a partir de protocolos e gere o PDF com assinatura médica."
+          subtitle={
+            canCreateDocument
+              ? "Redija receitas, atestados e laudos a partir de protocolos e gere o PDF com assinatura médica."
+              : "Consulte e imprima receitas, atestados e laudos já emitidos pelo corpo clínico para entrega ao paciente."
+          }
         />
 
+        {canCreateDocument && (
         <div className={styles.editorGrid}>
           {/* Left: Clean Document Editor */}
           <section className={styles.card}>
@@ -462,6 +472,7 @@ function ClinicalDocumentsPage() {
             </div>
           </aside>
         </div>
+        )}
 
         {/* Issued Documents Listing */}
         <section className={styles.tablePanel}>
@@ -493,25 +504,31 @@ function ClinicalDocumentsPage() {
                 PDF
               </Button>
             )}
-            menuActions={(doc) => [
-              {
-                label: "Carregar no editor",
-                icon: FilePenLine,
-                onClick: () => {
-                  setPatientId(doc.patient_id);
-                  setDoctorId(doc.doctor_id);
-                  setDocType(doc.type);
-                  setTitle(doc.title);
-                  setContent(doc.content);
-                  toast.info("Documento carregado para visualização no editor.");
-                },
-              },
-              {
-                label: "Solicitar revisão",
-                icon: ClipboardCheck,
-                onClick: () => requestReviewMutation.mutate(doc),
-              },
-            ]}
+            menuActions={(doc) => {
+              const actions = [];
+              if (canCreateDocument) {
+                actions.push({
+                  label: "Carregar no editor",
+                  icon: FilePenLine,
+                  onClick: () => {
+                    setPatientId(doc.patient_id);
+                    setDoctorId(doc.doctor_id);
+                    setDocType(doc.type);
+                    setTitle(doc.title);
+                    setContent(doc.content);
+                    toast.info("Documento carregado para visualização no editor.");
+                  },
+                });
+              }
+              if (canRequestReview) {
+                actions.push({
+                  label: "Solicitar revisão",
+                  icon: ClipboardCheck,
+                  onClick: () => requestReviewMutation.mutate(doc),
+                });
+              }
+              return actions;
+            }}
             empty={
               <EmptyState
                 icon={FileText}

@@ -31,21 +31,54 @@ describe("Regras da clínica", () => {
 });
 
 import { canWrite, allowed, scheduleMatches, leaveCoverage } from "@/lib/clinic";
+import { canAccessModule, getDefaultRouteTarget, hasCapability } from "@/lib/permissions";
 import { demoData } from "@/lib/clinic-demo";
 describe("Permissões das telas e escala", () => {
   it("paciente só pode solicitar agenda e acessar seu portal", () => {
     expect(canWrite("agenda", "paciente")).toBe(true);
     expect(canWrite("resultados", "paciente")).toBe(false);
     expect(allowed("financeiro", "paciente")).toBe(false);
+    expect(canAccessModule("queue", "paciente")).toBe(false);
+    expect(canAccessModule("visits", "paciente")).toBe(false);
+    expect(getDefaultRouteTarget("paciente")).toEqual({
+      to: "/$module",
+      params: { module: "portal" },
+    });
   });
-  it("médico consulta sem alterar cadastros", () => {
+  it("médico acessa módulos clínicos e fica bloqueado em financeiro, dashboard, equipe e portal", () => {
     expect(allowed("agenda", "medico")).toBe(true);
+    expect(allowed("pacientes", "medico")).toBe(true);
+    expect(allowed("visits", "medico")).toBe(true);
+    expect(allowed("protocols", "medico")).toBe(true);
+    expect(allowed("clinical-documents", "medico")).toBe(true);
+    expect(allowed("reviews", "medico")).toBe(true);
     expect(canWrite("agenda", "medico")).toBe(false);
+    expect(hasCapability("medico", "canCreateClinicalDocument")).toBe(true);
+    expect(allowed("dashboard", "medico")).toBe(false);
+    expect(allowed("financeiro", "medico")).toBe(false);
+    expect(allowed("funcionarios", "medico")).toBe(false);
+    expect(allowed("portal", "medico")).toBe(false);
+    expect(getDefaultRouteTarget("medico")).toEqual({
+      to: "/$module",
+      params: { module: "agenda" },
+    });
   });
-  it("recepção consulta seu saldo sem ajustar o ponto nem gerir usuários", () => {
+  it("recepção acessa operação e documentos em leitura, bloqueada em prontuários, protocolos, revisões e funcionários", () => {
+    expect(allowed("dashboard", "recepcao")).toBe(true);
+    expect(allowed("queue", "recepcao")).toBe(true);
+    expect(allowed("clinical-documents", "recepcao")).toBe(true);
+    expect(allowed("procedimentos", "recepcao")).toBe(true);
     expect(allowed("horas", "recepcao")).toBe(true);
     expect(canWrite("ponto", "recepcao")).toBe(false);
+    expect(canWrite("procedimentos", "recepcao")).toBe(false);
+    expect(hasCapability("recepcao", "canCreateClinicalDocument")).toBe(false);
+    expect(hasCapability("recepcao", "canOpenVisitFromQueue")).toBe(false);
+    expect(allowed("visits", "recepcao")).toBe(false);
+    expect(allowed("protocols", "recepcao")).toBe(false);
+    expect(allowed("reviews", "recepcao")).toBe(false);
+    expect(allowed("funcionarios", "recepcao")).toBe(false);
     expect(allowed("usuarios", "recepcao")).toBe(false);
+    expect(getDefaultRouteTarget("recepcao")).toEqual({ to: "/" });
   });
   it("horário específico não se repete em outro dia", () => {
     expect(

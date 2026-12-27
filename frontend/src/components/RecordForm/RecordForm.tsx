@@ -31,6 +31,7 @@ import { Switch } from "@/components/Switch/Switch";
 import { ClockDisplay } from "@/components/ClockDisplay/ClockDisplay";
 import { ConfirmDialog } from "@/components/ConfirmDialog/ConfirmDialog";
 import { invalidateClinicTable, useClinic, useLookupTable } from "@/lib/clinic-query";
+import { getRoleLabel, hasCapability } from "@/lib/permissions";
 import {
   leaveCoverage,
   modules,
@@ -49,6 +50,7 @@ import {
   getModuleRecords,
   punchClock,
   saveClinicRecord,
+  setCachedAuthUser,
 } from "@/lib/api";
 import { formatCurrencyInput, maskCpf, maskPhone, parseCurrencyInput } from "@/lib/masks";
 import { cn } from "@/lib/utils";
@@ -331,13 +333,6 @@ export const fieldMap: Record<string, Field[]> = {
       type: "email",
     },
     {
-      key: "job_title",
-      label: "Cargo",
-      section: "Contrato e remuneração",
-      placeholder: "Recepcionista",
-      required: true,
-    },
-    {
       key: "base_salary",
       label: "Salário base",
       section: "Contrato e remuneração",
@@ -489,8 +484,12 @@ export function RecordForm({
   const [punchingKind, setPunchingKind] = useState<string | null>(null);
   const [openingCurrentFile, setOpeningCurrentFile] = useState(false);
 
+  const canManageEmployees = hasCapability(data.role, "canManageEmployees");
+
   const fields = (fieldMap[slug ?? ""] ?? []).filter(
-    (f) => !(slug === "agenda" && data.role === "paciente" && f.key === "status"),
+    (f) =>
+      !(slug === "agenda" && data.role === "paciente" && f.key === "status") &&
+      !((slug === "folgas" || slug === "vales") && !canManageEmployees && f.key === "employee_id"),
   );
 
   useEffect(() => {
@@ -553,6 +552,19 @@ export function RecordForm({
     dayOffCoverage && dayOffCoverage.ultrasound && !dayOffCoverage.available,
   );
 
+  // Proactive last-admin protection for Gestão de usuários
+  const userRolesList = useLookupTable("user_roles", slug === "usuarios");
+  const adminUsers = userRolesList.filter((u) => u["role"] === "admin");
+  const selectedUserId = String(values["user_id"] ?? record?.["user_id"] ?? record?.id ?? "");
+  const selectedUserIsAdmin =
+    Boolean(selectedUserId) &&
+    adminUsers.some((u) => String(u["user_id"] ?? u.id) === selectedUserId);
+  const lastAdminBlocked =
+    slug === "usuarios" &&
+    selectedUserIsAdmin &&
+    adminUsers.length < 2 &&
+    values["role"] !== "admin";
+
   const mutation = useMutation({
     mutationFn: async () => {
       const module = modules.find((m) => m.slug === slug);
@@ -585,12 +597,18 @@ export function RecordForm({
         }
       }
       if (slug === "funcionarios") {
+        payload["job_title"] = String(record?.["job_title"] ?? "Recepcionista");
         payload["department"] = "Recepção";
         payload["daily_hours_target"] = 8;
       }
       if (slug === "folgas" && ultrasoundBlocked) {
         throw new Error(
           "Não é possível liberar folga neste dia pois há Ultrassom agendado e apenas 1 funcionária escalada.",
+        );
+      }
+      if (slug === "usuarios" && lastAdminBlocked) {
+        throw new Error(
+          "Não é possível alterar o perfil do único Administrador do sistema. Cadastre ou promova outro Administrador antes de fazer esta alteração.",
         );
       }
       if (
@@ -672,6 +690,10 @@ export function RecordForm({
         if (module) {
           invalidateClinicTable(query, module.table);
         }
+        if (slug === "usuarios" && selectedUserId === data.userId) {
+          setCachedAuthUser(null);
+          void query.invalidateQueries({ queryKey: ["clinic"] });
+        }
       }
       toast.success(
         data.demo
@@ -714,16 +736,16 @@ export function RecordForm({
     }
   }
 
-  const punchEmployees = useLookupTable("employees", slug === "punch");
+  const punchEmployees = useLookupTable("employees", slug === "punch" && canManageEmployees);
   const punchEntries = useLookupTable("time_entries", slug === "punch");
 
   // Quick Punch Dialog
   if (slug === "punch") {
-    const me = punchEmployees.find(
-      (e) => String(e["user_id"] ?? e["profile_id"] ?? "") === data.userId,
-    );
-    const todayEntry = punchEntries.find(
-      (r) => r["employee_id"] === me?.id && r["entry_date"] === today(),
+    const me = canManageEmployees
+      ? punchEmployees.find((e) => String(e["user_id"] ?? e["profile_id"] ?? "") === data.userId)
+      : undefined;
+    const todayEntry = punchEntries.find((r) =>
+      me ? r["employee_id"] === me.id && r["entry_date"] === today() : r["entry_date"] === today(),
     );
     const steps: ReadonlyArray<readonly ["clock_in" | "lunch_out" | "lunch_in" | "clock_out", string]> = [
       ["clock_in", "Entrada"],
@@ -865,7 +887,7 @@ export function RecordForm({
                                 <SelectContent>
                                   {f.options.map((o) => (
                                     <SelectItem key={o} value={o}>
-                                      {o}
+                                      {f.key === "role" ? getRoleLabel(o) : o}
                                     </SelectItem>
                                   ))}
                                 </SelectContent>
@@ -1057,6 +1079,21 @@ export function RecordForm({
                   </span>
                 </div>
               )}
+
+              {slug === "usuarios" && lastAdminBlocked && (
+                <div role="alert" className={styles.alertBox}>
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div>
+                    <strong className={styles.alertTitle}>
+                      Alteração bloqueada: único Administrador
+                    </strong>
+                    <p className={styles.alertText}>
+                      O único Administrador do sistema não pode ter seu perfil alterado. Promova
+                      outro usuário a Administrador primeiro (mínimo de 2 Administradores).
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className={styles.formFooter}>
@@ -1068,6 +1105,7 @@ export function RecordForm({
                 disabled={
                   mutation.isPending ||
                   ultrasoundBlocked ||
+                  lastAdminBlocked ||
                   (slug === "caixa" && !data.demo && (cashMetrics.isPending || cashMetrics.isError))
                 }
               >

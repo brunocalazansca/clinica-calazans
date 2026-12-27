@@ -33,7 +33,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { signOut as apiSignOut } from "@/lib/api";
-import { allowed, today } from "@/lib/clinic";
+import { today } from "@/lib/clinic";
+import { canAccessModule, getRoleLabel, hasCapability } from "@/lib/permissions";
 import { dashboardQuery, useClinic } from "@/lib/clinic-query";
 import { cn } from "@/lib/utils";
 import { Brand } from "@/components/Brand/Brand";
@@ -65,10 +66,7 @@ type NavItem = {
   matches?: readonly string[];
   toHome?: boolean;
   directTo?: DirectPath;
-  roles?: readonly string[];
 };
-
-const CLINICAL_ROLES = ["admin", "medico", "recepcao"] as const;
 
 const navGroups: ReadonlyArray<{ heading: string; items: ReadonlyArray<NavItem> }> = [
   {
@@ -89,35 +87,30 @@ const navGroups: ReadonlyArray<{ heading: string; items: ReadonlyArray<NavItem> 
         label: "Fila de Atendimento",
         icon: ListOrdered,
         directTo: "/queue",
-        roles: CLINICAL_ROLES,
       },
       {
         slug: "visits",
         label: "Prontuários",
         icon: ClipboardList,
         directTo: "/visits",
-        roles: CLINICAL_ROLES,
       },
       {
         slug: "clinical-documents",
         label: "Receituário e Docs",
         icon: FilePenLine,
         directTo: "/clinical-documents",
-        roles: CLINICAL_ROLES,
       },
       {
         slug: "protocols",
         label: "Protocolos",
         icon: BookOpenText,
         directTo: "/protocols",
-        roles: CLINICAL_ROLES,
       },
       {
         slug: "reviews",
         label: "Revisões e Correções",
         icon: ClipboardCheck,
         directTo: "/reviews",
-        roles: CLINICAL_ROLES,
       },
     ],
   },
@@ -151,28 +144,17 @@ const searchableModules: ReadonlyArray<{
   slug: string;
   label: string;
   directTo?: DirectPath;
-  roles?: readonly string[];
 }> = [
   { slug: "agenda", label: "Agenda médica" },
   { slug: "pacientes", label: "Pacientes" },
   { slug: "resultados", label: "Resultados de exames" },
   { slug: "medicos", label: "Médicos" },
   { slug: "horarios", label: "Horários dos médicos" },
-  { slug: "queue", label: "Fila de Atendimento", directTo: "/queue", roles: CLINICAL_ROLES },
-  { slug: "visits", label: "Prontuários", directTo: "/visits", roles: CLINICAL_ROLES },
-  {
-    slug: "clinical-documents",
-    label: "Receituário e Docs",
-    directTo: "/clinical-documents",
-    roles: CLINICAL_ROLES,
-  },
-  { slug: "protocols", label: "Protocolos Clínicos", directTo: "/protocols", roles: CLINICAL_ROLES },
-  {
-    slug: "reviews",
-    label: "Revisões e Correções",
-    directTo: "/reviews",
-    roles: CLINICAL_ROLES,
-  },
+  { slug: "queue", label: "Fila de Atendimento", directTo: "/queue" },
+  { slug: "visits", label: "Prontuários", directTo: "/visits" },
+  { slug: "clinical-documents", label: "Receituário e Docs", directTo: "/clinical-documents" },
+  { slug: "protocols", label: "Protocolos Clínicos", directTo: "/protocols" },
+  { slug: "reviews", label: "Revisões e Correções", directTo: "/reviews" },
   { slug: "financeiro", label: "Lançamentos do dia" },
   { slug: "caixa", label: "Fechamento de caixa" },
   { slug: "procedimentos", label: "Catálogo de exames" },
@@ -250,10 +232,7 @@ export function ClinicLayout({
       navGroups
         .map((group) => ({
           ...group,
-          items: group.items.filter((item) => {
-            if (item.roles) return item.roles.includes(data.role);
-            return item.toHome || allowed(item.slug, data.role);
-          }),
+          items: group.items.filter((item) => canAccessModule(item.slug, data.role)),
         }))
         .filter((group) => group.items.length > 0),
     [data.role],
@@ -262,12 +241,9 @@ export function ClinicLayout({
   const filteredSearchModules = useMemo(() => {
     if (!search) return [];
     const needle = search.toLowerCase();
-    return searchableModules.filter((item) => {
-      const canAccess = item.roles
-        ? item.roles.includes(data.role)
-        : allowed(item.slug, data.role);
-      return canAccess && item.label.toLowerCase().includes(needle);
-    });
+    return searchableModules.filter(
+      (item) => canAccessModule(item.slug, data.role) && item.label.toLowerCase().includes(needle),
+    );
   }, [search, data.role]);
 
   const isPatientPortalView = data.role === "paciente" || active === "portal";
@@ -439,23 +415,25 @@ export function ClinicLayout({
         </nav>
 
         <div className={styles.sidebarFooter}>
-          <Link
-            to="/$module"
-            params={{ module: "portal" }}
-            title={collapsed ? "Portal do paciente" : undefined}
-            onClick={() => setMobile(false)}
-            className={cn(styles.navItem, collapsed && styles.navItemCollapsed)}
-          >
-            <ShieldCheck className={styles.navIcon} />
-            {!collapsed && (
-              <>
-                <span className={styles.navLabel}>Portal do paciente</span>
-                <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-slate-400" />
-              </>
-            )}
-          </Link>
+          {hasCapability(data.role, "canPreviewPatientPortal") && (
+            <Link
+              to="/$module"
+              params={{ module: "portal" }}
+              title={collapsed ? "Portal do paciente" : undefined}
+              onClick={() => setMobile(false)}
+              className={cn(styles.navItem, collapsed && styles.navItemCollapsed)}
+            >
+              <ShieldCheck className={styles.navIcon} />
+              {!collapsed && (
+                <>
+                  <span className={styles.navLabel}>Portal do paciente</span>
+                  <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-slate-400" />
+                </>
+              )}
+            </Link>
+          )}
 
-          {data.role === "admin" && (
+          {hasCapability(data.role, "canManageUsers") && (
             <Link
               to="/$module"
               params={{ module: "usuarios" }}
@@ -604,7 +582,7 @@ export function ClinicLayout({
                     <span className={styles.avatar}>{data.name.slice(0, 2).toUpperCase()}</span>
                     <div className={styles.profileMeta}>
                       <strong className={styles.profileName}>{data.name}</strong>
-                      <small className={styles.profileRole}>{data.role}</small>
+                      <small className={styles.profileRole}>{getRoleLabel(data.role)}</small>
                     </div>
                     <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 sm:block" />
                   </button>

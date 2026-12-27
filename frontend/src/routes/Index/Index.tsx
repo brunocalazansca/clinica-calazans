@@ -1,10 +1,11 @@
 import { lazy, Suspense } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ClinicLayout } from "@/components/ClinicLayout/ClinicLayout";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton/LoadingSkeleton";
 import { Button } from "@/components/Button/Button";
 import { clinicQuery, requireAuth, useClinic } from "@/lib/clinic-query";
 import { clinicHead } from "@/lib/clinic-head";
+import { getDefaultRouteTarget, hasCapability } from "@/lib/permissions";
 import styles from "./Index.module.scss";
 
 const Dashboard = lazy(() =>
@@ -16,7 +17,16 @@ const ClinicModule = lazy(() =>
 
 export const Route = createFileRoute("/")({
   beforeLoad: requireAuth,
-  loader: ({ context }) => context.queryClient.ensureQueryData(clinicQuery),
+  loader: async ({ context }) => {
+    const data = await context.queryClient.ensureQueryData(clinicQuery);
+    if (!hasCapability(data.role, "canAccessDashboard")) {
+      throw redirect({
+        ...getDefaultRouteTarget(data.role),
+        replace: true,
+      });
+    }
+    return data;
+  },
   head: () => clinicHead("", "Gestão integrada de atendimentos, exames, financeiro e equipe."),
   component: Home,
   pendingComponent: () => <LoadingSkeleton variant="page" />,

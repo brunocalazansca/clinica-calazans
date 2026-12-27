@@ -21,7 +21,7 @@ class StoreEmployeeRequest extends FormRequest
             'full_name' => ['required', 'string', 'max:255'],
             'cpf' => ['required', 'string', 'max:20', 'unique:employees,cpf'],
             'email' => ['nullable', 'email', 'max:255'],
-            'job_title' => ['required', 'string', 'max:120'],
+            'job_title' => ['sometimes', 'string', 'max:120'],
             'department' => ['sometimes', 'string', 'max:120'],
             'base_salary' => ['required', 'numeric', 'min:0'],
             'daily_hours_target' => ['sometimes', 'integer', 'min:1', 'max:24'],

@@ -35,6 +35,11 @@ class DayOffService
     {
         if (! $user->hasRole('admin')) {
             $employee = $this->employees->findByUserId($user->id);
+
+            if (! empty($filters['employee_id']) && ($employee === null || $filters['employee_id'] !== $employee->id)) {
+                throw new AuthorizationException('Você só pode consultar as suas próprias folgas.');
+            }
+
             $filters['employee_id'] = $employee?->id ?? '00000000-0000-0000-0000-000000000000';
         }
 
@@ -158,14 +163,14 @@ class DayOffService
             ? $this->employees->findOrFail((string) $data['employee_id'])
             : $this->employees->findByUserId($user->id);
 
+        if (! $isAdmin && ! empty($data['employee_id']) && ($employee === null || $data['employee_id'] !== $employee->id)) {
+            throw new AuthorizationException('Você só pode solicitar folga para o seu próprio cadastro.');
+        }
+
         if (! $employee) {
             throw ValidationException::withMessages([
                 'employee_id' => ['Funcionário não encontrado para este usuário.'],
             ]);
-        }
-
-        if (! $isAdmin && isset($data['employee_id']) && $data['employee_id'] !== $employee->id) {
-            throw new AuthorizationException('Você só pode solicitar folga para o seu próprio cadastro.');
         }
 
         $offDate = (string) $data['off_date'];

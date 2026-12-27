@@ -5,6 +5,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { redirect } from "@tanstack/react-router";
+import { toast } from "sonner";
 import {
   getAuthToken,
   getClinicData,
@@ -12,11 +13,33 @@ import {
   getLookupTable,
 } from "@/lib/api";
 import { today, type ClinicData, type Row, type Table } from "@/lib/clinic";
+import { canAccessModule, getDefaultRouteTarget } from "@/lib/permissions";
 
 export function requireAuth() {
   if (typeof window !== "undefined" && !getAuthToken()) {
     throw redirect({ to: "/login" });
   }
+}
+
+/**
+ * Loader guard that enforces RBAC for a route/module and redirects unauthorized roles
+ * to their default landing route with a discreet toast.
+ */
+export async function enforceModuleAccess(
+  queryClient: QueryClient,
+  moduleSlug: string,
+): Promise<ClinicData> {
+  const data = await queryClient.ensureQueryData(clinicQuery);
+  if (!canAccessModule(moduleSlug, data.role)) {
+    if (typeof window !== "undefined") {
+      toast.warning("Acesso restrito para o seu perfil.");
+    }
+    throw redirect({
+      ...getDefaultRouteTarget(data.role),
+      replace: true,
+    });
+  }
+  return data;
 }
 
 export const clinicQuery = queryOptions({
@@ -109,6 +132,13 @@ export function invalidateClinicTable(queryClient: QueryClient, table: Table) {
     case "salary_advances":
       void queryClient.invalidateQueries({ queryKey: ["metrics", "advances"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      break;
+    case "user_roles":
+    case "profiles":
+      void queryClient.invalidateQueries({ queryKey: ["records", "user_roles"] });
+      void queryClient.invalidateQueries({ queryKey: ["lookup", "user_roles"] });
+      void queryClient.invalidateQueries({ queryKey: ["lookup", "profiles"] });
+      void queryClient.invalidateQueries({ queryKey: ["reference", "profiles"] });
       break;
     default:
       break;

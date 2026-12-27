@@ -19,7 +19,7 @@ class PatientService
      */
     public function list(User $user, array $filters = [], int $perPage = 25): LengthAwarePaginator
     {
-        if (! $user->isStaff()) {
+        if (! $user->isStaff() && ! $user->hasRole('medico')) {
             $filters['user_id'] = $user->id;
         }
 

@@ -19,7 +19,7 @@ class StoreDayOffRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'employee_id' => ['sometimes', 'uuid', 'exists:employees,id'],
+            'employee_id' => ['sometimes', 'nullable', 'uuid', 'exists:employees,id'],
             'off_date' => ['required', 'date'],
             'deduct_from_overtime' => ['sometimes', 'boolean'],
             'status' => ['sometimes', Rule::in(EmployeeDayOff::STATUSES)],

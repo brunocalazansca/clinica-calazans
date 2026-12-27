@@ -1,3 +1,5 @@
+import { canAccessModule, canWriteModule } from "./permissions";
+
 export type Row = { id: string; [key: string]: string | number | boolean | null };
 export const tables = [
   "patients",
@@ -182,29 +184,11 @@ export const modules = [
 ] as const;
 export type Module = (typeof modules)[number];
 export function allowed(slug: string, role: string) {
-  if (role === "admin") return true;
-  if (role === "paciente") return ["portal", "agenda"].includes(slug);
-  if (role === "medico") return ["agenda", "resultados", "horarios"].includes(slug);
-  return slug !== "usuarios";
+  return canAccessModule(slug, role);
 }
 
 export function canWrite(slug: string, role: string) {
-  if (role === "admin") return slug !== "horas" && slug !== "portal";
-  if (role === "paciente") return slug === "agenda";
-  if (role === "medico") return false;
-  return [
-    "agenda",
-    "pacientes",
-    "resultados",
-    "medicos",
-    "financeiro",
-    "caixa",
-    "procedimentos",
-    "funcionarios",
-    "horarios",
-    "folgas",
-    "vales",
-  ].includes(slug);
+  return canWriteModule(slug, role);
 }
 export function scheduleMatches(row: Row, date: string) {
   return (

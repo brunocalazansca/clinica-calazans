@@ -252,6 +252,7 @@ function endpointForTable(table: Table): string | null {
       return "/salary-advances";
     case "profiles":
     case "user_roles":
+      return "/users";
     default:
       return null;
   }
@@ -441,6 +442,29 @@ export async function saveClinicRecord(params: {
     throw new Error("Este módulo não possui persistência direta configurada.");
   }
 
+  // User role assignment (admin only, enforces last-admin protection)
+  if (params.table === "user_roles") {
+    const targetId = params.id ?? (params.values["user_id"] ? String(params.values["user_id"]) : "");
+    if (params.id) {
+      const res = await apiFetch<ApiEnvelope<Row>>(
+        `/users/${encodeURIComponent(params.id)}/role`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ role: params.values["role"] }),
+        },
+      );
+      return res.data;
+    }
+    const res = await apiFetch<ApiEnvelope<Row>>("/users/role", {
+      method: "POST",
+      body: JSON.stringify({
+        user_id: Number(targetId),
+        role: params.values["role"],
+      }),
+    });
+    return res.data;
+  }
+
   // Time entries manual adjustment (admin only)
   if (params.table === "time_entries") {
     const res = await apiFetch<ApiEnvelope<Row>>("/time-tracking/adjust", {
@@ -494,7 +518,11 @@ export async function saveClinicRecord(params: {
 export async function deleteClinicRecord(params: { table: Table; id: string }) {
   const endpoint = endpointForTable(params.table);
   if (!endpoint) throw new Error("Operação de exclusão indisponível para este módulo.");
-  await apiFetch<ApiEnvelope<null>>(`${endpoint}/${encodeURIComponent(params.id)}`, {
+  const targetUrl =
+    params.table === "user_roles"
+      ? `${endpoint}/${encodeURIComponent(params.id)}/role`
+      : `${endpoint}/${encodeURIComponent(params.id)}`;
+  await apiFetch<ApiEnvelope<null>>(targetUrl, {
     method: "DELETE",
   });
   return { ok: true };

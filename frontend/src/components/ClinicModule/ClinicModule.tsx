@@ -53,6 +53,7 @@ import {
   useClinic,
   useLookupTable,
 } from "@/lib/clinic-query";
+import { getRoleLabel, hasCapability } from "@/lib/permissions";
 import {
   canWrite,
   hours,
@@ -192,8 +193,9 @@ export function ClinicModule({
     queryFn: () => getClinicMetrics(date || (month ? month + "-01" : today()), metricScope ?? "all"),
   });
 
+  const canManageEmployees = hasCapability(data.role, "canManageEmployees");
   const needsEmployees = ["ponto", "horas", "folgas", "vales"].includes(slug);
-  const employeeLookup = useLookupTable("employees", needsEmployees);
+  const employeeLookup = useLookupTable("employees", needsEmployees && canManageEmployees);
   const portalPatients = useLookupTable("patients", slug === "portal" && data.role === "paciente");
 
   const finance =
@@ -822,15 +824,9 @@ export function ClinicModule({
             ))}
           </div>
 
-          <div className={styles.balancesGrid}>
-            {employeeLookup
-              .filter(
-                (e) =>
-                  data.role === "admin" ||
-                  data.demo ||
-                  String(e["user_id"] ?? e["profile_id"] ?? "") === data.userId,
-              )
-              .map((e) => {
+          {canManageEmployees && (
+            <div className={styles.balancesGrid}>
+              {employeeLookup.map((e) => {
                 const paid = (metrics.data?.advances ?? data.rows.salary_advances)
                   .filter(
                     (r) =>
@@ -849,7 +845,8 @@ export function ClinicModule({
                   </div>
                 );
               })}
-          </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -981,7 +978,7 @@ export function ClinicModule({
                     />
                   )}
 
-                  {["ponto", "horas", "folgas", "vales"].includes(slug) && (
+                  {["ponto", "horas", "folgas", "vales"].includes(slug) && canManageEmployees && (
                     <div className={styles.choiceField}>
                       <span className={styles.choiceLabel}>Funcionário</span>
                       <Select
@@ -1604,13 +1601,22 @@ function buildColumns(slug: string, data: ReturnType<typeof useClinic>): DataCol
         {
           key: "user_id",
           label: "Usuário",
-          render: (r) =>
-            String(data.rows.profiles.find((p) => p.id === r["user_id"])?.["full_name"] ?? r["user_id"]),
+          render: (r) => (
+            <Person
+              name={String(
+                r["full_name"] ??
+                  r["name"] ??
+                  data.rows.profiles.find((p) => p.id === r["user_id"])?.["full_name"] ??
+                  r["user_id"],
+              )}
+              sub={r["email"] ? String(r["email"]) : undefined}
+            />
+          ),
         },
         {
           key: "role",
           label: "Perfil",
-          render: (r) => <StatusBadge value={r["role"]} tone="info" />,
+          render: (r) => <StatusBadge value={getRoleLabel(String(r["role"] ?? ""))} tone="info" />,
         },
       ];
   }
@@ -1699,13 +1705,14 @@ function QuickPunchCard({
   onPunch: (kind: "clock_in" | "lunch_out" | "lunch_in" | "clock_out") => void;
 }) {
   const data = useClinic();
-  const employees = useLookupTable("employees", true);
+  const canManageEmployees = hasCapability(data.role, "canManageEmployees");
+  const employees = useLookupTable("employees", canManageEmployees);
   const timeEntries = useLookupTable("time_entries", true);
-  const me = employees.find(
-    (e) => String(e["user_id"] ?? e["profile_id"] ?? "") === data.userId,
-  );
-  const todayEntry = timeEntries.find(
-    (r) => r["employee_id"] === me?.id && r["entry_date"] === today(),
+  const me = canManageEmployees
+    ? employees.find((e) => String(e["user_id"] ?? e["profile_id"] ?? "") === data.userId)
+    : undefined;
+  const todayEntry = timeEntries.find((r) =>
+    me ? r["employee_id"] === me.id && r["entry_date"] === today() : r["entry_date"] === today(),
   );
 
   const steps: ReadonlyArray<

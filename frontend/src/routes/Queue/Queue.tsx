@@ -44,7 +44,8 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/Tabs/Tabs";
 import { PinConfirmDialog } from "@/components/PinConfirmDialog/PinConfirmDialog";
 import { clinicHead } from "@/lib/clinic-head";
-import { clinicQuery, requireAuth, useClinic, useLookupTable } from "@/lib/clinic-query";
+import { enforceModuleAccess, requireAuth, useClinic, useLookupTable } from "@/lib/clinic-query";
+import { hasCapability } from "@/lib/permissions";
 import {
   queueService,
   type QueueEntryItem,
@@ -56,7 +57,7 @@ import styles from "./Queue.module.scss";
 
 export const Route = createFileRoute("/queue")({
   beforeLoad: requireAuth,
-  loader: ({ context }) => context.queryClient.ensureQueryData(clinicQuery),
+  loader: ({ context }) => enforceModuleAccess(context.queryClient, "queue"),
   head: () =>
     clinicHead("Fila de Atendimento", "Gerencie a ordem de chamada e inicie atendimentos."),
   pendingComponent: () => <LoadingSkeleton variant="page" />,
@@ -102,6 +103,7 @@ function QueuePage() {
   const [notes, setNotes] = useState("");
 
   const [pinAction, setPinAction] = useState<{ label: string; run: () => void } | null>(null);
+  const canOpenVisit = hasCapability(clinic.role, "canOpenVisitFromQueue");
 
   const doctors = useLookupTable("doctors", clinic.role !== "paciente");
   const patients = useLookupTable("patients", clinic.role !== "paciente" && sheetOpen);
@@ -378,14 +380,16 @@ function QueuePage() {
                       <Megaphone className="h-3.5 w-3.5" />
                       Chamar
                     </Button>
-                    <Button size="xs" onClick={() => startVisit(entry)}>
-                      <ClipboardPlus className="h-3.5 w-3.5" />
-                      Atender
-                    </Button>
+                    {canOpenVisit && (
+                      <Button size="xs" onClick={() => startVisit(entry)}>
+                        <ClipboardPlus className="h-3.5 w-3.5" />
+                        Atender
+                      </Button>
+                    )}
                   </div>
                 );
               }
-              if (entry.status === "chamado" || entry.status === "em_atendimento") {
+              if ((entry.status === "chamado" || entry.status === "em_atendimento") && canOpenVisit) {
                 return (
                   <Button size="xs" onClick={() => startVisit(entry)}>
                     <ClipboardPlus className="h-3.5 w-3.5" />
@@ -398,11 +402,13 @@ function QueuePage() {
             menuActions={(entry) => {
               const actions: RowMenuAction<QueueEntryItem>[] = [];
               if (entry.status !== "finalizado") {
-                actions.push({
-                  label: "Iniciar / abrir prontuário",
-                  icon: ClipboardPlus,
-                  onClick: () => startVisit(entry),
-                });
+                if (canOpenVisit) {
+                  actions.push({
+                    label: "Iniciar / abrir prontuário",
+                    icon: ClipboardPlus,
+                    onClick: () => startVisit(entry),
+                  });
+                }
                 actions.push({
                   label: "Finalizar atendimento (PIN)",
                   icon: CheckCircle2,

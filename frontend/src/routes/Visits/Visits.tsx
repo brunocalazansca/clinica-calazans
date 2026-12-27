@@ -39,7 +39,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/Tabs/Tabs";
 import { clinicHead } from "@/lib/clinic-head";
 import { today } from "@/lib/clinic";
-import { clinicQuery, requireAuth, useClinic, useLookupTable } from "@/lib/clinic-query";
+import { enforceModuleAccess, requireAuth, useClinic, useLookupTable } from "@/lib/clinic-query";
 import { visitsService, type ClinicalVisitItem } from "@/services/visitsService";
 import { protocolsService, type ClinicalProtocolItem } from "@/services/protocolsService";
 import styles from "./Visits.module.scss";
@@ -52,7 +52,7 @@ export const Route = createFileRoute("/visits")({
     visitId: z.string().optional(),
   }),
   beforeLoad: requireAuth,
-  loader: ({ context }) => context.queryClient.ensureQueryData(clinicQuery),
+  loader: ({ context }) => enforceModuleAccess(context.queryClient, "visits"),
   head: () =>
     clinicHead("Prontuários", "Atendimento clínico objetivo com histórico do paciente ao lado."),
   pendingComponent: () => <LoadingSkeleton variant="page" />,

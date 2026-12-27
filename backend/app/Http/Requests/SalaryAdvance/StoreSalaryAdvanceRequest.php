@@ -19,7 +19,7 @@ class StoreSalaryAdvanceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'employee_id' => ['sometimes', 'uuid', 'exists:employees,id'],
+            'employee_id' => ['sometimes', 'nullable', 'uuid', 'exists:employees,id'],
             'amount' => ['required', 'numeric', 'gt:0'],
             'request_date' => ['sometimes', 'date'],
             'reason' => ['required', 'string', 'max:2000'],

@@ -33,6 +33,11 @@ class TimeTrackingService
     {
         if (! $user->hasRole('admin')) {
             $employee = $this->employees->findByUserId($user->id);
+
+            if (! empty($filters['employee_id']) && ($employee === null || $filters['employee_id'] !== $employee->id)) {
+                throw new AuthorizationException('Você só pode consultar o seu próprio histórico de ponto.');
+            }
+
             $filters['employee_id'] = $employee?->id ?? '00000000-0000-0000-0000-000000000000';
         }
 
