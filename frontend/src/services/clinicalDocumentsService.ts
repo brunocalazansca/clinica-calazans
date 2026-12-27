@@ -181,4 +181,14 @@ export const clinicalDocumentsService = {
     );
     return data.data;
   },
+
+  async remove(id: string): Promise<void> {
+    if (isDemoSession()) {
+      const idx = clinicalDemoStore.documents.findIndex((d) => d.id === id);
+      if (idx >= 0) clinicalDemoStore.documents.splice(idx, 1);
+      return;
+    }
+
+    await api.delete<ApiEnvelope<null>>(`/clinical-documents/${id}`);
+  },
 };

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -22,6 +22,7 @@ import {
   Search,
   SlidersHorizontal,
   Trash2,
+  Upload,
   UserCheck,
   UserX,
   X,
@@ -60,11 +61,16 @@ import { PageHeader } from "@/components/PageHeader/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
 import { ClockDisplay } from "@/components/ClockDisplay/ClockDisplay";
 import { RecordForm } from "@/components/RecordForm/RecordForm";
+import { ExamPendingReleasePanel } from "@/components/ExamPendingReleasePanel/ExamPendingReleasePanel";
 import {
   PatientPortalCredentialsDialog,
   type PatientPortalCredentialsInfo,
 } from "@/components/PatientPortalCredentialsDialog/PatientPortalCredentialsDialog";
-import { patientPortalProtocolPdf } from "@/lib/clinic-pdf";
+import {
+  examRequestProtocolPdf,
+  patientPortalProtocolPdf,
+  type ExamRequestProtocolInput,
+} from "@/lib/clinic-pdf";
 import {
   invalidateClinicTable,
   resolveName,
@@ -179,10 +185,78 @@ export function ClinicModule({
   } | null>(null);
   const [portalCredentials, setPortalCredentials] =
     useState<PatientPortalCredentialsInfo | null>(null);
+  const [examProtocolModal, setExamProtocolModal] =
+    useState<ExamRequestProtocolInput | null>(null);
+  const [printingExamProtocol, setPrintingExamProtocol] = useState(false);
+  const [examTab, setExamTab] = useState<"solicitacoes" | "lancar">("solicitacoes");
+  const [pendingFocusPatientId, setPendingFocusPatientId] = useState<string | null>(null);
   const [resettingPortalId, setResettingPortalId] = useState<string | null>(null);
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [showAgendaSlots, setShowAgendaSlots] = useState(false);
+
+  useEffect(() => {
+    if (slug !== "resultados") {
+      setExamTab("solicitacoes");
+      setPendingFocusPatientId(null);
+    }
+  }, [slug]);
+
+  const canReleaseExamResults =
+    data.role === "admin" || data.role === "recepcao" || data.role === "medico";
+
+  const pendingExamsQuery = useQuery({
+    queryKey: ["records", "exam_results", "pending-queue"],
+    enabled: slug === "resultados" && canReleaseExamResults && !data.demo,
+    queryFn: () =>
+      getModuleRecords({
+        table: "exam_results",
+        page: 1,
+        status: "Em análise",
+        size: 100,
+      }),
+  });
+
+  const pendingExamRows = useMemo(
+    () =>
+      slug === "resultados"
+        ? data.demo
+          ? data.rows.exam_results.filter((r) => r["status"] === "Em análise")
+          : (pendingExamsQuery.data?.rows ?? [])
+        : [],
+    [slug, data.demo, data.rows.exam_results, pendingExamsQuery.data],
+  );
+
+  function buildExamProtocolFromRow(row: Row): ExamRequestProtocolInput {
+    const pid = String(row["patient_id"] ?? "");
+    const did = String(row["doctor_id"] ?? "");
+    const cachedPatient = data.rows.patients.find((p) => p.id === pid);
+    return {
+      patientName: String(
+        row["patient_name"] ?? cachedPatient?.["full_name"] ?? resolveName(data, "patients", pid),
+      ),
+      patientCpf: row["patient_cpf"]
+        ? String(row["patient_cpf"])
+        : cachedPatient?.["cpf"]
+          ? String(cachedPatient["cpf"])
+          : null,
+      patientUsername: row["patient_username"]
+        ? String(row["patient_username"])
+        : cachedPatient?.["username"]
+          ? String(cachedPatient["username"])
+          : null,
+      examTitle: String(row["title"] ?? "Exame"),
+      category: String(row["category"] ?? "Laboratorial"),
+      examDate: String(row["exam_date"] ?? today()),
+      doctorName: row["doctor_name"]
+        ? String(row["doctor_name"])
+        : did
+          ? String(resolveName(data, "doctors", did) ?? "") || null
+          : null,
+      status: String(row["status"] ?? "Em análise"),
+      notes: row["notes"] ? String(row["notes"]) : null,
+    };
+  }
 
   const canManagePatientPortal = data.role === "admin" || data.role === "recepcao";
 
@@ -673,7 +747,12 @@ export function ClinicModule({
   // =========================================================================
   // ESSENTIAL COLUMNS (Max 5–6 visible columns per table; secondary details in DetailSheet)
   // =========================================================================
-  const columns = buildColumns(slug, data);
+  const columns = buildColumns(slug, data, {
+    busyRowId,
+    onOpenExam: (row, download) => {
+      void examFile(row, download);
+    },
+  });
 
   // =========================================================================
   // DETAIL SHEET ITEMS (Progressive Disclosure for secondary fields)
@@ -747,6 +826,28 @@ export function ClinicModule({
       />
 
       {/* Contextual Hub Tabs */}
+      {slug === "resultados" && canReleaseExamResults && (
+        <Tabs
+          value={examTab}
+          onValueChange={(next) => {
+            setExamTab(next as "solicitacoes" | "lancar");
+            if (next === "solicitacoes") setPendingFocusPatientId(null);
+          }}
+        >
+          <TabsList className={styles.tabsList}>
+            <TabsTrigger value="solicitacoes" className={styles.tabTrigger}>
+              Solicitações / Exames
+            </TabsTrigger>
+            <TabsTrigger value="lancar" className={styles.tabTrigger}>
+              <span>Lançar Resultados</span>
+              {pendingExamRows.length > 0 && (
+                <span className={styles.tabBadge}>{pendingExamRows.length}</span>
+              )}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
+
       {showFinanceTabs && (
         <Tabs
           value={slug}
@@ -946,7 +1047,15 @@ export function ClinicModule({
         />
       )}
 
-      {/* Main Clean Listing Card */}
+      {/* Aba 2 do Módulo de Exames: Fila de Laudos Pendentes */}
+      {slug === "resultados" && examTab === "lancar" && canReleaseExamResults ? (
+        <ExamPendingReleasePanel
+          pendingRows={pendingExamRows}
+          loading={!data.demo && pendingExamsQuery.isPending}
+          initialPatientId={pendingFocusPatientId}
+        />
+      ) : (
+      /* Main Clean Listing Card */
       <section className={styles.tablePanel}>
         {/* Compact Single-Row Filter Toolbar */}
         <div className={styles.filterBar}>
@@ -1129,16 +1238,34 @@ export function ClinicModule({
             columns={columns}
             loading={!data.demo && list.isPending}
             primaryAction={(r) => {
-              if (slug === "resultados" && write && r["status"] === "Em análise") {
-                return (
-                  <Button
-                    size="xs"
-                    disabled={update.isPending}
-                    onClick={() => update.mutate({ r, status: "Disponível" })}
-                  >
-                    Liberar
-                  </Button>
-                );
+              if (slug === "resultados" && r["status"] === "Em análise") {
+                const hasAttachedFile = Boolean(r["has_file"] || r["file_path"]);
+                if (!hasAttachedFile && canReleaseExamResults) {
+                  return (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => {
+                        setPendingFocusPatientId(String(r["patient_id"] ?? ""));
+                        setExamTab("lancar");
+                      }}
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      Lançar laudo
+                    </Button>
+                  );
+                }
+                if (hasAttachedFile && write) {
+                  return (
+                    <Button
+                      size="xs"
+                      disabled={update.isPending}
+                      onClick={() => update.mutate({ r, status: "Disponível" })}
+                    >
+                      Liberar
+                    </Button>
+                  );
+                }
               }
               if (slug === "caixa") {
                 const isBusy = busyRowId === r.id;
@@ -1211,24 +1338,25 @@ export function ClinicModule({
               }
 
               if (slug === "resultados") {
-                actions.push(
-                  {
-                    label: "Visualizar laudo",
-                    icon: Eye,
-                    disabled: busyRowId === r.id,
-                    onClick: (row) => {
-                      void examFile(row, false);
-                    },
+                const hasAttachedFile = Boolean(r["has_file"] || r["file_path"]);
+                actions.push({
+                  label: "Imprimir protocolo",
+                  icon: Printer,
+                  onClick: (row) => {
+                    void examRequestProtocolPdf(buildExamProtocolFromRow(row));
+                    toast.success("Protocolo de exame gerado em PDF.");
                   },
-                  {
-                    label: "Baixar laudo",
-                    icon: Download,
-                    disabled: busyRowId === r.id,
+                });
+                if (!hasAttachedFile && canReleaseExamResults) {
+                  actions.push({
+                    label: "Anexar / liberar laudo",
+                    icon: Upload,
                     onClick: (row) => {
-                      void examFile(row, true);
+                      setPendingFocusPatientId(String(row["patient_id"] ?? ""));
+                      setExamTab("lancar");
                     },
-                  },
-                );
+                  });
+                }
                 if (write && r["status"] === "Disponível") {
                   actions.push({
                     label: "Marcar como entregue",
@@ -1387,12 +1515,14 @@ export function ClinicModule({
           />
         )}
       </section>
+      )}
 
       {/* Create / Edit Sheet */}
       <RecordForm
         slug={form}
         initialValues={formInitial}
         onPatientCreated={(creds) => setPortalCredentials(creds)}
+        onExamCreated={(protocol) => setExamProtocolModal(protocol)}
         onClose={() => {
           setForm(null);
           setRecord(undefined);
@@ -1409,8 +1539,24 @@ export function ClinicModule({
         subtitle="Detalhes completos do registro selecionado"
         items={detailItems}
         footer={
-          detailRow && (editable || (slug === "pacientes" && canManagePatientPortal)) ? (
+          detailRow &&
+          (editable ||
+            (slug === "pacientes" && canManagePatientPortal) ||
+            slug === "resultados") ? (
             <>
+              {slug === "resultados" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    void examRequestProtocolPdf(buildExamProtocolFromRow(detailRow));
+                    toast.success("Protocolo de exame gerado em PDF.");
+                  }}
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Imprimir protocolo
+                </Button>
+              )}
               {slug === "pacientes" && canManagePatientPortal && Boolean(detailRow["username"]) && (
                 <Button
                   size="sm"
@@ -1471,6 +1617,78 @@ export function ClinicModule({
         credentials={portalCredentials}
         onClose={() => setPortalCredentials(null)}
       />
+
+      {/* Post-Creation Exam Request Protocol Modal */}
+      <Dialog
+        open={Boolean(examProtocolModal)}
+        onOpenChange={(open) => !open && setExamProtocolModal(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              Exame cadastrado com sucesso
+            </DialogTitle>
+            <DialogDescription>
+              Imprima o protocolo de exame para entregar ao paciente com as instruções e QR Code do
+              Portal do Paciente.
+            </DialogDescription>
+          </DialogHeader>
+          {examProtocolModal && (
+            <div className={styles.protocolModalBody}>
+              <div className={styles.protocolSummary}>
+                <div className={styles.protocolRow}>
+                  <span className={styles.protocolLabel}>Paciente</span>
+                  <strong className={styles.protocolValue}>{examProtocolModal.patientName}</strong>
+                </div>
+                <div className={styles.protocolRow}>
+                  <span className={styles.protocolLabel}>Exame</span>
+                  <strong className={styles.protocolValue}>
+                    {examProtocolModal.examTitle} · {examProtocolModal.category}
+                  </strong>
+                </div>
+                <div className={styles.protocolRow}>
+                  <span className={styles.protocolLabel}>Situação</span>
+                  <StatusBadge value={examProtocolModal.status ?? "Em análise"} />
+                </div>
+              </div>
+              <div className={styles.protocolActions}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setExamProtocolModal(null)}
+                >
+                  Fechar
+                </Button>
+                <Button
+                  type="button"
+                  disabled={printingExamProtocol}
+                  onClick={async () => {
+                    setPrintingExamProtocol(true);
+                    try {
+                      await examRequestProtocolPdf(examProtocolModal);
+                      toast.success("Protocolo de exame gerado em PDF.");
+                    } catch (e) {
+                      toast.error(
+                        e instanceof Error ? e.message : "Não foi possível gerar o protocolo.",
+                      );
+                    } finally {
+                      setPrintingExamProtocol(false);
+                    }
+                  }}
+                >
+                  {printingExamProtocol ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Printer className="h-4 w-4" />
+                  )}
+                  Imprimir Protocolo de Exame
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Destructive Delete Confirmation */}
       <ConfirmDialog
@@ -1582,7 +1800,14 @@ export function ClinicModule({
 // =========================================================================
 // CLEAN COLUMN DEFINITIONS (Max 5 essential columns per module)
 // =========================================================================
-function buildColumns(slug: string, data: ReturnType<typeof useClinic>): DataColumn<Row>[] {
+function buildColumns(
+  slug: string,
+  data: ReturnType<typeof useClinic>,
+  opts: {
+    busyRowId: string | null;
+    onOpenExam: (row: Row, download: boolean) => void;
+  },
+): DataColumn<Row>[] {
   switch (slug) {
     case "pacientes":
       return [
@@ -1660,6 +1885,47 @@ function buildColumns(slug: string, data: ReturnType<typeof useClinic>): DataCol
         },
         { key: "exam_date", label: "Data", render: (r) => String(r["exam_date"] ?? "—") },
         { key: "status", label: "Status", render: (r) => <StatusBadge value={r["status"]} /> },
+        {
+          key: "document",
+          label: "Documento",
+          render: (r) => {
+            const hasAttachedFile = Boolean(r["has_file"] || r["file_path"]);
+            if (!hasAttachedFile) {
+              return <span className={styles.docEmpty}>—</span>;
+            }
+            const isBusy = opts.busyRowId === r.id;
+            return (
+              <div className={styles.docActions}>
+                <button
+                  type="button"
+                  className={styles.docIconBtn}
+                  title="Visualizar laudo"
+                  aria-label="Visualizar laudo"
+                  data-tooltip="Visualizar laudo"
+                  disabled={isBusy}
+                  onClick={() => opts.onOpenExam(r, false)}
+                >
+                  {isBusy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className={styles.docIconBtn}
+                  title="Baixar laudo"
+                  aria-label="Baixar laudo"
+                  data-tooltip="Baixar laudo"
+                  disabled={isBusy}
+                  onClick={() => opts.onOpenExam(r, true)}
+                >
+                  <Download className="h-4 w-4" />
+                </button>
+              </div>
+            );
+          },
+        },
       ];
     case "procedimentos":
       return [

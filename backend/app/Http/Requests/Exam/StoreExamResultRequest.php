@@ -23,10 +23,10 @@ class StoreExamResultRequest extends FormRequest
             'doctor_id' => ['nullable', 'uuid', 'exists:doctors,id'],
             'category' => ['required', Rule::in(ExamResult::CATEGORIES)],
             'title' => ['required', 'string', 'max:255'],
-            'exam_date' => ['required', 'date'],
+            'exam_date' => ['nullable', 'date'],
             'status' => ['sometimes', Rule::in(ExamResult::STATUSES)],
             'notes' => ['nullable', 'string', 'max:2000'],
-            'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:20480'],
+            'file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:20480'],
         ];
     }
 }

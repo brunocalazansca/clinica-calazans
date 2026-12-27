@@ -42,6 +42,8 @@ export interface PatientClinicalHistory {
     category: string;
     exam_date: string;
     status: string;
+    has_file?: boolean;
+    doctor_id?: string | null;
     doctor_name?: string | null;
   }>;
 }
@@ -202,6 +204,8 @@ export const visitsService = {
           category: String(e["category"] ?? "Laboratorial"),
           exam_date: String(e["exam_date"] ?? today()),
           status: String(e["status"] ?? "Disponível"),
+          has_file: Boolean(e["has_file"] || e["file_path"]),
+          doctor_id: e["doctor_id"] ? String(e["doctor_id"]) : null,
           doctor_name:
             String(
               base.rows.doctors.find((d) => d.id === e["doctor_id"])?.["full_name"] ??

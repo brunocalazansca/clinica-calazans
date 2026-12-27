@@ -93,10 +93,10 @@ export const modules = [
   },
   {
     slug: "resultados",
-    label: "Resultados de exames",
+    label: "Exames e laudos",
     table: "exam_results",
-    description: "Gerencie, libere e entregue laudos com segurança.",
-    action: "Enviar resultado",
+    description: "Cadastre solicitações de exames e libere os resultados para o portal do paciente.",
+    action: "Novo exame",
   },
   {
     slug: "medicos",

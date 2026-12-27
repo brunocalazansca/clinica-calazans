@@ -352,6 +352,159 @@ export async function patientPortalProtocolPdf(input: PatientPortalProtocolInput
   doc.save(`protocolo-acesso-${safeUser}.pdf`);
 }
 
+export interface ExamRequestProtocolInput {
+  patientName: string;
+  patientCpf?: string | null;
+  patientUsername?: string | null;
+  examTitle: string;
+  category: string;
+  examDate: string;
+  doctorName?: string | null;
+  status?: string | null;
+  notes?: string | null;
+  portalUrl?: string;
+}
+
+export async function examRequestProtocolPdf(input: ExamRequestProtocolInput) {
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const portalUrl = input.portalUrl || getDefaultPortalLoginUrl();
+  const [logo, qrDataUrl] = await Promise.all([loadLogoDataUrl(), generateQrDataUrl(portalUrl)]);
+
+  // Clean white header with logo and clinic identity
+  if (logo) {
+    doc.addImage(logo, "PNG", 14, 10, 22, 18);
+  }
+
+  const textX = logo ? 41 : 14;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  doc.setTextColor(10, 47, 63);
+  doc.text("Calazans Medicina e Diagnóstico", textX, 18);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(
+    "Ultrassonografia · Exames Laboratoriais · Consultas Especializadas · (61) 3637-3733",
+    textX,
+    24,
+  );
+
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.3);
+  doc.line(14, 32, 196, 32);
+
+  // Title
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(10, 47, 63);
+  doc.text("PROTOCOLO DE EXAME", 14, 42);
+
+  doc.setFontSize(14);
+  doc.text(input.examTitle, 14, 49);
+
+  // Patient + Exam summary box
+  doc.setDrawColor(226, 232, 240);
+  doc.setFillColor(248, 250, 252);
+  doc.roundedRect(14, 55, 182, 34, 2, 2, "FD");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(71, 85, 105);
+  doc.text("PACIENTE:", 18, 62);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(15, 23, 42);
+  doc.text(input.patientName, 40, 62);
+
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(71, 85, 105);
+  doc.text("DATA:", 142, 62);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(15, 23, 42);
+  const formattedDate = input.examDate.includes("-")
+    ? input.examDate.split("-").reverse().join("/")
+    : input.examDate;
+  doc.text(formattedDate, 156, 62);
+
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(71, 85, 105);
+  doc.text("CPF:", 18, 69);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(15, 23, 42);
+  doc.text(input.patientCpf || "—", 40, 69);
+
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(71, 85, 105);
+  doc.text("CATEGORIA:", 110, 69);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(15, 23, 42);
+  doc.text(input.category, 134, 69);
+
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(71, 85, 105);
+  doc.text("MÉDICO:", 18, 76);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(15, 23, 42);
+  doc.text(input.doctorName || "Não informado", 40, 76);
+
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(71, 85, 105);
+  doc.text("SITUAÇÃO:", 110, 76);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(15, 23, 42);
+  doc.text(input.status || "Em análise", 134, 76);
+
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(71, 85, 105);
+  doc.text("EMITIDO EM:", 18, 83);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(15, 23, 42);
+  doc.text(new Date().toLocaleString("pt-BR"), 44, 83);
+
+  let cursorY = 98;
+  if (input.notes && input.notes.trim()) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(71, 85, 105);
+    doc.text("OBSERVAÇÕES:", 14, cursorY);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    const noteLines = doc.splitTextToSize(input.notes.trim(), 182) as string[];
+    doc.text(noteLines, 14, cursorY + 5.5);
+    cursorY += 10 + noteLines.length * 5;
+  }
+
+  // Portal Access Block + QR Code
+  const endY = drawPortalAccessBlock(
+    doc,
+    cursorY,
+    {
+      username: input.patientUsername ?? null,
+      password: null,
+      portalUrl,
+    },
+    qrDataUrl,
+  );
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(
+    "Assim que o laudo for liberado, ele aparecerá automaticamente no seu Portal do Paciente.",
+    14,
+    endY + 9,
+  );
+
+  const safeSlug = input.examTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 36);
+  doc.save(`protocolo-exame-${safeSlug || "calazans"}.pdf`);
+}
+
 export interface ClinicalPdfInput {
   title: string;
   typeLabel: string;
@@ -394,14 +547,21 @@ export async function clinicalDocumentPdf(input: ClinicalPdfInput) {
   doc.setLineWidth(0.3);
   doc.line(14, 32, 196, 32);
 
-  // Document type & title
+  // Document type & title (avoid duplicating when title already matches type label)
+  const showSeparateTypeLabel =
+    input.typeLabel.trim().toLowerCase() !== input.title.trim().toLowerCase();
+
   doc.setTextColor(10, 47, 63);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.text(input.typeLabel.toUpperCase(), 14, 42);
-
-  doc.setFontSize(14);
-  doc.text(input.title, 14, 49);
+  if (showSeparateTypeLabel) {
+    doc.setFontSize(10);
+    doc.text(input.typeLabel.toUpperCase(), 14, 42);
+    doc.setFontSize(14);
+    doc.text(input.title, 14, 49);
+  } else {
+    doc.setFontSize(14);
+    doc.text(input.title, 14, 46);
+  }
 
   // Patient metadata box
   doc.setDrawColor(226, 232, 240);
@@ -468,7 +628,12 @@ export async function clinicalDocumentPdf(input: ClinicalPdfInput) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(71, 85, 105);
-  const crmLine = [input.doctorCrm, input.doctorSpecialty].filter(Boolean).join(" · ");
+  const rawCrm = (input.doctorCrm ?? "").trim();
+  const crmLine = rawCrm
+    ? /^crm\s*[-:]/i.test(rawCrm)
+      ? rawCrm.replace(/^crm\s*:\s*/i, "CRM - ")
+      : `CRM - ${rawCrm}`
+    : "";
   if (crmLine) {
     doc.text(crmLine, 105, finalSigY + 11, { align: "center" });
   }
@@ -498,4 +663,44 @@ export async function clinicalDocumentPdf(input: ClinicalPdfInput) {
     .replace(/^-|-$/g, "")
     .slice(0, 40);
   doc.save(`${safeSlug || "documento-clinico"}.pdf`);
+}
+
+export interface ClinicalVisitPdfInput {
+  patientName: string;
+  patientCpf?: string | null;
+  visitDate: string;
+  statusLabel: string;
+  doctorName: string;
+  doctorCrm?: string | null;
+  chiefComplaint?: string | null;
+  anamnesis?: string | null;
+  physicalExam?: string | null;
+  diagnosis?: string | null;
+  conduct?: string | null;
+}
+
+export async function clinicalVisitPdf(input: ClinicalVisitPdfInput) {
+  const sections: Array<[string, string | null | undefined]> = [
+    ["Queixa Principal", input.chiefComplaint],
+    ["Anamnese / História Clínica", input.anamnesis],
+    ["Exame Físico", input.physicalExam],
+    ["Hipótese Diagnóstica / Diagnóstico", input.diagnosis],
+    ["Conduta / Plano Terapêutico", input.conduct],
+  ];
+
+  const body = sections
+    .filter(([, value]) => Boolean(value && value.trim()))
+    .map(([heading, value]) => `${heading.toUpperCase()}\n${(value ?? "").trim()}`)
+    .join("\n\n");
+
+  await clinicalDocumentPdf({
+    title: `Prontuário de Atendimento (${input.statusLabel})`,
+    typeLabel: "Prontuário Clínico",
+    content: body || "Sem observações clínicas registradas neste atendimento.",
+    issuedAt: `${input.visitDate}T12:00:00`,
+    patientName: input.patientName,
+    patientCpf: input.patientCpf ?? null,
+    doctorName: input.doctorName,
+    doctorCrm: input.doctorCrm ?? null,
+  });
 }

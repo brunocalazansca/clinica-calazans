@@ -472,6 +472,7 @@ export type ModuleRecordsParams = {
   category?: string;
   payment?: string;
   employee?: string;
+  patient_id?: string;
   size?: number;
 };
 
@@ -498,6 +499,7 @@ export async function getModuleRecords(
   }
   if (params.payment) search.set("payment_method", params.payment);
   if (params.employee) search.set("employee_id", params.employee);
+  if (params.patient_id) search.set("patient_id", params.patient_id);
 
   const res = await apiFetch<ApiEnvelope<Row[]>>(`${endpoint}?${search.toString()}`, {
     method: "GET",
@@ -668,4 +670,24 @@ export async function getExamFileUrl(examId: string, download: boolean): Promise
     { method: "GET" },
   );
   return { url: res.data.url };
+}
+
+export async function uploadExamResultFile(
+  examId: string,
+  file: File,
+  notes?: string,
+): Promise<Row> {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (notes && notes.trim()) {
+    formData.append("notes", notes.trim());
+  }
+  const res = await apiFetch<ApiEnvelope<Row>>(
+    `/exams/${encodeURIComponent(examId)}/result`,
+    {
+      method: "POST",
+      body: formData,
+    },
+  );
+  return res.data;
 }

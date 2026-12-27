@@ -54,6 +54,7 @@ describe("Permissões das telas e escala", () => {
     expect(allowed("reviews", "medico")).toBe(true);
     expect(canWrite("agenda", "medico")).toBe(false);
     expect(hasCapability("medico", "canCreateClinicalDocument")).toBe(true);
+    expect(hasCapability("medico", "canEditClinicalVisits")).toBe(true);
     expect(allowed("dashboard", "medico")).toBe(false);
     expect(allowed("financeiro", "medico")).toBe(false);
     expect(allowed("funcionarios", "medico")).toBe(false);
@@ -63,17 +64,25 @@ describe("Permissões das telas e escala", () => {
       params: { module: "agenda" },
     });
   });
-  it("recepção acessa operação e documentos em leitura, bloqueada em prontuários, protocolos, revisões e funcionários", () => {
+  it("recepção e admin acessam histórico/prontuários apenas em leitura e impressão, sem editar", () => {
     expect(allowed("dashboard", "recepcao")).toBe(true);
     expect(allowed("queue", "recepcao")).toBe(true);
     expect(allowed("clinical-documents", "recepcao")).toBe(true);
+    expect(allowed("visits", "recepcao")).toBe(true);
+    expect(canWrite("visits", "recepcao")).toBe(false);
+    expect(hasCapability("recepcao", "canEditClinicalVisits")).toBe(false);
+    expect(allowed("visits", "admin")).toBe(true);
+    expect(canWrite("visits", "admin")).toBe(false);
+    expect(hasCapability("admin", "canEditClinicalVisits")).toBe(false);
+    expect(allowed("clinical-documents", "admin")).toBe(true);
+    expect(canWrite("clinical-documents", "admin")).toBe(false);
+    expect(hasCapability("admin", "canCreateClinicalDocument")).toBe(false);
     expect(allowed("procedimentos", "recepcao")).toBe(true);
     expect(allowed("horas", "recepcao")).toBe(true);
     expect(canWrite("ponto", "recepcao")).toBe(false);
     expect(canWrite("procedimentos", "recepcao")).toBe(false);
     expect(hasCapability("recepcao", "canCreateClinicalDocument")).toBe(false);
     expect(hasCapability("recepcao", "canOpenVisitFromQueue")).toBe(false);
-    expect(allowed("visits", "recepcao")).toBe(false);
     expect(allowed("protocols", "recepcao")).toBe(false);
     expect(allowed("reviews", "recepcao")).toBe(false);
     expect(allowed("funcionarios", "recepcao")).toBe(false);

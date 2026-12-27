@@ -24,9 +24,10 @@ class ClinicalDocumentController extends Controller
         return $this->cache->rememberApiResponse(
             [DomainCache::DOMAIN_CLINICAL_DOCUMENTS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
             'clinical_documents.index',
-            DomainCache::requestScope($request, ['patient_id', 'visit_id', 'doctor_id', 'type', 'q']),
+            DomainCache::requestScope($request, ['patient_id', 'visit_id', 'doctor_id', 'type', 'q'], $request->user()),
             function () use ($request): array {
                 $paginator = $this->documents->list(
+                    $request->user(),
                     $request->only(['patient_id', 'visit_id', 'doctor_id', 'type', 'q']),
                     (int) $request->integer('per_page', 25),
                 );
@@ -49,9 +50,12 @@ class ClinicalDocumentController extends Controller
         return $this->cache->rememberApiResponse(
             [DomainCache::DOMAIN_CLINICAL_DOCUMENTS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
             'clinical_documents.show',
-            ['id' => $document],
+            [
+                'id' => $document,
+                'rbac' => DomainCache::userScope($request->user()),
+            ],
             fn (): array => [
-                'data' => (new ClinicalDocumentResource($this->documents->find($document)))->resolve($request),
+                'data' => (new ClinicalDocumentResource($this->documents->findForUser($request->user(), $document)))->resolve($request),
             ],
         );
     }
@@ -65,26 +69,29 @@ class ClinicalDocumentController extends Controller
 
     public function update(UpdateClinicalDocumentRequest $request, string $document): JsonResponse
     {
-        $updated = $this->documents->update($document, $request->validated());
+        $updated = $this->documents->update($request->user(), $document, $request->validated());
 
         return ApiResponse::success(new ClinicalDocumentResource($updated), 'Documento clínico atualizado.');
     }
 
-    public function destroy(string $document): JsonResponse
+    public function destroy(Request $request, string $document): JsonResponse
     {
-        $this->documents->delete($document);
+        $this->documents->delete($request->user(), $document);
 
         return ApiResponse::success(null, 'Documento clínico removido.');
     }
 
-    public function pdfPayload(string $document): JsonResponse
+    public function pdfPayload(Request $request, string $document): JsonResponse
     {
         return $this->cache->rememberApiResponse(
             [DomainCache::DOMAIN_CLINICAL_DOCUMENTS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
             'clinical_documents.pdf_payload',
-            ['id' => $document],
+            [
+                'id' => $document,
+                'rbac' => DomainCache::userScope($request->user()),
+            ],
             fn (): array => [
-                'data' => $this->documents->pdfPayload($document),
+                'data' => $this->documents->pdfPayload($request->user(), $document),
             ],
         );
     }

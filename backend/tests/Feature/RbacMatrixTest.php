@@ -118,10 +118,12 @@ class RbacMatrixTest extends TestCase
             'reason' => 'Transporte',
         ])->assertCreated()->assertJsonPath('data.employee_id', $ownEmployee->id);
 
-        // Blocked: Clinical records, protocols, reviews, corrections, patient clinical history
-        $this->getJson('/api/visits')->assertForbidden();
+        // Allowed read-only clinical history & visits for recepcao (view/print only)
+        $this->getJson('/api/visits')->assertOk();
+        $this->getJson("/api/patients/{$patient->id}/clinical-history")->assertOk();
+
+        // Blocked: Visit writes, protocols, reviews, corrections
         $this->postJson('/api/visits', [])->assertForbidden();
-        $this->getJson("/api/patients/{$patient->id}/clinical-history")->assertForbidden();
         $this->getJson('/api/protocols')->assertForbidden();
         $this->postJson('/api/protocols', [])->assertForbidden();
         $this->getJson('/api/reviews')->assertForbidden();

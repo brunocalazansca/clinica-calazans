@@ -27,9 +27,10 @@ class ClinicalVisitController extends Controller
         return $this->cache->rememberApiResponse(
             [DomainCache::DOMAIN_VISITS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
             'visits.index',
-            DomainCache::requestScope($request, ['patient_id', 'doctor_id', 'status', 'date', 'q']),
+            DomainCache::requestScope($request, ['patient_id', 'doctor_id', 'status', 'date', 'q'], $request->user()),
             function () use ($request): array {
                 $paginator = $this->visits->list(
+                    $request->user(),
                     $request->only(['patient_id', 'doctor_id', 'status', 'date', 'q']),
                     (int) $request->integer('per_page', 25),
                 );
@@ -52,30 +53,33 @@ class ClinicalVisitController extends Controller
         return $this->cache->rememberApiResponse(
             [DomainCache::DOMAIN_VISITS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS, DomainCache::DOMAIN_CLINICAL_DOCUMENTS],
             'visits.show',
-            ['id' => $visit],
+            [
+                'id' => $visit,
+                'rbac' => DomainCache::userScope($request->user()),
+            ],
             fn (): array => [
-                'data' => (new ClinicalVisitResource($this->visits->find($visit)))->resolve($request),
+                'data' => (new ClinicalVisitResource($this->visits->findForUser($request->user(), $visit)))->resolve($request),
             ],
         );
     }
 
     public function store(StoreClinicalVisitRequest $request): JsonResponse
     {
-        $created = $this->visits->create($request->validated());
+        $created = $this->visits->create($request->user(), $request->validated());
 
         return ApiResponse::created(new ClinicalVisitResource($created), 'Atendimento registrado com sucesso.');
     }
 
     public function update(UpdateClinicalVisitRequest $request, string $visit): JsonResponse
     {
-        $updated = $this->visits->update($visit, $request->validated());
+        $updated = $this->visits->update($request->user(), $visit, $request->validated());
 
         return ApiResponse::success(new ClinicalVisitResource($updated), 'Atendimento atualizado com sucesso.');
     }
 
-    public function destroy(string $visit): JsonResponse
+    public function destroy(Request $request, string $visit): JsonResponse
     {
-        $this->visits->delete($visit);
+        $this->visits->delete($request->user(), $visit);
 
         return ApiResponse::success(null, 'Atendimento removido com sucesso.');
     }
@@ -91,9 +95,12 @@ class ClinicalVisitController extends Controller
                 DomainCache::DOMAIN_DOCTORS,
             ],
             'patients.clinical_history',
-            ['patient_id' => $patient],
+            [
+                'patient_id' => $patient,
+                'rbac' => DomainCache::userScope($request->user()),
+            ],
             function () use ($request, $patient): array {
-                $history = $this->visits->patientHistory($patient);
+                $history = $this->visits->patientHistory($request->user(), $patient);
 
                 return [
                     'data' => [

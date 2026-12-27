@@ -19,6 +19,8 @@ class ExamResultResource extends JsonResource
             'id' => $this->id,
             'patient_id' => $this->patient_id,
             'patient_name' => $this->whenLoaded('patient', fn () => $this->patient?->full_name),
+            'patient_cpf' => $this->whenLoaded('patient', fn () => $this->patient?->cpf),
+            'patient_username' => $this->whenLoaded('patient', fn () => $this->patient?->user?->username),
             'doctor_id' => $this->doctor_id,
             'doctor_name' => $this->whenLoaded('doctor', fn () => $this->doctor?->full_name),
             'uploaded_by' => $this->uploaded_by,

@@ -113,6 +113,60 @@
     color: $color-amber-text;
   }
 
+  .readOnlyNotice {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: $radius-md;
+    border: 1px solid $color-border;
+    background-color: $color-surface-subtle;
+    padding: 0.75rem 1rem;
+    font-size: 0.75rem;
+    color: $color-text-muted;
+  }
+
+  .readOnlyMetaGrid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+    border-radius: $radius-md;
+    border: 1px solid $color-border-light;
+    background-color: $color-bg;
+    padding: $space-4;
+
+    @media (min-width: 640px) {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+
+  .readOnlyField {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .readOnlyLabel {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: $color-text-subtle;
+  }
+
+  .readOnlyValue {
+    font-size: 0.875rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    color: $color-text;
+  }
+
+  .historyActions {
+    margin-top: 0.625rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
   .historyStack {
     display: flex;
     flex-direction: column;

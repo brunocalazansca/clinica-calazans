@@ -31,7 +31,8 @@ import { Switch } from "@/components/Switch/Switch";
 import { ClockDisplay } from "@/components/ClockDisplay/ClockDisplay";
 import { ConfirmDialog } from "@/components/ConfirmDialog/ConfirmDialog";
 import type { PatientPortalCredentialsInfo } from "@/components/PatientPortalCredentialsDialog/PatientPortalCredentialsDialog";
-import { invalidateClinicTable, useClinic, useLookupTable } from "@/lib/clinic-query";
+import type { ExamRequestProtocolInput } from "@/lib/clinic-pdf";
+import { invalidateClinicTable, resolveName, useClinic, useLookupTable } from "@/lib/clinic-query";
 import { getRoleLabel, hasCapability } from "@/lib/permissions";
 import {
   leaveCoverage,
@@ -504,17 +505,21 @@ export function RecordForm({
   record,
   initialValues,
   onPatientCreated,
+  onExamCreated,
 }: {
   slug: string | null;
   onClose: () => void;
   record?: Row | undefined;
   initialValues?: Record<string, string | number | boolean | null> | undefined;
   onPatientCreated?: ((info: PatientPortalCredentialsInfo) => void) | undefined;
+  onExamCreated?: ((info: ExamRequestProtocolInput) => void) | undefined;
 }) {
   const data = useClinic();
   const query = useQueryClient();
   const [values, setValues] = useState<Record<string, string | number | boolean | null>>({});
   const [file, setFile] = useState<File | null>(null);
+  const [hasReportInHand, setHasReportInHand] = useState(false);
+  const [catalogSelection, setCatalogSelection] = useState("");
   const [confirmCashClose, setConfirmCashClose] = useState(false);
   const [punchingKind, setPunchingKind] = useState<string | null>(null);
   const [openingCurrentFile, setOpeningCurrentFile] = useState(false);
@@ -524,6 +529,7 @@ export function RecordForm({
   const fields = (fieldMap[slug ?? ""] ?? []).filter(
     (f) =>
       !(slug === "agenda" && data.role === "paciente" && f.key === "status") &&
+      !(slug === "resultados" && !record && f.key === "status") &&
       !((slug === "folgas" || slug === "vales") && !canManageEmployees && f.key === "employee_id") &&
       !((slug === "funcionarios" || slug === "medicos") && Boolean(record) && f.key === "role") &&
       !(slug === "medicos" && Boolean(record) && f.key === "email"),
@@ -570,6 +576,8 @@ export function RecordForm({
         : {}),
     });
     setFile(null);
+    setHasReportInHand(false);
+    setCatalogSelection("");
     setConfirmCashClose(false);
   }, [slug, record, initialValues]);
 
@@ -662,8 +670,15 @@ export function RecordForm({
       ) {
         throw new Error("Envie um arquivo PDF, JPG ou PNG de até 20 MB.");
       }
-      if (slug === "resultados" && !record && !file) {
-        throw new Error("Selecione o arquivo do laudo antes de salvar.");
+      if (slug === "resultados" && !record) {
+        if (hasReportInHand) {
+          if (!file) {
+            throw new Error("Selecione o arquivo do laudo antes de salvar.");
+          }
+          payload["status"] = "Disponível";
+        } else {
+          payload["status"] = "Em análise";
+        }
       }
 
       if (data.demo) {
@@ -672,6 +687,14 @@ export function RecordForm({
         if (slug === "pacientes" && !record) {
           demoCreds = generateDemoPatientCredentials(String(payload["full_name"] ?? "Paciente"));
           row["username"] = demoCreds.username;
+        }
+        if (slug === "resultados" && !record) {
+          const uploadFile = hasReportInHand ? file : null;
+          row["status"] = uploadFile ? "Disponível" : "Em análise";
+          row["has_file"] = Boolean(uploadFile);
+          row["file_name"] = uploadFile ? uploadFile.name : null;
+          row["file_path"] = uploadFile ? `demo/${uploadFile.name}` : null;
+          if (uploadFile) row["released_at"] = new Date().toISOString();
         }
         if (slug === "caixa") {
           if (data.rows.cash_closings.some((c) => c["closing_date"] === payload["closing_date"])) {
@@ -729,7 +752,7 @@ export function RecordForm({
       const savedRow = await saveClinicRecord({
         table: module.table,
         values: payload,
-        file: slug === "resultados" ? file : null,
+        file: slug === "resultados" && (Boolean(record) || hasReportInHand) ? file : null,
         ...(record ? { id: record.id } : {}),
       });
       const rawCreds = (savedRow as unknown as Record<string, unknown>)["portal_credentials"] as
@@ -776,6 +799,42 @@ export function RecordForm({
           password: saved.portalCredentials.password,
         });
       }
+      if (slug === "resultados" && !record && saved) {
+        const savedPatientId = String(saved.row["patient_id"] ?? values["patient_id"] ?? "");
+        const savedDoctorId = String(saved.row["doctor_id"] ?? values["doctor_id"] ?? "");
+        const cachedPatient = data.rows.patients.find((p) => p.id === savedPatientId);
+        onExamCreated?.({
+          patientName: String(
+            saved.row["patient_name"] ??
+              cachedPatient?.["full_name"] ??
+              resolveName(data, "patients", savedPatientId),
+          ),
+          patientCpf: saved.row["patient_cpf"]
+            ? String(saved.row["patient_cpf"])
+            : cachedPatient?.["cpf"]
+              ? String(cachedPatient["cpf"])
+              : null,
+          patientUsername: saved.row["patient_username"]
+            ? String(saved.row["patient_username"])
+            : cachedPatient?.["username"]
+              ? String(cachedPatient["username"])
+              : null,
+          examTitle: String(saved.row["title"] ?? values["title"] ?? "Exame"),
+          category: String(saved.row["category"] ?? values["category"] ?? "Laboratorial"),
+          examDate: String(saved.row["exam_date"] ?? values["exam_date"] ?? today()),
+          doctorName: saved.row["doctor_name"]
+            ? String(saved.row["doctor_name"])
+            : savedDoctorId
+              ? String(resolveName(data, "doctors", savedDoctorId) ?? "") || null
+              : null,
+          status: String(saved.row["status"] ?? (hasReportInHand ? "Disponível" : "Em análise")),
+          notes: saved.row["notes"]
+            ? String(saved.row["notes"])
+            : values["notes"]
+              ? String(values["notes"])
+              : null,
+        });
+      }
       setConfirmCashClose(false);
       onClose();
     },
@@ -785,7 +844,11 @@ export function RecordForm({
     },
   });
 
-  const examCatalog = useLookupTable("exam_catalog", slug === "financeiro");
+  const examCatalog = useLookupTable(
+    "exam_catalog",
+    slug === "financeiro" || (slug === "resultados" && !record),
+  );
+  const activeCatalogOptions = examCatalog.filter((c) => c["active"] !== false);
   const procedure = examCatalog.find((c) => c.id === values["exam_catalog_id"]);
   const cashMetrics = useQuery({
     queryKey: ["metrics", "finance", "cash-form", values["closing_date"]],
@@ -913,6 +976,43 @@ export function RecordForm({
             className={styles.form}
           >
             <div className={styles.formBody}>
+              {slug === "resultados" && !record && activeCatalogOptions.length > 0 && (
+                <div className={styles.field}>
+                  <Label htmlFor="exam-catalog-quick">Selecionar do catálogo de exames (opcional)</Label>
+                  <Select
+                    value={catalogSelection}
+                    onValueChange={(pickedId) => {
+                      setCatalogSelection(pickedId);
+                      const picked = activeCatalogOptions.find((c) => c.id === pickedId);
+                      if (!picked) return;
+                      const cat = String(picked["financial_category"] ?? "");
+                      const mappedCategory =
+                        cat === "Laboratorial"
+                          ? "Laboratorial"
+                          : cat === "Imagem"
+                            ? "Ultrassom"
+                            : String(values["category"] ?? "Laboratorial");
+                      setValues((prev) => ({
+                        ...prev,
+                        title: String(picked["name"] ?? prev["title"] ?? ""),
+                        category: mappedCategory,
+                      }));
+                    }}
+                  >
+                    <SelectTrigger id="exam-catalog-quick">
+                      <SelectValue placeholder="Escolha um procedimento ou digite o nome abaixo…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {activeCatalogOptions.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {String(c["name"])} · {String(c["financial_category"] ?? "")}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
               {groupedSections.map((group, idx) => (
                 <div
                   key={`${group.title}-${idx}`}
@@ -1024,7 +1124,28 @@ export function RecordForm({
                 </div>
               ))}
 
-              {slug === "resultados" && (
+              {slug === "resultados" && !record && (
+                <div className={styles.switchBox}>
+                  <div>
+                    <Label htmlFor="has-report-in-hand">Já possuo o laudo em mãos</Label>
+                    <p className={styles.uploadHint}>
+                      {hasReportInHand
+                        ? "Anexe o arquivo abaixo para liberar o resultado imediatamente no Portal do Paciente."
+                        : "O exame nascerá como Em análise para anexar o laudo depois na aba Lançar Resultados."}
+                    </p>
+                  </div>
+                  <Switch
+                    id="has-report-in-hand"
+                    checked={hasReportInHand}
+                    onCheckedChange={(checked) => {
+                      setHasReportInHand(checked);
+                      if (!checked) setFile(null);
+                    }}
+                  />
+                </div>
+              )}
+
+              {slug === "resultados" && (Boolean(record) || hasReportInHand) && (
                 <div className={styles.uploadZone}>
                   <div className={styles.uploadHeader}>
                     <Upload className="h-4 w-4" />
@@ -1073,7 +1194,7 @@ export function RecordForm({
                     accept="application/pdf,image/jpeg,image/png"
                     className={styles.uploadInput}
                     onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                    required={!record}
+                    required={!record && hasReportInHand}
                   />
                   <p className={styles.uploadHint}>
                     {record && Boolean(record["has_file"] || record["file_path"])

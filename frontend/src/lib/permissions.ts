@@ -36,6 +36,7 @@ export type CapabilityKey =
   | "canCreateClinicalDocument"
   | "canViewClinicalDocuments"
   | "canAccessClinicalHistory"
+  | "canEditClinicalVisits"
   | "canOpenVisitFromQueue"
   | "canRequestReview"
   | "canPreviewPatientPortal";
@@ -79,7 +80,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
     defaultPath: "/",
     defaultTarget: { to: "/" },
     allowedModules: ALL_MODULES,
-    writableModules: ALL_MODULES.filter((m) => m !== "horas" && m !== "portal"),
+    writableModules: ALL_MODULES.filter(
+      (m) => m !== "horas" && m !== "portal" && m !== "visits" && m !== "clinical-documents",
+    ),
     capabilities: {
       canAccessDashboard: true,
       canManageUsers: true,
@@ -90,9 +93,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       canApproveDayOff: true,
       canApproveSalaryAdvance: true,
       canDeleteRecords: true,
-      canCreateClinicalDocument: true,
+      canCreateClinicalDocument: false,
       canViewClinicalDocuments: true,
       canAccessClinicalHistory: true,
+      canEditClinicalVisits: false,
       canOpenVisitFromQueue: true,
       canRequestReview: true,
       canPreviewPatientPortal: true,
@@ -109,6 +113,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       "medicos",
       "horarios",
       "queue",
+      "visits",
       "clinical-documents",
       "financeiro",
       "caixa",
@@ -141,7 +146,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       canDeleteRecords: false,
       canCreateClinicalDocument: false,
       canViewClinicalDocuments: true,
-      canAccessClinicalHistory: false,
+      canAccessClinicalHistory: true,
+      canEditClinicalVisits: false,
       canOpenVisitFromQueue: false,
       canRequestReview: false,
       canPreviewPatientPortal: true,
@@ -176,6 +182,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       canCreateClinicalDocument: true,
       canViewClinicalDocuments: true,
       canAccessClinicalHistory: true,
+      canEditClinicalVisits: true,
       canOpenVisitFromQueue: true,
       canRequestReview: true,
       canPreviewPatientPortal: false,
@@ -199,6 +206,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       canCreateClinicalDocument: false,
       canViewClinicalDocuments: false,
       canAccessClinicalHistory: false,
+      canEditClinicalVisits: false,
       canOpenVisitFromQueue: false,
       canRequestReview: false,
       canPreviewPatientPortal: false,

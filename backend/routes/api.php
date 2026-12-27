@@ -78,7 +78,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/{patient}', [PatientController::class, 'show'])
             ->middleware('role:admin|recepcao|medico');
         Route::get('/{patient}/clinical-history', [ClinicalVisitController::class, 'patientHistory'])
-            ->middleware('role:admin|medico');
+            ->middleware('role:admin|recepcao|medico');
         Route::post('/', [PatientController::class, 'store'])
             ->middleware('role:admin|recepcao');
         Route::put('/{patient}', [PatientController::class, 'update'])
@@ -151,6 +151,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
             ->middleware('role:admin|recepcao|medico|paciente');
         Route::post('/', [ExamResultController::class, 'store'])
             ->middleware('role:admin|recepcao');
+        Route::post('/{exam}/result', [ExamResultController::class, 'attachResult'])
+            ->middleware('role:admin|recepcao|medico');
         Route::put('/{exam}', [ExamResultController::class, 'update'])
             ->middleware('role:admin|recepcao');
         Route::post('/{exam}', [ExamResultController::class, 'update'])
@@ -247,16 +249,21 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::post('/call-next', [QueueController::class, 'callNext']);
         });
 
-    // Prontuários e Atendimentos (/api/visits) — exclusivo admin e médico
-    Route::prefix('visits')
-        ->middleware('role:admin|medico')
-        ->group(function (): void {
+    // Prontuários e Atendimentos (/api/visits)
+    // Leitura/visualização: admin, recepção e médico (médico vê apenas os próprios)
+    // Criação/edição/exclusão: exclusivo médico (admin e recepção apenas visualizam e imprimem)
+    Route::prefix('visits')->group(function (): void {
+        Route::middleware('role:admin|recepcao|medico')->group(function (): void {
             Route::get('/', [ClinicalVisitController::class, 'index']);
             Route::get('/{visit}', [ClinicalVisitController::class, 'show']);
+        });
+
+        Route::middleware('role:medico')->group(function (): void {
             Route::post('/', [ClinicalVisitController::class, 'store']);
             Route::put('/{visit}', [ClinicalVisitController::class, 'update']);
             Route::delete('/{visit}', [ClinicalVisitController::class, 'destroy']);
         });
+    });
 
     // Protocolos Clínicos (/api/protocols) — exclusivo admin e médico
     Route::prefix('protocols')
@@ -270,7 +277,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
         });
 
     // Documentos Clínicos e Receituário (/api/clinical-documents)
-    // Leitura/PDF: admin, médico e recepção (para entrega); escrita: apenas admin e médico
+    // Leitura/PDF: admin, médico e recepção (admin e recepção apenas visualizam/imprimem; médico vê apenas os próprios)
+    // Escrita/exclusão: exclusivo médico
     Route::prefix('clinical-documents')->group(function (): void {
         Route::middleware('role:admin|medico|recepcao')->group(function (): void {
             Route::get('/', [ClinicalDocumentController::class, 'index']);
@@ -278,7 +286,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/{document}/pdf-payload', [ClinicalDocumentController::class, 'pdfPayload']);
         });
 
-        Route::middleware('role:admin|medico')->group(function (): void {
+        Route::middleware('role:medico')->group(function (): void {
             Route::post('/', [ClinicalDocumentController::class, 'store']);
             Route::put('/{document}', [ClinicalDocumentController::class, 'update']);
             Route::delete('/{document}', [ClinicalDocumentController::class, 'destroy']);

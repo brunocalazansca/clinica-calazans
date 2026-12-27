@@ -30,15 +30,10 @@ class ExamResultService
      */
     public function list(User $user, array $filters = [], int $perPage = 25): LengthAwarePaginator
     {
-        if (! $user->isStaff()) {
-            if ($user->hasRole('medico')) {
-                $doctor = $this->doctors->findByUserId($user->id);
-                $filters['doctor_id'] = $doctor?->id ?? '00000000-0000-0000-0000-000000000000';
-            } else {
-                $patient = $this->patients->findByUserId($user->id);
-                $filters['patient_id'] = $patient?->id ?? '00000000-0000-0000-0000-000000000000';
-                $filters['exclude_in_analysis'] = true;
-            }
+        if (! $user->isStaff() && ! $user->hasRole('medico')) {
+            $patient = $this->patients->findByUserId($user->id);
+            $filters['patient_id'] = $patient?->id ?? '00000000-0000-0000-0000-000000000000';
+            $filters['exclude_in_analysis'] = true;
         }
 
         return $this->examResults->paginate($filters, $perPage);
@@ -46,7 +41,7 @@ class ExamResultService
 
     public function findForUser(User $user, string $id): ExamResult
     {
-        $exam = $this->examResults->findOrFail($id)->load(['patient', 'doctor']);
+        $exam = $this->examResults->findOrFail($id)->load(['patient.user', 'doctor']);
         $this->authorizeAccess($user, $exam);
 
         return $exam;
@@ -58,6 +53,7 @@ class ExamResultService
     public function create(User $user, array $data, ?UploadedFile $file = null): ExamResult
     {
         $uploadedPath = null;
+        $data['exam_date'] = ! empty($data['exam_date']) ? $data['exam_date'] : now()->toDateString();
 
         if ($file !== null) {
             $extension = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'pdf');
@@ -72,10 +68,14 @@ class ExamResultService
                 ],
             );
             $data['file_path'] = $uploadedPath;
+            $status = (string) ($data['status'] ?? 'Disponível');
+        } else {
+            // Without an attached report file, exams always start as "Em análise".
+            $data['file_path'] = null;
+            $status = 'Em análise';
         }
 
         $data['uploaded_by'] = $user->id;
-        $status = (string) ($data['status'] ?? 'Em análise');
         $data['status'] = $status;
 
         if (in_array($status, ['Disponível', 'Entregue'], true) && empty($data['released_at'])) {
@@ -86,11 +86,58 @@ class ExamResultService
         }
 
         try {
-            return $this->examResults->create($data)->load(['patient', 'doctor']);
+            return $this->examResults->create($data)->load(['patient.user', 'doctor']);
         } catch (\Throwable $e) {
             if ($uploadedPath !== null) {
                 Storage::disk(self::DISK)->delete($uploadedPath);
             }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Attaches (or replaces) the exam result file in private S3 storage
+     * and automatically promotes the exam status to "Disponível".
+     */
+    public function attachResult(User $user, string $id, UploadedFile $file, ?string $notes = null): ExamResult
+    {
+        $exam = $this->examResults->findOrFail($id);
+        $oldPath = $exam->file_path;
+
+        $extension = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'pdf');
+        $uploadedPath = sprintf('%s/%s.%s', $exam->patient_id, Str::uuid(), $extension);
+
+        Storage::disk(self::DISK)->putFileAs(
+            dirname($uploadedPath),
+            $file,
+            basename($uploadedPath),
+            [
+                'visibility' => 'private',
+                'ContentType' => $file->getMimeType() ?: 'application/octet-stream',
+            ],
+        );
+
+        $updates = [
+            'file_path' => $uploadedPath,
+            'status' => 'Disponível',
+            'released_at' => $exam->released_at ?? now(),
+            'uploaded_by' => $user->id,
+        ];
+
+        if ($notes !== null && trim($notes) !== '') {
+            $updates['notes'] = trim($notes);
+        }
+
+        try {
+            $updated = $this->examResults->update($exam, $updates)->load(['patient.user', 'doctor']);
+            if ($oldPath !== null && $oldPath !== $uploadedPath) {
+                Storage::disk(self::DISK)->delete($oldPath);
+            }
+
+            return $updated;
+        } catch (\Throwable $e) {
+            Storage::disk(self::DISK)->delete($uploadedPath);
 
             throw $e;
         }
@@ -130,7 +177,7 @@ class ExamResultService
         }
 
         try {
-            $updated = $this->examResults->update($exam, $data)->load(['patient', 'doctor']);
+            $updated = $this->examResults->update($exam, $data)->load(['patient.user', 'doctor']);
             if ($uploadedPath !== null && $oldPath !== null && $oldPath !== $uploadedPath) {
                 Storage::disk(self::DISK)->delete($oldPath);
             }
@@ -211,15 +258,8 @@ class ExamResultService
 
     private function authorizeAccess(User $user, ExamResult $exam): void
     {
-        if ($user->isStaff()) {
+        if ($user->isStaff() || $user->hasRole('medico')) {
             return;
-        }
-
-        if ($user->hasRole('medico')) {
-            $doctor = $this->doctors->findByUserId($user->id);
-            if ($doctor && $exam->doctor_id === $doctor->id) {
-                return;
-            }
         }
 
         $patient = $this->patients->findByUserId($user->id);

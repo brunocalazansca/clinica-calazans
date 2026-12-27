@@ -18,7 +18,7 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['patient', 'doctor']);
+        $query->with(['patient.user', 'doctor']);
 
         if (! empty($filters['patient_id'])) {
             $query->where('patient_id', $filters['patient_id']);

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Exam\StoreExamResultRequest;
 use App\Http\Requests\Exam\UpdateExamResultRequest;
+use App\Http\Requests\Exam\UploadExamFileRequest;
 use App\Http\Resources\ExamResultResource;
 use App\Services\ExamResultService;
 use App\Support\ApiResponse;
@@ -68,7 +69,26 @@ class ExamResultController extends Controller
             $request->file('file'),
         );
 
-        return ApiResponse::created(new ExamResultResource($created), 'Resultado de exame enviado com sucesso.');
+        $message = $created->file_path
+            ? 'Exame cadastrado com laudo anexado com sucesso.'
+            : 'Solicitação de exame cadastrada com sucesso.';
+
+        return ApiResponse::created(new ExamResultResource($created), $message);
+    }
+
+    public function attachResult(UploadExamFileRequest $request, string $exam): JsonResponse
+    {
+        $updated = $this->examResults->attachResult(
+            $request->user(),
+            $exam,
+            $request->file('file'),
+            $request->validated('notes'),
+        );
+
+        return ApiResponse::success(
+            new ExamResultResource($updated),
+            'Resultado anexado e liberado para o paciente com sucesso.',
+        );
     }
 
     public function update(UpdateExamResultRequest $request, string $exam): JsonResponse

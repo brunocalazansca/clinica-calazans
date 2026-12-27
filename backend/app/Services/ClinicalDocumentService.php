@@ -7,6 +7,8 @@ use App\Models\ClinicalProtocol;
 use App\Models\User;
 use App\Repositories\Contracts\ClinicalDocumentRepositoryInterface;
 use App\Repositories\Contracts\ClinicalProtocolRepositoryInterface;
+use App\Repositories\Contracts\DoctorRepositoryInterface;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
 
@@ -15,21 +17,45 @@ class ClinicalDocumentService
     public function __construct(
         private readonly ClinicalDocumentRepositoryInterface $documents,
         private readonly ClinicalProtocolRepositoryInterface $protocols,
+        private readonly DoctorRepositoryInterface $doctors,
     ) {}
+
+    private function resolveScopedDoctorId(User $user): ?string
+    {
+        if ($user->isStaff()) {
+            return null;
+        }
+
+        if ($user->hasRole('medico')) {
+            return $this->doctors->findByUserId($user->id)?->id ?? '00000000-0000-0000-0000-000000000000';
+        }
+
+        return '00000000-0000-0000-0000-000000000000';
+    }
 
     /**
      * @param  array<string, mixed>  $filters
      * @return LengthAwarePaginator<int, ClinicalDocument>
      */
-    public function list(array $filters, int $perPage = 25): LengthAwarePaginator
+    public function list(User $user, array $filters, int $perPage = 25): LengthAwarePaginator
     {
+        $scopedDoctorId = $this->resolveScopedDoctorId($user);
+        if ($scopedDoctorId !== null) {
+            $filters['doctor_id'] = $scopedDoctorId;
+        }
+
         return $this->documents->paginate($filters, $perPage);
     }
 
-    public function find(string $id): ClinicalDocument
+    public function findForUser(User $user, string $id): ClinicalDocument
     {
         /** @var ClinicalDocument $document */
         $document = $this->documents->findOrFail($id);
+
+        $scopedDoctorId = $this->resolveScopedDoctorId($user);
+        if ($scopedDoctorId !== null && $document->doctor_id !== $scopedDoctorId) {
+            throw new AuthorizationException('Você só pode visualizar os seus próprios documentos clínicos.');
+        }
 
         return $document->load(['patient.user', 'doctor', 'visit', 'creator', 'reviews.reviewer', 'corrections.requester']);
     }
@@ -39,6 +65,14 @@ class ClinicalDocumentService
      */
     public function create(array $data, User $actor): ClinicalDocument
     {
+        $doctorId = (string) $data['doctor_id'];
+        if ($actor->hasRole('medico') && ! $actor->isStaff()) {
+            $ownDoctor = $this->doctors->findByUserId($actor->id);
+            if ($ownDoctor !== null && $doctorId !== $ownDoctor->id) {
+                throw new AuthorizationException('Você só pode emitir documentos vinculados ao seu próprio CRM.');
+            }
+        }
+
         $title = $data['title'] ?? null;
         $content = $data['content'] ?? null;
 
@@ -58,7 +92,7 @@ class ClinicalDocumentService
         $document = $this->documents->create([
             'visit_id' => $data['visit_id'] ?? null,
             'patient_id' => $data['patient_id'],
-            'doctor_id' => $data['doctor_id'],
+            'doctor_id' => $doctorId,
             'type' => $data['type'],
             'title' => $title,
             'content' => $content,
@@ -77,10 +111,17 @@ class ClinicalDocumentService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(string $id, array $data): ClinicalDocument
+    public function update(User $actor, string $id, array $data): ClinicalDocument
     {
         /** @var ClinicalDocument $document */
         $document = $this->documents->findOrFail($id);
+
+        if ($actor->hasRole('medico') && ! $actor->isStaff()) {
+            $ownDoctor = $this->doctors->findByUserId($actor->id);
+            if ($ownDoctor !== null && $document->doctor_id !== $ownDoctor->id) {
+                throw new AuthorizationException('Você só pode editar os seus próprios documentos clínicos.');
+            }
+        }
 
         if ($document->issued_at !== null) {
             throw ValidationException::withMessages([
@@ -91,10 +132,18 @@ class ClinicalDocumentService
         return $this->documents->update($document, $data)->load(['patient', 'doctor', 'visit', 'creator']);
     }
 
-    public function delete(string $id): void
+    public function delete(User $actor, string $id): void
     {
         /** @var ClinicalDocument $document */
         $document = $this->documents->findOrFail($id);
+
+        if ($actor->hasRole('medico') && ! $actor->isStaff()) {
+            $ownDoctor = $this->doctors->findByUserId($actor->id);
+            if ($ownDoctor !== null && $document->doctor_id !== $ownDoctor->id) {
+                throw new AuthorizationException('Você só pode excluir os seus próprios documentos clínicos.');
+            }
+        }
+
         $this->documents->delete($document);
     }
 
@@ -103,9 +152,9 @@ class ClinicalDocumentService
      *
      * @return array<string, mixed>
      */
-    public function pdfPayload(string $id): array
+    public function pdfPayload(User $user, string $id): array
     {
-        $document = $this->find($id);
+        $document = $this->findForUser($user, $id);
 
         return [
             'document' => [
