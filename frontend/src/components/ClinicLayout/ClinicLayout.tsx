@@ -23,6 +23,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Pill,
   Search,
   Settings2,
   ShieldCheck,
@@ -57,7 +58,8 @@ type DirectPath =
   | "/visits"
   | "/clinical-documents"
   | "/protocols"
-  | "/reviews";
+  | "/reviews"
+  | "/medications";
 
 type NavItem = {
   slug: string;
@@ -112,6 +114,12 @@ const navGroups: ReadonlyArray<{ heading: string; items: ReadonlyArray<NavItem> 
         icon: ClipboardCheck,
         directTo: "/reviews",
       },
+      {
+        slug: "medications",
+        label: "Medicamentos/Materiais",
+        icon: Pill,
+        directTo: "/medications",
+      },
     ],
   },
   {
@@ -155,6 +163,7 @@ const searchableModules: ReadonlyArray<{
   { slug: "clinical-documents", label: "Receituário e Docs", directTo: "/clinical-documents" },
   { slug: "protocols", label: "Protocolos Clínicos", directTo: "/protocols" },
   { slug: "reviews", label: "Revisões e Correções", directTo: "/reviews" },
+  { slug: "medications", label: "Medicamentos/Materiais", directTo: "/medications" },
   { slug: "financeiro", label: "Lançamentos do dia" },
   { slug: "caixa", label: "Fechamento de caixa" },
   { slug: "procedimentos", label: "Catálogo de exames" },

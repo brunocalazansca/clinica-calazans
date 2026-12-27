@@ -40,6 +40,7 @@ describe("Permissões das telas e escala", () => {
     expect(allowed("financeiro", "paciente")).toBe(false);
     expect(canAccessModule("queue", "paciente")).toBe(false);
     expect(canAccessModule("visits", "paciente")).toBe(false);
+    expect(canAccessModule("medications", "paciente")).toBe(false);
     expect(getDefaultRouteTarget("paciente")).toEqual({
       to: "/$module",
       params: { module: "portal" },
@@ -52,6 +53,7 @@ describe("Permissões das telas e escala", () => {
     expect(allowed("protocols", "medico")).toBe(true);
     expect(allowed("clinical-documents", "medico")).toBe(true);
     expect(allowed("reviews", "medico")).toBe(true);
+    expect(allowed("medications", "medico")).toBe(true);
     expect(canWrite("agenda", "medico")).toBe(false);
     expect(hasCapability("medico", "canCreateClinicalDocument")).toBe(true);
     expect(hasCapability("medico", "canEditClinicalVisits")).toBe(true);
@@ -67,6 +69,8 @@ describe("Permissões das telas e escala", () => {
   it("recepção e admin acessam histórico/prontuários apenas em leitura e impressão, sem editar", () => {
     expect(allowed("dashboard", "recepcao")).toBe(true);
     expect(allowed("queue", "recepcao")).toBe(true);
+    expect(allowed("medications", "recepcao")).toBe(true);
+    expect(allowed("medications", "admin")).toBe(true);
     expect(allowed("clinical-documents", "recepcao")).toBe(true);
     expect(allowed("visits", "recepcao")).toBe(true);
     expect(canWrite("visits", "recepcao")).toBe(false);

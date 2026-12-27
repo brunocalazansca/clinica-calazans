@@ -14,6 +14,7 @@ import { Route as ModuleModuleRouteImport } from './routes/Module/Module'
 import { Route as ClinicalDocumentsClinicalDocumentsRouteImport } from './routes/ClinicalDocuments/ClinicalDocuments'
 import { Route as CompleteRegistrationCompleteRegistrationRouteImport } from './routes/CompleteRegistration/CompleteRegistration'
 import { Route as LoginLoginRouteImport } from './routes/Login/Login'
+import { Route as MedicationsMedicationsRouteImport } from './routes/Medications/Medications'
 import { Route as ProtocolsProtocolsRouteImport } from './routes/Protocols/Protocols'
 import { Route as QueueQueueRouteImport } from './routes/Queue/Queue'
 import { Route as ResetPasswordResetPasswordRouteImport } from './routes/ResetPassword/ResetPassword'
@@ -45,6 +46,11 @@ const CompleteRegistrationCompleteRegistrationRoute =
 const LoginLoginRoute = LoginLoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MedicationsMedicationsRoute = MedicationsMedicationsRouteImport.update({
+  id: '/medications',
+  path: '/medications',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProtocolsProtocolsRoute = ProtocolsProtocolsRouteImport.update({
@@ -80,6 +86,7 @@ export interface FileRoutesByFullPath {
   '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
   '/complete-registration': typeof CompleteRegistrationCompleteRegistrationRoute
   '/login': typeof LoginLoginRoute
+  '/medications': typeof MedicationsMedicationsRoute
   '/protocols': typeof ProtocolsProtocolsRoute
   '/queue': typeof QueueQueueRoute
   '/reset-password': typeof ResetPasswordResetPasswordRoute
@@ -92,6 +99,7 @@ export interface FileRoutesByTo {
   '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
   '/complete-registration': typeof CompleteRegistrationCompleteRegistrationRoute
   '/login': typeof LoginLoginRoute
+  '/medications': typeof MedicationsMedicationsRoute
   '/protocols': typeof ProtocolsProtocolsRoute
   '/queue': typeof QueueQueueRoute
   '/reset-password': typeof ResetPasswordResetPasswordRoute
@@ -105,6 +113,7 @@ export interface FileRoutesById {
   '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
   '/complete-registration': typeof CompleteRegistrationCompleteRegistrationRoute
   '/login': typeof LoginLoginRoute
+  '/medications': typeof MedicationsMedicationsRoute
   '/protocols': typeof ProtocolsProtocolsRoute
   '/queue': typeof QueueQueueRoute
   '/reset-password': typeof ResetPasswordResetPasswordRoute
@@ -119,6 +128,7 @@ export interface FileRouteTypes {
     | '/clinical-documents'
     | '/complete-registration'
     | '/login'
+    | '/medications'
     | '/protocols'
     | '/queue'
     | '/reset-password'
@@ -131,6 +141,7 @@ export interface FileRouteTypes {
     | '/clinical-documents'
     | '/complete-registration'
     | '/login'
+    | '/medications'
     | '/protocols'
     | '/queue'
     | '/reset-password'
@@ -143,6 +154,7 @@ export interface FileRouteTypes {
     | '/clinical-documents'
     | '/complete-registration'
     | '/login'
+    | '/medications'
     | '/protocols'
     | '/queue'
     | '/reset-password'
@@ -156,6 +168,7 @@ export interface RootRouteChildren {
   ClinicalDocumentsClinicalDocumentsRoute: typeof ClinicalDocumentsClinicalDocumentsRoute
   CompleteRegistrationCompleteRegistrationRoute: typeof CompleteRegistrationCompleteRegistrationRoute
   LoginLoginRoute: typeof LoginLoginRoute
+  MedicationsMedicationsRoute: typeof MedicationsMedicationsRoute
   ProtocolsProtocolsRoute: typeof ProtocolsProtocolsRoute
   QueueQueueRoute: typeof QueueQueueRoute
   ResetPasswordResetPasswordRoute: typeof ResetPasswordResetPasswordRoute
@@ -198,6 +211,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/medications': {
+      id: '/medications'
+      path: '/medications'
+      fullPath: '/medications'
+      preLoaderRoute: typeof MedicationsMedicationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/protocols': {
@@ -246,6 +266,7 @@ const rootRouteChildren: RootRouteChildren = {
   CompleteRegistrationCompleteRegistrationRoute:
     CompleteRegistrationCompleteRegistrationRoute,
   LoginLoginRoute: LoginLoginRoute,
+  MedicationsMedicationsRoute: MedicationsMedicationsRoute,
   ProtocolsProtocolsRoute: ProtocolsProtocolsRoute,
   QueueQueueRoute: QueueQueueRoute,
   ResetPasswordResetPasswordRoute: ResetPasswordResetPasswordRoute,

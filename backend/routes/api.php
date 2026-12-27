@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\EmployeeController;
 use App\Http\Controllers\Api\ExamCatalogController;
 use App\Http\Controllers\Api\ExamResultController;
 use App\Http\Controllers\Api\FinancialTransactionController;
+use App\Http\Controllers\Api\MedicationController;
 use App\Http\Controllers\Api\PatientController;
 use App\Http\Controllers\Api\QueueController;
 use App\Http\Controllers\Api\RecordCorrectionController;
@@ -292,6 +293,19 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::delete('/{document}', [ClinicalDocumentController::class, 'destroy']);
         });
     });
+
+    // Controle de Medicamentos (/api/medications) — admin, recepção e médico (bloqueado para paciente)
+    Route::prefix('medications')
+        ->middleware('role:admin|recepcao|medico')
+        ->group(function (): void {
+            Route::get('/', [MedicationController::class, 'index']);
+            Route::post('/', [MedicationController::class, 'store']);
+            Route::get('/summary', [MedicationController::class, 'summary']);
+            Route::get('/movements', [MedicationController::class, 'movements']);
+            Route::post('/movements', [MedicationController::class, 'storeMovement']);
+            Route::put('/{medication}', [MedicationController::class, 'update']);
+            Route::delete('/{medication}', [MedicationController::class, 'destroy']);
+        });
 
     // Revisões Clínicas (/api/reviews) — exclusivo admin e médico
     Route::prefix('reviews')

@@ -20,6 +20,8 @@ use App\Repositories\Contracts\EmployeeRepositoryInterface;
 use App\Repositories\Contracts\ExamCatalogRepositoryInterface;
 use App\Repositories\Contracts\ExamResultRepositoryInterface;
 use App\Repositories\Contracts\FinancialTransactionRepositoryInterface;
+use App\Repositories\Contracts\MedicationMovementRepositoryInterface;
+use App\Repositories\Contracts\MedicationRepositoryInterface;
 use App\Repositories\Contracts\PatientRepositoryInterface;
 use App\Repositories\Contracts\QueueEntryRepositoryInterface;
 use App\Repositories\Contracts\RecordCorrectionRepositoryInterface;
@@ -33,6 +35,8 @@ use App\Repositories\EmployeeRepository;
 use App\Repositories\ExamCatalogRepository;
 use App\Repositories\ExamResultRepository;
 use App\Repositories\FinancialTransactionRepository;
+use App\Repositories\MedicationMovementRepository;
+use App\Repositories\MedicationRepository;
 use App\Repositories\PatientRepository;
 use App\Repositories\QueueEntryRepository;
 use App\Repositories\RecordCorrectionRepository;
@@ -64,5 +68,7 @@ class RepositoryServiceProvider extends ServiceProvider
         ClinicalDocumentRepositoryInterface::class => ClinicalDocumentRepository::class,
         DocumentReviewRepositoryInterface::class => DocumentReviewRepository::class,
         RecordCorrectionRepositoryInterface::class => RecordCorrectionRepository::class,
+        MedicationRepositoryInterface::class => MedicationRepository::class,
+        MedicationMovementRepositoryInterface::class => MedicationMovementRepository::class,
     ];
 }

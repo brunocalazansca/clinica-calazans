@@ -15,6 +15,8 @@ use App\Models\EmployeeDayOff;
 use App\Models\ExamCatalog;
 use App\Models\ExamResult;
 use App\Models\FinancialTransaction;
+use App\Models\Medication;
+use App\Models\MedicationMovement;
 use App\Models\Patient;
 use App\Models\QueueEntry;
 use App\Models\RecordCorrection;
@@ -52,6 +54,8 @@ final class DomainCacheObserver
         ClinicalDocument::class => DomainCache::DOMAIN_CLINICAL_DOCUMENTS,
         DocumentReview::class => DomainCache::DOMAIN_REVIEWS,
         RecordCorrection::class => DomainCache::DOMAIN_CORRECTIONS,
+        Medication::class => DomainCache::DOMAIN_MEDICATIONS,
+        MedicationMovement::class => DomainCache::DOMAIN_MEDICATIONS,
     ];
 
     public function __construct(

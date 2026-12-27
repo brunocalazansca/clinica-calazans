@@ -12,6 +12,7 @@ export type ModuleKey =
   | "clinical-documents"
   | "protocols"
   | "reviews"
+  | "medications"
   | "financeiro"
   | "caixa"
   | "procedimentos"
@@ -63,6 +64,7 @@ const ALL_MODULES: ReadonlyArray<ModuleKey> = [
   "clinical-documents",
   "protocols",
   "reviews",
+  "medications",
   "financeiro",
   "caixa",
   "procedimentos",
@@ -115,6 +117,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       "queue",
       "visits",
       "clinical-documents",
+      "medications",
       "financeiro",
       "caixa",
       "procedimentos",
@@ -129,6 +132,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       "pacientes",
       "resultados",
       "queue",
+      "medications",
       "financeiro",
       "caixa",
       "folgas",
@@ -167,8 +171,16 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       "clinical-documents",
       "protocols",
       "reviews",
+      "medications",
     ],
-    writableModules: ["queue", "visits", "clinical-documents", "protocols", "reviews"],
+    writableModules: [
+      "queue",
+      "visits",
+      "clinical-documents",
+      "protocols",
+      "reviews",
+      "medications",
+    ],
     capabilities: {
       canAccessDashboard: false,
       canManageUsers: false,

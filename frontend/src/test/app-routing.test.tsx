@@ -24,6 +24,7 @@ describe("App routing", () => {
       "/clinical-documents",
       "/protocols",
       "/reviews",
+      "/medications",
       "/complete-registration",
     ]) {
       const matches = router.matchRoutes(path);

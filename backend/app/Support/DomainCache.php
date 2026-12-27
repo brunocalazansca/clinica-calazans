@@ -60,6 +60,8 @@ final class DomainCache
 
     public const DOMAIN_CORRECTIONS = 'corrections';
 
+    public const DOMAIN_MEDICATIONS = 'medications';
+
     /**
      * Domain dependency map: writing to a primary domain also bumps its dependents.
      *

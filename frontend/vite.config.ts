@@ -26,6 +26,7 @@ export default defineConfig({
           },
           { type: "route", path: "/protocols", file: "Protocols/Protocols.tsx" },
           { type: "route", path: "/reviews", file: "Reviews/Reviews.tsx" },
+          { type: "route", path: "/medications", file: "Medications/Medications.tsx" },
           { type: "route", path: "/login", file: "Login/Login.tsx" },
           { type: "route", path: "/reset-password", file: "ResetPassword/ResetPassword.tsx" },
           {
