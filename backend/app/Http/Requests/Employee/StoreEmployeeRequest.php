@@ -40,6 +40,7 @@ class StoreEmployeeRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'cpf.unique' => 'Já existe um funcionário cadastrado com este CPF.',
             'role.in' => 'O pré-cadastro aceita apenas os perfis Recepção ou Médico.',
         ];
     }

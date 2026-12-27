@@ -27,4 +27,14 @@ class UpdateDoctorRequest extends FormRequest
             'active' => ['sometimes', 'boolean'],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'crm.unique' => 'Já existe um médico cadastrado com este CRM.',
+        ];
+    }
 }

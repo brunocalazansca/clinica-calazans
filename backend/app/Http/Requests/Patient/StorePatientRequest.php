@@ -25,4 +25,14 @@ class StorePatientRequest extends FormRequest
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'cpf.unique' => 'Já existe um paciente cadastrado com este CPF.',
+        ];
+    }
 }

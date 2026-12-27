@@ -34,6 +34,7 @@ class StoreDoctorRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'crm.unique' => 'Já existe um médico cadastrado com este CRM.',
             'role.in' => 'O pré-cadastro aceita apenas os perfis Recepção ou Médico.',
         ];
     }
