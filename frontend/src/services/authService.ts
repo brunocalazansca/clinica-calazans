@@ -11,6 +11,9 @@ export interface AuthUser {
   roles: string[];
   permissions?: string[];
   has_quick_pin: boolean;
+  active?: boolean;
+  onboarding_completed_at?: string | null;
+  needs_onboarding?: boolean;
 }
 
 const DEMO_PIN_KEY = "calazans_demo_pin";

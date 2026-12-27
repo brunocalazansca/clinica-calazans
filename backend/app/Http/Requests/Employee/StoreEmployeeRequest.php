@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Employee;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreEmployeeRequest extends FormRequest
 {
@@ -21,6 +22,7 @@ class StoreEmployeeRequest extends FormRequest
             'full_name' => ['required', 'string', 'max:255'],
             'cpf' => ['required', 'string', 'max:20', 'unique:employees,cpf'],
             'email' => ['nullable', 'email', 'max:255'],
+            'role' => ['sometimes', 'nullable', 'string', Rule::in(['recepcao', 'medico'])],
             'job_title' => ['sometimes', 'string', 'max:120'],
             'department' => ['sometimes', 'string', 'max:120'],
             'base_salary' => ['required', 'numeric', 'min:0'],
@@ -29,6 +31,16 @@ class StoreEmployeeRequest extends FormRequest
             'expected_clock_out' => ['required', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
             'hire_date' => ['required', 'date'],
             'active' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'role.in' => 'O pré-cadastro aceita apenas os perfis Recepção ou Médico.',
         ];
     }
 }

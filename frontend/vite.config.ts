@@ -28,6 +28,11 @@ export default defineConfig({
           { type: "route", path: "/reviews", file: "Reviews/Reviews.tsx" },
           { type: "route", path: "/login", file: "Login/Login.tsx" },
           { type: "route", path: "/reset-password", file: "ResetPassword/ResetPassword.tsx" },
+          {
+            type: "route",
+            path: "/complete-registration",
+            file: "CompleteRegistration/CompleteRegistration.tsx",
+          },
           { type: "route", path: "/$module", file: "Module/Module.tsx" },
         ],
       },

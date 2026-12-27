@@ -29,6 +29,8 @@ class User extends Authenticatable
         'birth_date',
         'password',
         'quick_pin_hash',
+        'active',
+        'onboarding_completed_at',
     ];
 
     /**
@@ -49,6 +51,8 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'birth_date' => 'date:Y-m-d',
             'password' => 'hashed',
+            'active' => 'boolean',
+            'onboarding_completed_at' => 'datetime',
         ];
     }
 
@@ -82,5 +86,23 @@ class User extends Authenticatable
     public function isStaff(): bool
     {
         return $this->hasAnyRole(['admin', 'recepcao']);
+    }
+
+    public function isActive(): bool
+    {
+        return $this->active !== false;
+    }
+
+    public function needsOnboarding(): bool
+    {
+        if ($this->onboarding_completed_at !== null) {
+            return false;
+        }
+
+        if (! $this->hasAnyRole(['recepcao', 'medico'])) {
+            return false;
+        }
+
+        return empty($this->cpf) || empty($this->phone) || empty($this->quick_pin_hash);
     }
 }

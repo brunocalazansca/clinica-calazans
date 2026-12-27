@@ -8,21 +8,32 @@ import {
   Check,
   CheckCircle2,
   Clock3,
+  Copy,
   Download,
   Eye,
   FileText,
   Filter,
+  Link2,
   Loader2,
   Pencil,
   Plus,
   Search,
   SlidersHorizontal,
   Trash2,
+  UserCheck,
+  UserX,
   X,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/Button/Button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/Dialog/Dialog";
 import { Input } from "@/components/Input/Input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/Popover/Popover";
 import {
@@ -73,7 +84,9 @@ import {
   getLeaveCalendar,
   getModuleRecords,
   punchClock,
+  resendUserActivation,
   saveClinicRecord,
+  updateUserStatus,
 } from "@/lib/api";
 import { maskCpfPreview } from "@/lib/masks";
 import { cn } from "@/lib/utils";
@@ -150,6 +163,12 @@ export function ClinicModule({
   const [detailRow, setDetailRow] = useState<Row | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
   const [rejecting, setRejecting] = useState<Row | null>(null);
+  const [togglingUser, setTogglingUser] = useState<Row | null>(null);
+  const [userActivationModal, setUserActivationModal] = useState<{
+    name: string;
+    email: string;
+    url: string;
+  } | null>(null);
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [showAgendaSlots, setShowAgendaSlots] = useState(false);
@@ -1172,6 +1191,66 @@ export function ClinicModule({
                 });
               }
 
+              if (slug === "usuarios" && data.role === "admin") {
+                const isUserActive = r["active"] !== false;
+                const isPendingActivation =
+                  isUserActive &&
+                  (Boolean(r["needs_onboarding"]) || r["status"] === "Pendente de ativação");
+
+                if (isPendingActivation) {
+                  actions.push({
+                    label: "Gerar / copiar link de ativação",
+                    icon: Link2,
+                    disabled: busyRowId === r.id,
+                    onClick: async (row) => {
+                      setBusyRowId(row.id);
+                      try {
+                        const res = await resendUserActivation(row.id);
+                        setUserActivationModal({
+                          name: String(row["full_name"] ?? row["name"] ?? "Profissional"),
+                          email: res.email,
+                          url: res.activation_url,
+                        });
+                      } catch (e) {
+                        toast.error(
+                          e instanceof Error
+                            ? e.message
+                            : "Não foi possível gerar o link de ativação.",
+                        );
+                      } finally {
+                        setBusyRowId(null);
+                      }
+                    },
+                  });
+                }
+
+                actions.push({
+                  label: isUserActive ? "Desativar acesso" : "Reativar acesso",
+                  icon: isUserActive ? UserX : UserCheck,
+                  destructive: isUserActive,
+                  separatorBefore: true,
+                  disabled: busyRowId === r.id,
+                  onClick: (row) => {
+                    if (isUserActive) {
+                      setTogglingUser(row);
+                    } else {
+                      setBusyRowId(row.id);
+                      void updateUserStatus(row.id, true)
+                        .then(() => {
+                          invalidateClinicTable(query, "user_roles");
+                          toast.success("Acesso do usuário reativado.");
+                        })
+                        .catch((e) =>
+                          toast.error(
+                            e instanceof Error ? e.message : "Não foi possível reativar.",
+                          ),
+                        )
+                        .finally(() => setBusyRowId(null));
+                    }
+                  },
+                });
+              }
+
               if (
                 data.role === "admin" &&
                 [
@@ -1180,7 +1259,6 @@ export function ClinicModule({
                   "funcionarios",
                   "procedimentos",
                   "horarios",
-                  "usuarios",
                   "agenda",
                 ].includes(slug)
               ) {
@@ -1304,6 +1382,82 @@ export function ClinicModule({
           if (rejecting) update.mutate({ r: rejecting, status: "Recusado" });
         }}
       />
+
+      {/* Deactivate User Confirmation */}
+      <ConfirmDialog
+        open={Boolean(togglingUser)}
+        onOpenChange={(v) => !v && setTogglingUser(null)}
+        title="Desativar acesso do usuário?"
+        description={`Ao desativar ${String(togglingUser?.["full_name"] ?? togglingUser?.["name"] ?? "este usuário")}, todas as sessões ativas serão encerradas imediatamente e novos logins serão bloqueados.`}
+        confirmLabel="Desativar acesso"
+        destructive
+        loading={Boolean(togglingUser && busyRowId === togglingUser.id)}
+        onConfirm={async () => {
+          if (!togglingUser) return;
+          setBusyRowId(togglingUser.id);
+          try {
+            await updateUserStatus(togglingUser.id, false);
+            invalidateClinicTable(query, "user_roles");
+            toast.success("Acesso do usuário desativado e sessões revogadas.");
+            setTogglingUser(null);
+          } catch (e) {
+            toast.error(e instanceof Error ? e.message : "Não foi possível desativar o acesso.");
+          } finally {
+            setBusyRowId(null);
+          }
+        }}
+      />
+
+      {/* Resend Activation Link Modal */}
+      <Dialog
+        open={Boolean(userActivationModal)}
+        onOpenChange={(open) => !open && setUserActivationModal(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Link2 className="h-4 w-4 text-primary" />
+              Link de ativação (48h)
+            </DialogTitle>
+            <DialogDescription>
+              Envie este link para <strong>{userActivationModal?.name}</strong> finalizar o cadastro
+              com senha, ou oriente o acesso direto com Google usando{" "}
+              <strong>{userActivationModal?.email}</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3 pt-2">
+            <Input
+              readOnly
+              value={userActivationModal?.url ?? ""}
+              onFocus={(e) => e.target.select()}
+            />
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setUserActivationModal(null)}
+              >
+                Fechar
+              </Button>
+              <Button
+                type="button"
+                onClick={async () => {
+                  if (!userActivationModal?.url) return;
+                  try {
+                    await navigator.clipboard.writeText(userActivationModal.url);
+                    toast.success("Link de ativação copiado!");
+                  } catch {
+                    toast.info("Selecione e copie o link manualmente.");
+                  }
+                }}
+              >
+                <Copy className="h-4 w-4" />
+                Copiar link
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </motion.div>
   );
 }
@@ -1617,6 +1771,22 @@ function buildColumns(slug: string, data: ReturnType<typeof useClinic>): DataCol
           key: "role",
           label: "Perfil",
           render: (r) => <StatusBadge value={getRoleLabel(String(r["role"] ?? ""))} tone="info" />,
+        },
+        {
+          key: "status",
+          label: "Status",
+          render: (r) => (
+            <StatusBadge
+              value={
+                r["status"] ??
+                (r["active"] === false
+                  ? "Desativado"
+                  : r["needs_onboarding"]
+                    ? "Pendente de ativação"
+                    : "Ativo")
+              }
+            />
+          ),
         },
       ];
   }

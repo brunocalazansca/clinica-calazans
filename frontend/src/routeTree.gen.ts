@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/Root/Root'
 import { Route as IndexIndexRouteImport } from './routes/Index/Index'
 import { Route as ModuleModuleRouteImport } from './routes/Module/Module'
 import { Route as ClinicalDocumentsClinicalDocumentsRouteImport } from './routes/ClinicalDocuments/ClinicalDocuments'
+import { Route as CompleteRegistrationCompleteRegistrationRouteImport } from './routes/CompleteRegistration/CompleteRegistration'
 import { Route as LoginLoginRouteImport } from './routes/Login/Login'
 import { Route as ProtocolsProtocolsRouteImport } from './routes/Protocols/Protocols'
 import { Route as QueueQueueRouteImport } from './routes/Queue/Queue'
@@ -33,6 +34,12 @@ const ClinicalDocumentsClinicalDocumentsRoute =
   ClinicalDocumentsClinicalDocumentsRouteImport.update({
     id: '/clinical-documents',
     path: '/clinical-documents',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const CompleteRegistrationCompleteRegistrationRoute =
+  CompleteRegistrationCompleteRegistrationRouteImport.update({
+    id: '/complete-registration',
+    path: '/complete-registration',
     getParentRoute: () => rootRouteImport,
   } as any)
 const LoginLoginRoute = LoginLoginRouteImport.update({
@@ -71,6 +78,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexIndexRoute
   '/$module': typeof ModuleModuleRoute
   '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
+  '/complete-registration': typeof CompleteRegistrationCompleteRegistrationRoute
   '/login': typeof LoginLoginRoute
   '/protocols': typeof ProtocolsProtocolsRoute
   '/queue': typeof QueueQueueRoute
@@ -82,6 +90,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexIndexRoute
   '/$module': typeof ModuleModuleRoute
   '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
+  '/complete-registration': typeof CompleteRegistrationCompleteRegistrationRoute
   '/login': typeof LoginLoginRoute
   '/protocols': typeof ProtocolsProtocolsRoute
   '/queue': typeof QueueQueueRoute
@@ -94,6 +103,7 @@ export interface FileRoutesById {
   '/': typeof IndexIndexRoute
   '/$module': typeof ModuleModuleRoute
   '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
+  '/complete-registration': typeof CompleteRegistrationCompleteRegistrationRoute
   '/login': typeof LoginLoginRoute
   '/protocols': typeof ProtocolsProtocolsRoute
   '/queue': typeof QueueQueueRoute
@@ -107,6 +117,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$module'
     | '/clinical-documents'
+    | '/complete-registration'
     | '/login'
     | '/protocols'
     | '/queue'
@@ -118,6 +129,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$module'
     | '/clinical-documents'
+    | '/complete-registration'
     | '/login'
     | '/protocols'
     | '/queue'
@@ -129,6 +141,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$module'
     | '/clinical-documents'
+    | '/complete-registration'
     | '/login'
     | '/protocols'
     | '/queue'
@@ -141,6 +154,7 @@ export interface RootRouteChildren {
   IndexIndexRoute: typeof IndexIndexRoute
   ModuleModuleRoute: typeof ModuleModuleRoute
   ClinicalDocumentsClinicalDocumentsRoute: typeof ClinicalDocumentsClinicalDocumentsRoute
+  CompleteRegistrationCompleteRegistrationRoute: typeof CompleteRegistrationCompleteRegistrationRoute
   LoginLoginRoute: typeof LoginLoginRoute
   ProtocolsProtocolsRoute: typeof ProtocolsProtocolsRoute
   QueueQueueRoute: typeof QueueQueueRoute
@@ -170,6 +184,13 @@ declare module '@tanstack/react-router' {
       path: '/clinical-documents'
       fullPath: '/clinical-documents'
       preLoaderRoute: typeof ClinicalDocumentsClinicalDocumentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/complete-registration': {
+      id: '/complete-registration'
+      path: '/complete-registration'
+      fullPath: '/complete-registration'
+      preLoaderRoute: typeof CompleteRegistrationCompleteRegistrationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -222,6 +243,8 @@ const rootRouteChildren: RootRouteChildren = {
   ModuleModuleRoute: ModuleModuleRoute,
   ClinicalDocumentsClinicalDocumentsRoute:
     ClinicalDocumentsClinicalDocumentsRoute,
+  CompleteRegistrationCompleteRegistrationRoute:
+    CompleteRegistrationCompleteRegistrationRoute,
   LoginLoginRoute: LoginLoginRoute,
   ProtocolsProtocolsRoute: ProtocolsProtocolsRoute,
   QueueQueueRoute: QueueQueueRoute,

@@ -29,6 +29,14 @@ class EmployeeResource extends JsonResource
             'expected_clock_out' => $this->expected_clock_out,
             'hire_date' => $this->hire_date?->toDateString(),
             'active' => (bool) $this->active,
+            'activation_url' => $this->when(
+                $this->getAttribute('activation_url') !== null,
+                fn () => $this->getAttribute('activation_url'),
+            ),
+            'activation_expires_at' => $this->when(
+                $this->getAttribute('activation_expires_at') !== null,
+                fn () => $this->getAttribute('activation_expires_at'),
+            ),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

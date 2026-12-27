@@ -16,6 +16,9 @@ export interface SessionUser {
   roles: string[];
   permissions?: string[];
   has_quick_pin: boolean;
+  active?: boolean;
+  onboarding_completed_at?: string | null;
+  needs_onboarding?: boolean;
 }
 
 type AuthEvent = "SIGNED_IN" | "SIGNED_OUT" | "USER_UPDATED";
@@ -151,13 +154,22 @@ export async function getSession(): Promise<{ token: string } | null> {
 }
 
 export async function signInWithPassword(email: string, password: string) {
-  const res = await apiFetch<ApiEnvelope<{ user: SessionUser; token: string }>>("/auth/login", {
+  const res = await apiFetch<
+    ApiEnvelope<{
+      user: SessionUser;
+      token?: string;
+      first_access_required?: boolean;
+      activation_token?: string;
+    }>
+  >("/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
-  setAuthToken(res.data.token);
-  setCachedAuthUser(res.data.user);
-  emitAuthEvent("SIGNED_IN", res.data.user);
+  if (res.data.token) {
+    setAuthToken(res.data.token);
+    setCachedAuthUser(res.data.user);
+    emitAuthEvent("SIGNED_IN", res.data.user);
+  }
   return res.data;
 }
 
@@ -206,6 +218,60 @@ export async function updatePassword(password: string, token?: string, email?: s
       ...(email ? { email } : {}),
     }),
   });
+}
+
+export async function completeRegistration(payload: {
+  email?: string;
+  token?: string;
+  password?: string;
+  password_confirmation?: string;
+  cpf: string;
+  phone: string;
+  quick_pin: string;
+}): Promise<{ user: SessionUser; token?: string }> {
+  const res = await apiFetch<ApiEnvelope<{ user: SessionUser; token?: string }>>(
+    "/auth/complete-registration",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+  if (res.data.token) {
+    setAuthToken(res.data.token);
+  }
+  setCachedAuthUser(res.data.user);
+  emitAuthEvent("USER_UPDATED", res.data.user);
+  return res.data;
+}
+
+export async function updateUserStatus(userId: string, active: boolean): Promise<SessionUser> {
+  const res = await apiFetch<ApiEnvelope<SessionUser>>(
+    `/users/${encodeURIComponent(userId)}/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ active }),
+    },
+  );
+  return res.data;
+}
+
+export async function resendUserActivation(userId: string): Promise<{
+  user_id: number;
+  email: string;
+  activation_url: string;
+  expires_at: string;
+}> {
+  const res = await apiFetch<
+    ApiEnvelope<{
+      user_id: number;
+      email: string;
+      activation_url: string;
+      expires_at: string;
+    }>
+  >(`/users/${encodeURIComponent(userId)}/resend-activation`, {
+    method: "POST",
+  });
+  return res.data;
 }
 
 export async function signInWithOAuth(provider: string) {
@@ -292,6 +358,7 @@ export function buildClinicSessionFromUser(me: SessionUser): ClinicData {
     role: me.role || "paciente",
     name: me.name,
     userId: String(me.id),
+    needsOnboarding: Boolean(me.needs_onboarding),
     rows: buildEmptyClinicRows(),
   };
 }

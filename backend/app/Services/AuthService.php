@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Patient;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -14,6 +15,9 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 
 class AuthService
 {
+    public function __construct(
+        private readonly UserOnboardingService $onboarding,
+    ) {}
     /**
      * @param  array{name: string, email: string, password: string, cpf?: string|null, phone?: string|null}  $data
      * @return array{user: User, token: string}
@@ -30,10 +34,12 @@ class AuthService
 
             $user = User::create([
                 'name' => $data['name'],
-                'email' => $data['email'],
+                'email' => strtolower(trim($data['email'])),
                 'password' => $data['password'],
                 'cpf' => $cpf,
                 'phone' => $phone,
+                'active' => true,
+                'onboarding_completed_at' => now(),
             ]);
 
             // Public signups always receive only the 'paciente' role to prevent privilege escalation.
@@ -54,13 +60,35 @@ class AuthService
     }
 
     /**
-     * @return array{user: User, token: string}
+     * @return array{user: User, token?: string, first_access_required?: bool, activation_token?: string}
      */
     public function login(string $email, string $password): array
     {
-        $user = User::where('email', $email)->first();
+        $user = User::with(['roles.permissions', 'permissions'])
+            ->whereRaw('LOWER(email) = ?', [strtolower(trim($email))])
+            ->first();
 
-        if (! $user || ! Hash::check($password, $user->password)) {
+        if (! $user) {
+            throw ValidationException::withMessages([
+                'email' => ['E-mail ou senha incorretos.'],
+            ]);
+        }
+
+        if (! $user->isActive()) {
+            throw new AuthorizationException('Sua conta está desativada. Entre em contato com a administração.');
+        }
+
+        if ($user->password === null || $user->password === '') {
+            $invite = $this->onboarding->issueActivationLink($user);
+
+            return [
+                'user' => $user,
+                'first_access_required' => true,
+                'activation_token' => $invite['activation_token'],
+            ];
+        }
+
+        if (! Hash::check($password, $user->password)) {
             throw ValidationException::withMessages([
                 'email' => ['E-mail ou senha incorretos.'],
             ]);
@@ -69,7 +97,7 @@ class AuthService
         $token = $user->createToken('spa-auth')->plainTextToken;
 
         return [
-            'user' => $user->load(['roles.permissions', 'permissions']),
+            'user' => $user,
             'token' => $token,
         ];
     }
@@ -83,7 +111,7 @@ class AuthService
     }
 
     /**
-     * @return array{user: User, token: string}
+     * @return array{user: User, token: string, needs_onboarding: bool}
      */
     public function googleCallback(): array
     {
@@ -91,35 +119,55 @@ class AuthService
         $driver = Socialite::driver('google');
         $socialUser = $driver->stateless()->user();
 
-        $user = User::where('google_id', $socialUser->getId())
-            ->orWhere('email', $socialUser->getEmail())
+        $socialEmail = strtolower(trim((string) $socialUser->getEmail()));
+
+        $user = User::with('roles')
+            ->where('google_id', $socialUser->getId())
+            ->orWhereRaw('LOWER(email) = ?', [$socialEmail])
             ->first();
+
+        if ($user && ! $user->isActive()) {
+            throw new AuthorizationException('Sua conta está desativada. Entre em contato com a administração.');
+        }
 
         if (! $user) {
             $user = User::create([
                 'name' => $socialUser->getName() ?: ($socialUser->getNickname() ?: 'Paciente'),
-                'email' => (string) $socialUser->getEmail(),
+                'email' => $socialEmail,
                 'google_id' => $socialUser->getId(),
                 'email_verified_at' => now(),
                 'password' => Str::random(32),
+                'active' => true,
+                'onboarding_completed_at' => now(),
             ]);
 
             Role::firstOrCreate(['name' => 'paciente', 'guard_name' => 'web']);
             $user->assignRole('paciente');
             $this->ensurePatientProfile($user);
-        } elseif (! $user->google_id) {
-            $user->update(['google_id' => $socialUser->getId()]);
+        } else {
+            $updates = [];
+            if (! $user->google_id) {
+                $updates['google_id'] = $socialUser->getId();
+            }
+            if (! $user->email_verified_at) {
+                $updates['email_verified_at'] = now();
+            }
+            if ($updates !== []) {
+                $user->update($updates);
+            }
         }
 
-        if ($user->hasRole('paciente')) {
+        if ($user->hasRole('paciente') && ! $user->hasAnyRole(['admin', 'recepcao', 'medico'])) {
             $this->ensurePatientProfile($user);
         }
 
+        $user->load(['roles.permissions', 'permissions']);
         $token = $user->createToken('google-oauth')->plainTextToken;
 
         return [
-            'user' => $user->load(['roles.permissions', 'permissions']),
+            'user' => $user,
             'token' => $token,
+            'needs_onboarding' => $user->needsOnboarding(),
         ];
     }
 

@@ -26,6 +26,9 @@ class UserResource extends JsonResource
             'roles' => $this->getRoleNames()->values()->all(),
             'permissions' => $this->getAllPermissions()->pluck('name')->values()->all(),
             'has_quick_pin' => ! empty($this->quick_pin_hash),
+            'active' => $this->isActive(),
+            'onboarding_completed_at' => $this->onboarding_completed_at?->toIso8601String(),
+            'needs_onboarding' => $this->needsOnboarding(),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

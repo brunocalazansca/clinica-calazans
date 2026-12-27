@@ -23,6 +23,7 @@ export type ClinicData = {
   role: string;
   name: string;
   userId: string;
+  needsOnboarding?: boolean;
   rows: Record<Table, Row[]>;
   metrics?: {
     finance: Row[];

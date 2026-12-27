@@ -24,6 +24,7 @@ function resolveStatusTone(value: string): StatusTone {
     [
       "Pendente",
       "pendente",
+      "Pendente de ativação",
       "Em análise",
       "Solicitado",
       "Aguardando",
@@ -54,6 +55,7 @@ function resolveStatusTone(value: string): StatusTone {
       "Recusado",
       "Cancelado",
       "Inativo",
+      "Desativado",
       "Divergência",
       "Bloqueado",
       "Ausente",

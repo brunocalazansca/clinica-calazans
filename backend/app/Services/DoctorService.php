@@ -6,11 +6,13 @@ use App\Models\Doctor;
 use App\Models\User;
 use App\Repositories\Contracts\DoctorRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 class DoctorService
 {
     public function __construct(
         private readonly DoctorRepositoryInterface $doctors,
+        private readonly UserOnboardingService $onboarding,
     ) {}
 
     /**
@@ -30,7 +32,7 @@ class DoctorService
 
     public function find(string $id): Doctor
     {
-        return $this->doctors->findOrFail($id);
+        return $this->doctors->findOrFail($id)->load('user');
     }
 
     /**
@@ -38,7 +40,39 @@ class DoctorService
      */
     public function create(array $data): Doctor
     {
-        return $this->doctors->create($data);
+        return DB::transaction(function () use ($data): Doctor {
+            $email = isset($data['email']) && trim((string) $data['email']) !== ''
+                ? trim((string) $data['email'])
+                : null;
+            $role = isset($data['role']) && trim((string) $data['role']) !== ''
+                ? trim((string) $data['role'])
+                : 'medico';
+
+            unset($data['email'], $data['role']);
+
+            $activationUrl = null;
+            $activationExpiresAt = null;
+
+            if (empty($data['user_id']) && $email !== null) {
+                $invite = $this->onboarding->preRegisterProfessional(
+                    name: (string) $data['full_name'],
+                    email: $email,
+                    role: $role,
+                );
+                $data['user_id'] = $invite['user']->id;
+                $activationUrl = $invite['activation_url'];
+                $activationExpiresAt = $invite['expires_at'];
+            }
+
+            $doctor = $this->doctors->create($data)->load('user');
+
+            if ($activationUrl !== null) {
+                $doctor->setAttribute('activation_url', $activationUrl);
+                $doctor->setAttribute('activation_expires_at', $activationExpiresAt);
+            }
+
+            return $doctor;
+        });
     }
 
     /**

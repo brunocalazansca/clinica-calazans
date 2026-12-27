@@ -145,6 +145,19 @@ export const fieldMap: Record<string, Field[]> = {
       placeholder: "Ex.: Ultrassonografia",
       required: true,
     },
+    {
+      key: "email",
+      label: "E-mail de acesso",
+      section: "Pré-cadastro de acesso",
+      placeholder: "medico@calazans.med.br",
+      type: "email",
+    },
+    {
+      key: "role",
+      label: "Perfil inicial",
+      section: "Pré-cadastro de acesso",
+      options: ["medico", "recepcao"],
+    },
     { key: "active", label: "Médico ativo", section: "Acesso", type: "switch" },
   ],
   agenda: [
@@ -327,10 +340,16 @@ export const fieldMap: Record<string, Field[]> = {
     },
     {
       key: "email",
-      label: "E-mail",
-      section: "Dados pessoais",
+      label: "E-mail de acesso",
+      section: "Pré-cadastro de acesso",
       placeholder: "colaborador@calazans.med.br",
       type: "email",
+    },
+    {
+      key: "role",
+      label: "Perfil inicial",
+      section: "Pré-cadastro de acesso",
+      options: ["recepcao", "medico"],
     },
     {
       key: "base_salary",
@@ -489,12 +508,15 @@ export function RecordForm({
   const fields = (fieldMap[slug ?? ""] ?? []).filter(
     (f) =>
       !(slug === "agenda" && data.role === "paciente" && f.key === "status") &&
-      !((slug === "folgas" || slug === "vales") && !canManageEmployees && f.key === "employee_id"),
+      !((slug === "folgas" || slug === "vales") && !canManageEmployees && f.key === "employee_id") &&
+      !((slug === "funcionarios" || slug === "medicos") && Boolean(record) && f.key === "role") &&
+      !(slug === "medicos" && Boolean(record) && f.key === "email"),
   );
 
   useEffect(() => {
     const defaults: Record<string, string | number | boolean | null> = {
       status: slug === "agenda" ? "Solicitado" : slug === "resultados" ? "Em análise" : "Pendente",
+      role: slug === "medicos" ? "medico" : slug === "funcionarios" ? "recepcao" : "recepcao",
       payment_method: "Dinheiro",
       financial_category: "Laboratorial",
       category: "Laboratorial",
@@ -689,6 +711,9 @@ export function RecordForm({
         const module = modules.find((m) => m.slug === slug);
         if (module) {
           invalidateClinicTable(query, module.table);
+          if (slug === "funcionarios" || slug === "medicos") {
+            invalidateClinicTable(query, "user_roles");
+          }
         }
         if (slug === "usuarios" && selectedUserId === data.userId) {
           setCachedAuthUser(null);

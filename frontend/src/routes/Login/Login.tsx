@@ -73,12 +73,16 @@ function LoginPage() {
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     const oauthToken = hashParams.get("token");
     const oauthError = hashParams.get("oauth_error");
+    const needsOnboarding = hashParams.get("needs_onboarding") === "1";
 
     if (oauthToken) {
       setAuthToken(oauthToken);
       window.history.replaceState(null, "", window.location.pathname);
       query.clear();
-      void navigate({ to: "/", replace: true });
+      void navigate({
+        to: needsOnboarding ? "/complete-registration" : "/",
+        replace: true,
+      });
       return;
     }
 
@@ -120,6 +124,17 @@ function LoginPage() {
         }
       } else {
         const data = await signInWithPassword(email, password);
+        if (data.first_access_required && data.activation_token) {
+          await navigate({
+            to: "/complete-registration",
+            search: {
+              email: data.user.email,
+              token: data.activation_token,
+            },
+            replace: true,
+          });
+          return;
+        }
         query.clear();
         query.setQueryData(["clinic"], buildClinicSessionFromUser(data.user));
         await navigate({ to: "/", replace: true });

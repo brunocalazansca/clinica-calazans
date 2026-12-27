@@ -6,11 +6,13 @@ use App\Models\Employee;
 use App\Models\User;
 use App\Repositories\Contracts\EmployeeRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 class EmployeeService
 {
     public function __construct(
         private readonly EmployeeRepositoryInterface $employees,
+        private readonly UserOnboardingService $onboarding,
     ) {}
 
     /**
@@ -36,16 +38,45 @@ class EmployeeService
      */
     public function create(array $data): Employee
     {
-        $payload = array_merge([
-            'job_title' => 'Recepcionista',
-            'department' => 'Recepção',
-            'daily_hours_target' => 8,
-            'expected_lunch_out' => '12:00',
-            'expected_clock_out' => '18:00',
-            'active' => true,
-        ], $data);
+        return DB::transaction(function () use ($data): Employee {
+            $role = isset($data['role']) && trim((string) $data['role']) !== ''
+                ? trim((string) $data['role'])
+                : 'recepcao';
+            unset($data['role']);
 
-        return $this->employees->create($payload);
+            $activationUrl = null;
+            $activationExpiresAt = null;
+
+            if (empty($data['user_id']) && ! empty($data['email'])) {
+                $invite = $this->onboarding->preRegisterProfessional(
+                    name: (string) $data['full_name'],
+                    email: (string) $data['email'],
+                    role: $role,
+                    cpf: isset($data['cpf']) ? (string) $data['cpf'] : null,
+                );
+                $data['user_id'] = $invite['user']->id;
+                $activationUrl = $invite['activation_url'];
+                $activationExpiresAt = $invite['expires_at'];
+            }
+
+            $payload = array_merge([
+                'job_title' => 'Recepcionista',
+                'department' => 'Recepção',
+                'daily_hours_target' => 8,
+                'expected_lunch_out' => '12:00',
+                'expected_clock_out' => '18:00',
+                'active' => true,
+            ], $data);
+
+            $employee = $this->employees->create($payload);
+
+            if ($activationUrl !== null) {
+                $employee->setAttribute('activation_url', $activationUrl);
+                $employee->setAttribute('activation_expires_at', $activationExpiresAt);
+            }
+
+            return $employee;
+        });
     }
 
     /**
