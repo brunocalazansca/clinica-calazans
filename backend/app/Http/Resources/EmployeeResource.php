@@ -29,6 +29,12 @@ class EmployeeResource extends JsonResource
             'expected_clock_out' => $this->expected_clock_out,
             'hire_date' => $this->hire_date?->toDateString(),
             'active' => (bool) $this->active,
+            'needs_onboarding' => $this->relationLoaded('user') && $this->user !== null
+                ? $this->user->needsOnboarding()
+                : false,
+            'onboarding_completed_at' => $this->relationLoaded('user')
+                ? $this->user?->onboarding_completed_at?->toIso8601String()
+                : null,
             'activation_url' => $this->when(
                 $this->getAttribute('activation_url') !== null,
                 fn () => $this->getAttribute('activation_url'),

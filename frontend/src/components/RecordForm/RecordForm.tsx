@@ -30,6 +30,7 @@ import { Textarea } from "@/components/Textarea/Textarea";
 import { Switch } from "@/components/Switch/Switch";
 import { ClockDisplay } from "@/components/ClockDisplay/ClockDisplay";
 import { ConfirmDialog } from "@/components/ConfirmDialog/ConfirmDialog";
+import type { PatientPortalCredentialsInfo } from "@/components/PatientPortalCredentialsDialog/PatientPortalCredentialsDialog";
 import { invalidateClinicTable, useClinic, useLookupTable } from "@/lib/clinic-query";
 import { getRoleLabel, hasCapability } from "@/lib/permissions";
 import {
@@ -151,12 +152,6 @@ export const fieldMap: Record<string, Field[]> = {
       section: "Pré-cadastro de acesso",
       placeholder: "medico@calazans.med.br",
       type: "email",
-    },
-    {
-      key: "role",
-      label: "Perfil inicial",
-      section: "Pré-cadastro de acesso",
-      options: ["medico", "recepcao"],
     },
     { key: "active", label: "Médico ativo", section: "Acesso", type: "switch" },
   ],
@@ -346,12 +341,6 @@ export const fieldMap: Record<string, Field[]> = {
       type: "email",
     },
     {
-      key: "role",
-      label: "Perfil inicial",
-      section: "Pré-cadastro de acesso",
-      options: ["recepcao", "medico"],
-    },
-    {
       key: "base_salary",
       label: "Salário base",
       section: "Contrato e remuneração",
@@ -484,16 +473,43 @@ export const fieldMap: Record<string, Field[]> = {
   ],
 };
 
+function generateDemoPatientCredentials(fullName: string): {
+  username: string;
+  password: string;
+} {
+  const tokens = fullName
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .split(/\s+/)
+    .map((p) => p.replace(/[^a-z0-9]/g, ""))
+    .filter(Boolean);
+  const username =
+    tokens.length === 0
+      ? "paciente"
+      : tokens.length === 1
+        ? tokens[0]!
+        : `${tokens[0]}.${tokens[tokens.length - 1]}`;
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let password = "";
+  for (let i = 0; i < 8; i++) {
+    password += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return { username, password };
+}
+
 export function RecordForm({
   slug,
   onClose,
   record,
   initialValues,
+  onPatientCreated,
 }: {
   slug: string | null;
   onClose: () => void;
   record?: Row | undefined;
   initialValues?: Record<string, string | number | boolean | null> | undefined;
+  onPatientCreated?: ((info: PatientPortalCredentialsInfo) => void) | undefined;
 }) {
   const data = useClinic();
   const query = useQueryClient();
@@ -622,6 +638,12 @@ export function RecordForm({
         payload["job_title"] = String(record?.["job_title"] ?? "Recepcionista");
         payload["department"] = "Recepção";
         payload["daily_hours_target"] = 8;
+        if (!record && payload["email"]) {
+          payload["role"] = "recepcao";
+        }
+      }
+      if (slug === "medicos" && !record && payload["email"]) {
+        payload["role"] = "medico";
       }
       if (slug === "folgas" && ultrasoundBlocked) {
         throw new Error(
@@ -646,6 +668,11 @@ export function RecordForm({
 
       if (data.demo) {
         const row = { ...payload, id: record?.id ?? crypto.randomUUID() } as Row;
+        let demoCreds: { username: string; password: string } | undefined;
+        if (slug === "pacientes" && !record) {
+          demoCreds = generateDemoPatientCredentials(String(payload["full_name"] ?? "Paciente"));
+          row["username"] = demoCreds.username;
+        }
         if (slug === "caixa") {
           if (data.rows.cash_closings.some((c) => c["closing_date"] === payload["closing_date"])) {
             throw new Error("O caixa desta data já foi fechado.");
@@ -696,17 +723,27 @@ export function RecordForm({
               }
             : old,
         );
-        return;
+        return { row, portalCredentials: demoCreds };
       }
 
-      await saveClinicRecord({
+      const savedRow = await saveClinicRecord({
         table: module.table,
         values: payload,
         file: slug === "resultados" ? file : null,
         ...(record ? { id: record.id } : {}),
       });
+      const rawCreds = (savedRow as unknown as Record<string, unknown>)["portal_credentials"] as
+        | { username?: string; password?: string }
+        | undefined;
+      return {
+        row: savedRow,
+        portalCredentials:
+          rawCreds?.username && rawCreds?.password
+            ? { username: rawCreds.username, password: rawCreds.password }
+            : undefined,
+      };
     },
-    onSuccess: () => {
+    onSuccess: (saved) => {
       if (!data.demo) {
         const module = modules.find((m) => m.slug === slug);
         if (module) {
@@ -727,6 +764,18 @@ export function RecordForm({
             ? "Fechamento de caixa concluído com sucesso."
             : "Registro salvo com sucesso.",
       );
+      if (slug === "pacientes" && !record && saved?.portalCredentials) {
+        onPatientCreated?.({
+          patientName: String(saved.row["full_name"] ?? values["full_name"] ?? "Paciente"),
+          patientCpf: saved.row["cpf"]
+            ? String(saved.row["cpf"])
+            : values["cpf"]
+              ? String(values["cpf"])
+              : null,
+          username: saved.portalCredentials.username,
+          password: saved.portalCredentials.password,
+        });
+      }
       setConfirmCashClose(false);
       onClose();
     },

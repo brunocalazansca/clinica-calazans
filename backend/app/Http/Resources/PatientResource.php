@@ -18,11 +18,16 @@ class PatientResource extends JsonResource
         return [
             'id' => $this->id,
             'user_id' => $this->user_id,
+            'username' => $this->user?->username,
             'full_name' => $this->full_name,
             'cpf' => $this->cpf,
             'birth_date' => $this->birth_date?->toDateString(),
             'phone' => $this->phone,
             'email' => $this->email,
+            'portal_credentials' => $this->when(
+                $this->getAttribute('portal_credentials') !== null,
+                fn () => $this->getAttribute('portal_credentials'),
+            ),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

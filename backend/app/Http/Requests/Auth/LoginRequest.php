@@ -17,8 +17,16 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email'],
+            'identifier' => ['required_without:email', 'nullable', 'string', 'max:255'],
+            'email' => ['required_without:identifier', 'nullable', 'string', 'max:255'],
             'password' => ['required', 'string', 'min:6'],
         ];
+    }
+
+    public function loginIdentifier(): string
+    {
+        $validated = $this->validated();
+
+        return trim((string) ($validated['identifier'] ?? $validated['email'] ?? ''));
     }
 }

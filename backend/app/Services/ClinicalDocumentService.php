@@ -31,7 +31,7 @@ class ClinicalDocumentService
         /** @var ClinicalDocument $document */
         $document = $this->documents->findOrFail($id);
 
-        return $document->load(['patient', 'doctor', 'visit', 'creator', 'reviews.reviewer', 'corrections.requester']);
+        return $document->load(['patient.user', 'doctor', 'visit', 'creator', 'reviews.reviewer', 'corrections.requester']);
     }
 
     /**
@@ -126,6 +126,7 @@ class ClinicalDocumentService
                 'full_name' => $document->patient?->full_name,
                 'cpf' => $document->patient?->cpf,
                 'birth_date' => $document->patient?->birth_date?->toDateString(),
+                'username' => $document->patient?->user?->username,
             ],
             'doctor' => [
                 'id' => $document->doctor?->id,

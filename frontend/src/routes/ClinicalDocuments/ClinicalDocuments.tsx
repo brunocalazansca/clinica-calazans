@@ -202,6 +202,15 @@ function ClinicalDocumentsPage() {
         doctorName: String(selectedDoctor?.["full_name"] ?? "Médico Responsável"),
         doctorCrm: selectedDoctor?.["crm"] ? String(selectedDoctor["crm"]) : null,
         doctorSpecialty: selectedDoctor?.["specialty"] ? String(selectedDoctor["specialty"]) : null,
+        ...(docType === "solicitacao_exame"
+          ? {
+              portalAccess: {
+                username: selectedPatient?.["username"]
+                  ? String(selectedPatient["username"])
+                  : null,
+              },
+            }
+          : {}),
       });
       toast.success("PDF gerado com cabeçalho da clínica e assinatura médica.");
     } catch (err) {
@@ -224,6 +233,13 @@ function ClinicalDocumentsPage() {
         doctorName: payload.doctor.full_name ?? "Médico",
         doctorCrm: payload.doctor.crm ?? null,
         doctorSpecialty: payload.doctor.specialty ?? null,
+        ...(payload.document.type === "solicitacao_exame"
+          ? {
+              portalAccess: {
+                username: payload.patient.username ?? null,
+              },
+            }
+          : {}),
       });
       toast.success("PDF do documento emitido baixado.");
     } catch (err) {

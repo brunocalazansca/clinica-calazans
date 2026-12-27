@@ -77,4 +77,11 @@ class PatientController extends Controller
 
         return ApiResponse::success(null, 'Paciente excluído com sucesso.');
     }
+
+    public function resetPortalPassword(string $patient): JsonResponse
+    {
+        $credentials = $this->patients->resetPortalPassword($patient);
+
+        return ApiResponse::success($credentials, 'Nova senha do portal gerada com sucesso.');
+    }
 }

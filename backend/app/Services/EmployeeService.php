@@ -30,7 +30,7 @@ class EmployeeService
 
     public function find(string $id): Employee
     {
-        return $this->employees->findOrFail($id);
+        return $this->employees->findOrFail($id)->load('user.roles');
     }
 
     /**
@@ -68,7 +68,7 @@ class EmployeeService
                 'active' => true,
             ], $data);
 
-            $employee = $this->employees->create($payload);
+            $employee = $this->employees->create($payload)->load('user.roles');
 
             if ($activationUrl !== null) {
                 $employee->setAttribute('activation_url', $activationUrl);

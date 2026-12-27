@@ -21,7 +21,7 @@ class StoreDoctorRequest extends FormRequest
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
             'full_name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
-            'role' => ['sometimes', 'nullable', 'string', Rule::in(['recepcao', 'medico'])],
+            'role' => ['sometimes', 'nullable', 'string', Rule::in(['medico'])],
             'crm' => ['required', 'string', 'max:40', 'unique:doctors,crm'],
             'specialty' => ['required', 'string', 'max:150'],
             'active' => ['sometimes', 'boolean'],

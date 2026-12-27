@@ -18,12 +18,15 @@ class PatientRepository extends EloquentBaseRepository implements PatientReposit
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
+        $query->with('user');
+
         if (! empty($filters['q'])) {
             $term = '%'.strtolower((string) $filters['q']).'%';
             $query->where(function (Builder $q) use ($term): void {
                 $q->whereRaw('LOWER(full_name) LIKE ?', [$term])
                     ->orWhereRaw('LOWER(cpf) LIKE ?', [$term])
-                    ->orWhereRaw('LOWER(COALESCE(email, \'\')) LIKE ?', [$term]);
+                    ->orWhereRaw("LOWER(COALESCE(email, '')) LIKE ?", [$term])
+                    ->orWhereHas('user', fn (Builder $u) => $u->whereRaw("LOWER(COALESCE(username, '')) LIKE ?", [$term]));
             });
         }
 

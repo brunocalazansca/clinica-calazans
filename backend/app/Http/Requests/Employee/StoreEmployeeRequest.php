@@ -22,7 +22,7 @@ class StoreEmployeeRequest extends FormRequest
             'full_name' => ['required', 'string', 'max:255'],
             'cpf' => ['required', 'string', 'max:20', 'unique:employees,cpf'],
             'email' => ['nullable', 'email', 'max:255'],
-            'role' => ['sometimes', 'nullable', 'string', Rule::in(['recepcao', 'medico'])],
+            'role' => ['sometimes', 'nullable', 'string', Rule::in(['recepcao'])],
             'job_title' => ['sometimes', 'string', 'max:120'],
             'department' => ['sometimes', 'string', 'max:120'],
             'base_salary' => ['required', 'numeric', 'min:0'],

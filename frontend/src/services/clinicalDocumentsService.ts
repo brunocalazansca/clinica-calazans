@@ -47,6 +47,7 @@ export interface ClinicalDocumentPdfPayload {
     full_name?: string | null;
     cpf?: string | null;
     birth_date?: string | null;
+    username?: string | null;
   };
   doctor: {
     id?: string | null;

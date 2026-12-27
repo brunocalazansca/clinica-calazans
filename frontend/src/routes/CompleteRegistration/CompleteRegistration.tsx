@@ -120,6 +120,10 @@ function CompleteRegistrationPage() {
       );
 
       queryClient.setQueryData(["clinic"], buildClinicSessionFromUser(res.user));
+      void queryClient.invalidateQueries({ queryKey: ["records", "doctors"] });
+      void queryClient.invalidateQueries({ queryKey: ["records", "employees"] });
+      void queryClient.invalidateQueries({ queryKey: ["lookup", "doctors"] });
+      void queryClient.invalidateQueries({ queryKey: ["lookup", "employees"] });
       toast.success("Cadastro finalizado com sucesso! Bem-vindo(a).");
       await navigate({ ...getDefaultRouteTarget(res.user.role), replace: true });
     } catch (err) {

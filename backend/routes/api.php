@@ -83,6 +83,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
             ->middleware('role:admin|recepcao');
         Route::put('/{patient}', [PatientController::class, 'update'])
             ->middleware('role:admin|recepcao');
+        Route::post('/{patient}/reset-portal-password', [PatientController::class, 'resetPortalPassword'])
+            ->middleware('role:admin|recepcao');
         Route::delete('/{patient}', [PatientController::class, 'destroy'])
             ->middleware('role:admin');
     });

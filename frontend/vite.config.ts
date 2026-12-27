@@ -64,7 +64,8 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes("node_modules")) return undefined;
-          if (id.includes("jspdf") || id.includes("html2canvas")) return "pdf-vendor";
+          if (id.includes("jspdf") || id.includes("html2canvas") || id.includes("qrcode"))
+            return "pdf-vendor";
           if (id.includes("framer-motion")) return "motion-vendor";
           if (id.includes("@tanstack")) return "tanstack-vendor";
           if (id.includes("@radix-ui")) return "radix-vendor";

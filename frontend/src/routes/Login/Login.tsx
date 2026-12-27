@@ -128,7 +128,7 @@ function LoginPage() {
           await navigate({
             to: "/complete-registration",
             search: {
-              email: data.user.email,
+              email: data.user.email ?? email,
               token: data.activation_token,
             },
             replace: true,
@@ -238,7 +238,7 @@ function LoginPage() {
                   }}
                 >
                   <Mail className={styles.ssoIcon} />
-                  Entrar com email e senha
+                  Entrar com usuário, CPF ou e-mail
                 </Button>
               )}
               {formVisible && (
@@ -247,7 +247,9 @@ function LoginPage() {
                     <span className={styles.dividerLine} />
                   </div>
                   <div className={styles.dividerTextWrap}>
-                    <span className={styles.dividerText}>ou use seu e-mail</span>
+                    <span className={styles.dividerText}>
+                      {mode === "login" ? "ou entre com suas credenciais" : "ou use seu e-mail"}
+                    </span>
                   </div>
                 </div>
               )}
@@ -315,13 +317,17 @@ function LoginPage() {
 
               <div className={styles.field}>
                 <Label htmlFor="email" className={styles.label}>
-                  E-mail
+                  {mode === "login" ? "E-mail, Usuário ou CPF" : "E-mail"}
                 </Label>
                 <Input
                   id="email"
-                  type="email"
-                  placeholder="nome@calazans.med.br"
-                  autoComplete="email"
+                  type={mode === "login" ? "text" : "email"}
+                  placeholder={
+                    mode === "login"
+                      ? "seu@email.com, nome.sobrenome ou CPF"
+                      : "nome@calazans.med.br"
+                  }
+                  autoComplete={mode === "login" ? "username" : "email"}
                   autoFocus={mode === "login" && showEmailForm}
                   required
                   value={email}

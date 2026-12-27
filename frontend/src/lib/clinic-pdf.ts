@@ -111,6 +111,247 @@ export async function cashPdf(closing: Row, transactions: Row[], demo: boolean) 
   doc.save(`fechamento-${String(closing["closing_date"])}.pdf`);
 }
 
+async function generateQrDataUrl(url: string): Promise<string | null> {
+  try {
+    const QRCode = await import("qrcode");
+    return await QRCode.toDataURL(url, {
+      width: 180,
+      margin: 1,
+      color: {
+        dark: "#0a2f3f",
+        light: "#ffffff",
+      },
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function getDefaultPortalLoginUrl(): string {
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return `${window.location.origin}/login`;
+  }
+  return "http://localhost:5173/login";
+}
+
+export interface PortalAccessBlockOptions {
+  username?: string | null;
+  password?: string | null;
+  portalUrl?: string;
+}
+
+function drawPortalAccessBlock(
+  doc: import("jspdf").jsPDF,
+  startY: number,
+  options: PortalAccessBlockOptions,
+  qrDataUrl: string | null,
+): number {
+  const portalUrl = options.portalUrl || getDefaultPortalLoginUrl();
+  const boxX = 14;
+  const boxW = 182;
+  const boxH = 44;
+
+  // Clean white card with subtle border for crisp printing
+  doc.setDrawColor(203, 213, 225);
+  doc.setFillColor(255, 255, 255);
+  doc.setLineWidth(0.4);
+  doc.roundedRect(boxX, startY, boxW, boxH, 2.5, 2.5, "FD");
+
+  const textX = boxX + 5;
+  const maxTextW = qrDataUrl ? boxW - 44 : boxW - 10;
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(10, 47, 63);
+  doc.text("Acesso ao Portal do Paciente (Resultados de Exames)", textX, startY + 7);
+
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.25);
+  doc.line(textX, startY + 9.5, boxX + boxW - (qrDataUrl ? 39 : 5), startY + 9.5);
+
+  // Portal URL
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text("Endereço:", textX, startY + 15.5);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(15, 23, 42);
+  doc.text(portalUrl, textX + 18, startY + 15.5);
+
+  // Username + CPF hint
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(71, 85, 105);
+  doc.text("Usuário:", textX, startY + 23);
+  doc.setFont("courier", "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(10, 47, 63);
+  doc.text(options.username || "Utilize seu CPF cadastrado", textX + 18, startY + 23);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text("(Você também pode entrar digitando seu CPF)", textX + 18, startY + 27.5);
+
+  // Password or fallback note
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(71, 85, 105);
+  doc.text("Senha:", textX, startY + 35);
+
+  if (options.password) {
+    doc.setFont("courier", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(10, 47, 63);
+    doc.text(options.password, textX + 18, startY + 35);
+  } else {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(51, 65, 85);
+    const fallbackLines = doc.splitTextToSize(
+      "Utilize a senha entregue no cadastro ou solicite uma nova na recepção.",
+      maxTextW - 18,
+    ) as string[];
+    doc.text(fallbackLines, textX + 18, startY + 34.5);
+  }
+
+  // Compact QR Code on the right
+  if (qrDataUrl) {
+    const qrSize = 29;
+    const qrX = boxX + boxW - qrSize - 5;
+    const qrY = startY + 5;
+    doc.addImage(qrDataUrl, "PNG", qrX, qrY, qrSize, qrSize);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7);
+    doc.setTextColor(100, 116, 139);
+    doc.text("Aponte a câmera", qrX + qrSize / 2, qrY + qrSize + 4.5, { align: "center" });
+  }
+
+  return startY + boxH;
+}
+
+export interface PatientPortalProtocolInput {
+  patientName: string;
+  patientCpf?: string | null;
+  username: string;
+  password?: string | null;
+  portalUrl?: string;
+}
+
+export async function patientPortalProtocolPdf(input: PatientPortalProtocolInput) {
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const portalUrl = input.portalUrl || getDefaultPortalLoginUrl();
+  const [logo, qrDataUrl] = await Promise.all([loadLogoDataUrl(), generateQrDataUrl(portalUrl)]);
+
+  // Clean white header with logo and clinic identity
+  if (logo) {
+    doc.addImage(logo, "PNG", 14, 10, 22, 18);
+  }
+
+  const textX = logo ? 41 : 14;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  doc.setTextColor(10, 47, 63);
+  doc.text("Calazans Medicina e Diagnóstico", textX, 18);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(
+    "Ultrassonografia · Exames Laboratoriais · Consultas Especializadas · (61) 3637-3733",
+    textX,
+    24,
+  );
+
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.3);
+  doc.line(14, 32, 196, 32);
+
+  // Title
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(10, 47, 63);
+  doc.text("PROTOCOLO DE ACESSO", 14, 42);
+
+  doc.setFontSize(14);
+  doc.text("Portal do Paciente · Resultados de Exames", 14, 49);
+
+  // Patient metadata box
+  doc.setDrawColor(226, 232, 240);
+  doc.setFillColor(248, 250, 252);
+  doc.roundedRect(14, 55, 182, 18, 2, 2, "FD");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(71, 85, 105);
+  doc.text("PACIENTE:", 18, 62);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(15, 23, 42);
+  doc.text(input.patientName, 40, 62);
+
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(71, 85, 105);
+  doc.text("EMITIDO EM:", 140, 62);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(15, 23, 42);
+  doc.text(new Date().toLocaleDateString("pt-BR"), 166, 62);
+
+  if (input.patientCpf) {
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(71, 85, 105);
+    doc.text("CPF:", 18, 69);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(15, 23, 42);
+    doc.text(input.patientCpf, 40, 69);
+  }
+
+  // Friendly instructions
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(10, 47, 63);
+  doc.text("Como acessar seus resultados de exames:", 14, 84);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.setTextColor(51, 65, 85);
+  const steps = [
+    "1. Acesse o endereço do portal abaixo pelo celular ou computador, ou aponte a câmera para o QR Code.",
+    "2. Clique em \"Entrar com usuário, CPF ou e-mail\" e informe seu Usuário (ou CPF) e a Senha abaixo.",
+    "3. Assim que seus laudos forem liberados pela clínica, eles estarão disponíveis para visualização e download.",
+  ];
+  let stepY = 91;
+  for (const step of steps) {
+    const wrapped = doc.splitTextToSize(step, 180) as string[];
+    doc.text(wrapped, 14, stepY);
+    stepY += wrapped.length * 5 + 2;
+  }
+
+  // Credentials + QR Code card
+  const endY = drawPortalAccessBlock(
+    doc,
+    stepY + 4,
+    {
+      username: input.username,
+      password: input.password ?? null,
+      portalUrl,
+    },
+    qrDataUrl,
+  );
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(
+    "Guarde este comprovante em local seguro. Em caso de perda da senha, solicite uma nova na recepção da clínica.",
+    14,
+    endY + 9,
+  );
+
+  const safeUser = input.username.replace(/[^a-z0-9.-]+/gi, "-") || "paciente";
+  doc.save(`protocolo-acesso-${safeUser}.pdf`);
+}
+
 export interface ClinicalPdfInput {
   title: string;
   typeLabel: string;
@@ -121,12 +362,17 @@ export interface ClinicalPdfInput {
   doctorName: string;
   doctorCrm?: string | null;
   doctorSpecialty?: string | null;
+  portalAccess?: PortalAccessBlockOptions | null;
 }
 
 export async function clinicalDocumentPdf(input: ClinicalPdfInput) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4" });
-  const logo = await loadLogoDataUrl();
+  const portalUrl = input.portalAccess?.portalUrl || getDefaultPortalLoginUrl();
+  const [logo, qrDataUrl] = await Promise.all([
+    loadLogoDataUrl(),
+    input.portalAccess ? generateQrDataUrl(portalUrl) : Promise.resolve(null),
+  ]);
 
   // Clean white header with logo and clinic text only (no background fill, no gold stripe)
   if (logo) {
@@ -195,10 +441,11 @@ export async function clinicalDocumentPdf(input: ClinicalPdfInput) {
   doc.setFontSize(11);
   doc.setTextColor(15, 23, 42);
 
+  const maxBodyY = input.portalAccess ? 195 : 245;
   const lines = doc.splitTextToSize(input.content || "", 180) as string[];
   let cursorY = 84;
   for (const line of lines) {
-    if (cursorY > 245) {
+    if (cursorY > maxBodyY) {
       doc.addPage();
       cursorY = 24;
     }
@@ -207,8 +454,9 @@ export async function clinicalDocumentPdf(input: ClinicalPdfInput) {
   }
 
   // Doctor Signature Block (Name + CRM + Specialty)
-  const sigY = Math.max(cursorY + 24, 245);
-  const finalSigY = sigY > 268 ? (doc.addPage(), 60) : sigY;
+  const targetSigY = input.portalAccess ? Math.max(cursorY + 18, 200) : Math.max(cursorY + 24, 245);
+  const sigLimit = input.portalAccess ? 215 : 268;
+  const finalSigY = targetSigY > sigLimit ? (doc.addPage(), 50) : targetSigY;
 
   doc.setDrawColor(10, 47, 63);
   doc.line(62, finalSigY, 148, finalSigY);
@@ -223,6 +471,25 @@ export async function clinicalDocumentPdf(input: ClinicalPdfInput) {
   const crmLine = [input.doctorCrm, input.doctorSpecialty].filter(Boolean).join(" · ");
   if (crmLine) {
     doc.text(crmLine, 105, finalSigY + 11, { align: "center" });
+  }
+
+  // Optional Patient Portal Access + QR Code Footer (e.g. Exam Requests / Protocols)
+  if (input.portalAccess) {
+    let portalY = finalSigY + 22;
+    if (portalY + 46 > 286) {
+      doc.addPage();
+      portalY = 24;
+    }
+    drawPortalAccessBlock(
+      doc,
+      portalY,
+      {
+        username: input.portalAccess.username ?? null,
+        password: input.portalAccess.password ?? null,
+        portalUrl,
+      },
+      qrDataUrl,
+    );
   }
 
   const safeSlug = input.title

@@ -40,7 +40,7 @@ class AuthController extends Controller
     public function login(LoginRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $result = $this->authService->login($validated['email'], $validated['password']);
+        $result = $this->authService->login($request->loginIdentifier(), $validated['password']);
 
         if (! empty($result['first_access_required'])) {
             return ApiResponse::success([

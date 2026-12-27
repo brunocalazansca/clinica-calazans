@@ -34,6 +34,8 @@ return [
     'attributes' => [
         'name' => 'nome',
         'full_name' => 'nome completo',
+        'identifier' => 'identificação',
+        'username' => 'usuário',
         'email' => 'e-mail',
         'password' => 'senha',
         'cpf' => 'CPF',

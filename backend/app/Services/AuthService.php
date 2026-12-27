@@ -60,17 +60,17 @@ class AuthService
     }
 
     /**
+     * Authenticates a user by email, CPF (with or without mask), or username (`primeiro.ultimo`).
+     *
      * @return array{user: User, token?: string, first_access_required?: bool, activation_token?: string}
      */
-    public function login(string $email, string $password): array
+    public function login(string $identifier, string $password): array
     {
-        $user = User::with(['roles.permissions', 'permissions'])
-            ->whereRaw('LOWER(email) = ?', [strtolower(trim($email))])
-            ->first();
+        $user = $this->resolveUserForLogin($identifier);
 
         if (! $user) {
             throw ValidationException::withMessages([
-                'email' => ['E-mail ou senha incorretos.'],
+                'identifier' => ['E-mail, usuário, CPF ou senha incorretos.'],
             ]);
         }
 
@@ -90,7 +90,7 @@ class AuthService
 
         if (! Hash::check($password, $user->password)) {
             throw ValidationException::withMessages([
-                'email' => ['E-mail ou senha incorretos.'],
+                'identifier' => ['E-mail, usuário, CPF ou senha incorretos.'],
             ]);
         }
 
@@ -100,6 +100,48 @@ class AuthService
             'user' => $user,
             'token' => $token,
         ];
+    }
+
+    private function resolveUserForLogin(string $identifier): ?User
+    {
+        $trimmed = trim($identifier);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        // 1. Contains '@' => lookup by email (case-insensitive)
+        if (str_contains($trimmed, '@')) {
+            return User::with(['roles.permissions', 'permissions'])
+                ->whereRaw('LOWER(email) = ?', [strtolower($trimmed)])
+                ->first();
+        }
+
+        // 2. Exactly 11 numeric digits (ignoring mask/punctuation) => lookup by CPF
+        $digits = preg_replace('/\D+/', '', $trimmed) ?? '';
+        if (strlen($digits) === 11 && preg_match('/^[\d.\-\/\s]+$/', $trimmed) === 1) {
+            $formatted = substr($digits, 0, 3).'.'.substr($digits, 3, 3).'.'.substr($digits, 6, 3).'-'.substr($digits, 9, 2);
+
+            $userByCpf = User::with(['roles.permissions', 'permissions'])
+                ->whereIn('cpf', [$digits, $formatted])
+                ->first();
+
+            if ($userByCpf) {
+                return $userByCpf;
+            }
+
+            $patient = Patient::query()
+                ->whereNotNull('user_id')
+                ->whereIn('cpf', [$digits, $formatted])
+                ->with(['user.roles.permissions', 'user.permissions'])
+                ->first();
+
+            return $patient?->user;
+        }
+
+        // 3. Otherwise => lookup by username (case-insensitive)
+        return User::with(['roles.permissions', 'permissions'])
+            ->whereRaw('LOWER(username) = ?', [strtolower($trimmed)])
+            ->first();
     }
 
     public function googleRedirect(): RedirectResponse

@@ -4,7 +4,8 @@ import { api, isDemoSession, type ApiEnvelope } from "./api";
 export interface AuthUser {
   id: number | string;
   name: string;
-  email: string;
+  username?: string | null;
+  email: string | null;
   cpf?: string | null;
   phone?: string | null;
   role: string;
@@ -25,9 +26,9 @@ export const authService = {
     return data.data;
   },
 
-  async login(email: string, password: string): Promise<{ user: AuthUser; token: string }> {
+  async login(identifier: string, password: string): Promise<{ user: AuthUser; token: string }> {
     const { data } = await api.post<ApiEnvelope<{ user: AuthUser; token: string }>>("/auth/login", {
-      email,
+      identifier: identifier.trim(),
       password,
     });
     setAuthToken(data.data.token);

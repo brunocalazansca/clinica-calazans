@@ -32,7 +32,7 @@ class DoctorService
 
     public function find(string $id): Doctor
     {
-        return $this->doctors->findOrFail($id)->load('user');
+        return $this->doctors->findOrFail($id)->load('user.roles');
     }
 
     /**
@@ -64,7 +64,7 @@ class DoctorService
                 $activationExpiresAt = $invite['expires_at'];
             }
 
-            $doctor = $this->doctors->create($data)->load('user');
+            $doctor = $this->doctors->create($data)->load('user.roles');
 
             if ($activationUrl !== null) {
                 $doctor->setAttribute('activation_url', $activationUrl);

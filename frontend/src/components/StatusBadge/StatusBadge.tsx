@@ -25,6 +25,7 @@ function resolveStatusTone(value: string): StatusTone {
       "Pendente",
       "pendente",
       "Pendente de ativação",
+      "Finalizar cadastro",
       "Em análise",
       "Solicitado",
       "Aguardando",

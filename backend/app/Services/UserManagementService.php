@@ -27,7 +27,8 @@ class UserManagementService
             $term = '%'.strtolower((string) $filters['q']).'%';
             $query->where(function (Builder $q) use ($term): void {
                 $q->whereRaw('LOWER(name) LIKE ?', [$term])
-                    ->orWhereRaw('LOWER(email) LIKE ?', [$term]);
+                    ->orWhereRaw("LOWER(COALESCE(email, '')) LIKE ?", [$term])
+                    ->orWhereRaw("LOWER(COALESCE(username, '')) LIKE ?", [$term]);
             });
         }
 

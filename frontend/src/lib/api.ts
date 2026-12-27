@@ -9,7 +9,8 @@ const AUTH_TOKEN_KEY = "calazans_auth_token";
 export interface SessionUser {
   id: number | string;
   name: string;
-  email: string;
+  username?: string | null;
+  email: string | null;
   cpf?: string | null;
   phone?: string | null;
   role: string;
@@ -153,7 +154,7 @@ export async function getSession(): Promise<{ token: string } | null> {
   return token ? { token } : null;
 }
 
-export async function signInWithPassword(email: string, password: string) {
+export async function signInWithPassword(identifier: string, password: string) {
   const res = await apiFetch<
     ApiEnvelope<{
       user: SessionUser;
@@ -163,13 +164,23 @@ export async function signInWithPassword(email: string, password: string) {
     }>
   >("/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ identifier: identifier.trim(), password }),
   });
   if (res.data.token) {
     setAuthToken(res.data.token);
     setCachedAuthUser(res.data.user);
     emitAuthEvent("SIGNED_IN", res.data.user);
   }
+  return res.data;
+}
+
+export async function resetPatientPortalPassword(
+  patientId: string,
+): Promise<{ username: string; password: string }> {
+  const res = await apiFetch<ApiEnvelope<{ username: string; password: string }>>(
+    `/patients/${encodeURIComponent(patientId)}/reset-portal-password`,
+    { method: "POST" },
+  );
   return res.data;
 }
 

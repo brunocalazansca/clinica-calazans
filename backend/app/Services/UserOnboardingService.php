@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Support\DomainCache;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,10 @@ class UserOnboardingService
     public const ALLOWED_INITIAL_ROLES = ['recepcao', 'medico'];
 
     public const ACTIVATION_TTL_HOURS = 48;
+
+    public function __construct(
+        private readonly DomainCache $cache,
+    ) {}
 
     /**
      * Pre-registers a professional (`recepcao` or `medico` ONLY — rejects `admin`)
@@ -74,6 +79,12 @@ class UserOnboardingService
         if (! $user->isActive()) {
             throw ValidationException::withMessages([
                 'user' => ['Não é possível gerar link de ativação para uma conta desativada.'],
+            ]);
+        }
+
+        if (empty($user->email)) {
+            throw ValidationException::withMessages([
+                'email' => ['Este usuário não possui e-mail cadastrado para link de ativação.'],
             ]);
         }
 
@@ -159,6 +170,8 @@ class UserOnboardingService
             return $user->refresh()->load(['roles.permissions', 'permissions']);
         });
 
+        $this->cache->bumpMany([DomainCache::DOMAIN_DOCTORS, DomainCache::DOMAIN_EMPLOYEES]);
+
         $token = $completedUser->createToken('spa-auth')->plainTextToken;
 
         return [
@@ -179,7 +192,7 @@ class UserOnboardingService
             throw new AuthorizationException('Sua conta está desativada. Entre em contato com a administração.');
         }
 
-        return DB::transaction(function () use ($user, $data): User {
+        $updated = DB::transaction(function () use ($user, $data): User {
             $user->update([
                 'cpf' => trim($data['cpf']),
                 'phone' => trim($data['phone']),
@@ -193,5 +206,9 @@ class UserOnboardingService
 
             return $user->refresh()->load(['roles.permissions', 'permissions']);
         });
+
+        $this->cache->bumpMany([DomainCache::DOMAIN_DOCTORS, DomainCache::DOMAIN_EMPLOYEES]);
+
+        return $updated;
     }
 }

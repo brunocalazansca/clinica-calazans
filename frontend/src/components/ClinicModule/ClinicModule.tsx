@@ -13,10 +13,12 @@ import {
   Eye,
   FileText,
   Filter,
+  KeyRound,
   Link2,
   Loader2,
   Pencil,
   Plus,
+  Printer,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -59,6 +61,11 @@ import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
 import { ClockDisplay } from "@/components/ClockDisplay/ClockDisplay";
 import { RecordForm } from "@/components/RecordForm/RecordForm";
 import {
+  PatientPortalCredentialsDialog,
+  type PatientPortalCredentialsInfo,
+} from "@/components/PatientPortalCredentialsDialog/PatientPortalCredentialsDialog";
+import { patientPortalProtocolPdf } from "@/lib/clinic-pdf";
+import {
   invalidateClinicTable,
   resolveName,
   useClinic,
@@ -85,6 +92,7 @@ import {
   getModuleRecords,
   punchClock,
   resendUserActivation,
+  resetPatientPortalPassword,
   saveClinicRecord,
   updateUserStatus,
 } from "@/lib/api";
@@ -169,9 +177,61 @@ export function ClinicModule({
     email: string;
     url: string;
   } | null>(null);
+  const [portalCredentials, setPortalCredentials] =
+    useState<PatientPortalCredentialsInfo | null>(null);
+  const [resettingPortalId, setResettingPortalId] = useState<string | null>(null);
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [showAgendaSlots, setShowAgendaSlots] = useState(false);
+
+  const canManagePatientPortal = data.role === "admin" || data.role === "recepcao";
+
+  async function handleResetPortalPassword(patientRow: Row) {
+    setResettingPortalId(patientRow.id);
+    try {
+      let creds: { username: string; password: string };
+      if (data.demo) {
+        const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        let password = "";
+        for (let i = 0; i < 8; i++) {
+          password += alphabet[Math.floor(Math.random() * alphabet.length)];
+        }
+        const rawName = String(patientRow["full_name"] ?? "paciente")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .split(/\s+/)
+          .map((p) => p.replace(/[^a-z0-9]/g, ""))
+          .filter(Boolean);
+        const fallbackUsername =
+          rawName.length > 1 ? `${rawName[0]}.${rawName[rawName.length - 1]}` : (rawName[0] ?? "paciente");
+        creds = {
+          username: String(patientRow["username"] || fallbackUsername),
+          password,
+        };
+      } else {
+        creds = await resetPatientPortalPassword(patientRow.id);
+        invalidateClinicTable(query, "patients");
+      }
+
+      if (detailRow && detailRow.id === patientRow.id) {
+        setDetailRow({ ...detailRow, username: creds.username });
+      }
+
+      setPortalCredentials({
+        patientName: String(patientRow["full_name"] ?? "Paciente"),
+        patientCpf: patientRow["cpf"] ? String(patientRow["cpf"]) : null,
+        username: creds.username,
+        password: creds.password,
+        isReset: true,
+      });
+      toast.success("Nova senha do portal gerada com sucesso.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível gerar nova senha do portal.");
+    } finally {
+      setResettingPortalId(null);
+    }
+  }
 
   const page = Math.max(1, filters.page ?? 1);
   const date = filters.date ?? (["financeiro", "caixa", "agenda"].includes(slug) ? today() : "");
@@ -1139,6 +1199,17 @@ export function ClinicModule({
                 });
               }
 
+              if (slug === "pacientes" && canManagePatientPortal) {
+                actions.push({
+                  label: "Gerar nova senha do portal",
+                  icon: KeyRound,
+                  disabled: resettingPortalId === r.id,
+                  onClick: (row) => {
+                    void handleResetPortalPassword(row);
+                  },
+                });
+              }
+
               if (slug === "resultados") {
                 actions.push(
                   {
@@ -1321,6 +1392,7 @@ export function ClinicModule({
       <RecordForm
         slug={form}
         initialValues={formInitial}
+        onPatientCreated={(creds) => setPortalCredentials(creds)}
         onClose={() => {
           setForm(null);
           setRecord(undefined);
@@ -1337,22 +1409,67 @@ export function ClinicModule({
         subtitle="Detalhes completos do registro selecionado"
         items={detailItems}
         footer={
-          detailRow && editable ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                const target = detailRow;
-                setDetailRow(null);
-                setRecord(target);
-                setForm(slug);
-              }}
-            >
-              <Pencil className="h-3.5 w-3.5" />
-              Editar
-            </Button>
+          detailRow && (editable || (slug === "pacientes" && canManagePatientPortal)) ? (
+            <>
+              {slug === "pacientes" && canManagePatientPortal && Boolean(detailRow["username"]) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    void patientPortalProtocolPdf({
+                      patientName: String(detailRow["full_name"] ?? "Paciente"),
+                      patientCpf: detailRow["cpf"] ? String(detailRow["cpf"]) : null,
+                      username: String(detailRow["username"]),
+                      password: null,
+                    });
+                    toast.success("Protocolo de acesso gerado em PDF.");
+                  }}
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Protocolo
+                </Button>
+              )}
+              {slug === "pacientes" && canManagePatientPortal && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={resettingPortalId === detailRow.id}
+                  onClick={() => {
+                    void handleResetPortalPassword(detailRow);
+                  }}
+                >
+                  {resettingPortalId === detailRow.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <KeyRound className="h-3.5 w-3.5" />
+                  )}
+                  Gerar nova senha do portal
+                </Button>
+              )}
+              {editable && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const target = detailRow;
+                    setDetailRow(null);
+                    setRecord(target);
+                    setForm(slug);
+                  }}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Editar
+                </Button>
+              )}
+            </>
           ) : undefined
         }
+      />
+
+      {/* Patient Portal Credentials Modal (New Patient & Password Reset) */}
+      <PatientPortalCredentialsDialog
+        credentials={portalCredentials}
+        onClose={() => setPortalCredentials(null)}
       />
 
       {/* Destructive Delete Confirmation */}
@@ -1486,7 +1603,17 @@ function buildColumns(slug: string, data: ReturnType<typeof useClinic>): DataCol
         {
           key: "active",
           label: "Status",
-          render: (r) => <StatusBadge value={r["active"] ? "Ativo" : "Inativo"} />,
+          render: (r) => (
+            <StatusBadge
+              value={
+                !r["active"]
+                  ? "Inativo"
+                  : r["needs_onboarding"]
+                    ? "Finalizar cadastro"
+                    : "Ativo"
+              }
+            />
+          ),
         },
       ];
     case "agenda":
@@ -1643,7 +1770,17 @@ function buildColumns(slug: string, data: ReturnType<typeof useClinic>): DataCol
         {
           key: "active",
           label: "Status",
-          render: (r) => <StatusBadge value={r["active"] ? "Ativo" : "Inativo"} />,
+          render: (r) => (
+            <StatusBadge
+              value={
+                !r["active"]
+                  ? "Inativo"
+                  : r["needs_onboarding"]
+                    ? "Finalizar cadastro"
+                    : "Ativo"
+              }
+            />
+          ),
         },
       ];
     case "ponto":
@@ -1803,6 +1940,10 @@ function buildDetailItems(
     case "pacientes":
       return [
         { label: "Nome completo", value: String(row["full_name"] ?? "—") },
+        {
+          label: "Usuário do portal",
+          value: row["username"] ? String(row["username"]) : "Não gerado",
+        },
         { label: "CPF completo", value: String(row["cpf"] ?? "—") },
         { label: "Data de nascimento", value: String(row["birth_date"] ?? "—") },
         { label: "Telefone / WhatsApp", value: String(row["phone"] ?? "—") },

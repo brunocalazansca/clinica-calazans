@@ -19,6 +19,8 @@ class EmployeeRepository extends EloquentBaseRepository implements EmployeeRepos
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
+        $query->with('user.roles');
+
         if (! empty($filters['q'])) {
             $term = '%'.strtolower((string) $filters['q']).'%';
             $query->where(function (Builder $q) use ($term): void {
