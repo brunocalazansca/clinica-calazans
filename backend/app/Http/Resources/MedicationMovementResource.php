@@ -33,6 +33,14 @@ class MedicationMovementResource extends JsonResource
             'patient_name' => $this->whenLoaded('patient', fn () => $this->patient?->full_name),
             'user_id' => $this->user_id,
             'user_name' => $this->whenLoaded('user', fn () => $this->user?->name),
+            'financial_transaction_id' => $this->whenLoaded(
+                'financialTransaction',
+                fn () => $this->financialTransaction?->id,
+            ),
+            'payment_method' => $this->whenLoaded(
+                'financialTransaction',
+                fn () => $this->financialTransaction?->payment_method,
+            ),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

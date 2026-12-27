@@ -30,7 +30,7 @@ class FinancialTransactionService
 
     public function find(string $id): FinancialTransaction
     {
-        return $this->transactions->findOrFail($id)->load(['patient', 'examCatalog']);
+        return $this->transactions->findOrFail($id)->load(['patient', 'examCatalog', 'recorder']);
     }
 
     /**
@@ -73,7 +73,7 @@ class FinancialTransactionService
                         'transaction_date' => $transactionDate,
                         'recorded_by' => $user->id,
                         'notes' => $data['notes'] ?? null,
-                    ])->load(['patient', 'examCatalog']);
+                    ])->load(['patient', 'examCatalog', 'recorder']);
                 }
 
                 return $created;
@@ -92,7 +92,7 @@ class FinancialTransactionService
             'transaction_date' => $transactionDate,
             'recorded_by' => $user->id,
             'notes' => $data['notes'] ?? null,
-        ])->load(['patient', 'examCatalog']);
+        ])->load(['patient', 'examCatalog', 'recorder']);
     }
 
     public function delete(string $id): bool

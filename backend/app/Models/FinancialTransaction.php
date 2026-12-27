@@ -18,6 +18,8 @@ class FinancialTransaction extends Model
     protected $fillable = [
         'patient_id',
         'exam_catalog_id',
+        'medication_movement_id',
+        'item_label',
         'financial_category',
         'payment_method',
         'amount',
@@ -45,6 +47,11 @@ class FinancialTransaction extends Model
     public function examCatalog(): BelongsTo
     {
         return $this->belongsTo(ExamCatalog::class);
+    }
+
+    public function medicationMovement(): BelongsTo
+    {
+        return $this->belongsTo(MedicationMovement::class);
     }
 
     public function recorder(): BelongsTo

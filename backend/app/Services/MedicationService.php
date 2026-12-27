@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\Medication;
 use App\Models\MedicationMovement;
 use App\Models\User;
+use App\Repositories\Contracts\CashClosingRepositoryInterface;
+use App\Repositories\Contracts\FinancialTransactionRepositoryInterface;
 use App\Repositories\Contracts\MedicationMovementRepositoryInterface;
 use App\Repositories\Contracts\MedicationRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -17,6 +19,8 @@ class MedicationService
     public function __construct(
         private readonly MedicationRepositoryInterface $medications,
         private readonly MedicationMovementRepositoryInterface $movements,
+        private readonly FinancialTransactionRepositoryInterface $financialTransactions,
+        private readonly CashClosingRepositoryInterface $cashClosings,
     ) {}
 
     /**
@@ -177,13 +181,25 @@ class MedicationService
                 ? Carbon::parse((string) $data['movement_at'])
                 : now();
 
+            $shouldRecordSale = $type === 'saida' && ! $isInternalUse && $totalPrice > 0;
+            $transactionDate = $movementAt
+                ->copy()
+                ->timezone((string) config('app.timezone', 'America/Sao_Paulo'))
+                ->toDateString();
+
+            if ($shouldRecordSale && $this->cashClosings->existsForDate($transactionDate)) {
+                throw ValidationException::withMessages([
+                    'movement_at' => ['Caixa já fechado para esta data.'],
+                ]);
+            }
+
             // Always inherit `is_internal_use` from the item snapshot at movement time.
             // Internal-use items/movements are strictly isolated from financial_transactions
             // and cash_closings calculations.
             $movement = $this->movements->create([
                 'medication_id' => $medication->id,
                 'type' => $type,
-                'is_internal_use' => (bool) $medication->is_internal_use,
+                'is_internal_use' => $isInternalUse,
                 'quantity' => $quantity,
                 'unit_price' => $unitPrice,
                 'total_price' => $totalPrice,
@@ -199,7 +215,29 @@ class MedicationService
                 'user_id' => $actor->id,
             ]);
 
-            return $movement->load(['medication', 'user', 'patient']);
+            if ($shouldRecordSale) {
+                $paymentMethod = ! empty($data['payment_method'])
+                    ? (string) $data['payment_method']
+                    : 'Dinheiro';
+                $itemLabel = sprintf('%s (%d %s)', $medication->name, $quantity, $medication->unit);
+
+                $this->financialTransactions->create([
+                    'patient_id' => $data['patient_id'] ?? null,
+                    'exam_catalog_id' => null,
+                    'medication_movement_id' => $movement->id,
+                    'item_label' => $itemLabel,
+                    'financial_category' => 'Clínico',
+                    'payment_method' => $paymentMethod,
+                    'amount' => $totalPrice,
+                    'transaction_date' => $transactionDate,
+                    'recorded_by' => $actor->id,
+                    'notes' => $movement->reason
+                        ? 'Venda de medicamento: '.$movement->reason
+                        : 'Venda automática via estoque de medicamentos',
+                ]);
+            }
+
+            return $movement->load(['medication', 'user', 'patient', 'financialTransaction']);
         });
     }
 

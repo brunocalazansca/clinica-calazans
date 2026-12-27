@@ -18,7 +18,7 @@ class MedicationMovementRepository extends EloquentBaseRepository implements Med
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['medication', 'user', 'patient']);
+        $query->with(['medication', 'user', 'patient', 'financialTransaction']);
 
         if (! empty($filters['medication_id'])) {
             $query->where('medication_id', (string) $filters['medication_id']);

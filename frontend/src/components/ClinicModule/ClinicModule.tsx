@@ -1976,7 +1976,14 @@ function buildColumns(
         {
           key: "patient_name",
           label: "Paciente",
-          render: (r) => <Person name={r["patient_name"]} />,
+          render: (r) =>
+            !r["patient_id"] ||
+            !r["patient_name"] ||
+            r["patient_name"] === "Não informado" ? (
+              "Não informado"
+            ) : (
+              <Person name={r["patient_name"]} />
+            ),
         },
         {
           key: "procedure_name",
@@ -1984,7 +1991,9 @@ function buildColumns(
           render: (r) => (
             <div>
               <strong className={styles.cellStrong}>{String(r["procedure_name"] ?? "—")}</strong>
-              <small className={styles.cellSub}>{String(r["financial_category"])}</small>
+              {!r["medication_movement_id"] && (
+                <small className={styles.cellSub}>{String(r["financial_category"])}</small>
+              )}
             </div>
           ),
         },
@@ -2227,8 +2236,53 @@ function buildDetailItems(
   data: ReturnType<typeof useClinic>,
 ): Array<{ label: string; value: ReactNode }> {
   const formatDateTime = (v: unknown) => (v ? new Date(String(v)).toLocaleString("pt-BR") : "—");
+  const formatDate = (v: unknown) => {
+    if (!v) return "—";
+    const s = String(v);
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
+  };
 
   switch (slug) {
+    case "financeiro":
+      return [
+        {
+          label: "Paciente",
+          value:
+            !row["patient_id"] || !row["patient_name"]
+              ? "Não informado"
+              : String(row["patient_name"]),
+        },
+        { label: "Item", value: String(row["procedure_name"] ?? "—") },
+        {
+          label: "Forma de pagamento",
+          value:
+            row["payment_method"] === "Dinheiro"
+              ? "Dinheiro ou PIX"
+              : String(row["payment_method"] ?? "—"),
+        },
+        { label: "Valor", value: money(row["amount"]) },
+        { label: "Data do lançamento", value: formatDate(row["transaction_date"]) },
+        {
+          label: "Registrado por",
+          value: String(
+            row["recorded_by_name"] ??
+              data.rows.profiles.find((p) => String(p.id) === String(row["recorded_by"] ?? ""))?.[
+                "full_name"
+              ] ??
+              (row["recorded_by"] !== null &&
+              row["recorded_by"] !== undefined &&
+              String(row["recorded_by"]) === data.userId
+                ? data.name
+                : "—"),
+          ),
+        },
+        {
+          label: "Observações",
+          value: row["notes"] ? String(row["notes"]) : "Sem observações",
+        },
+        { label: "Criado em", value: formatDateTime(row["created_at"]) },
+      ];
     case "pacientes":
       return [
         { label: "Nome completo", value: String(row["full_name"] ?? "—") },

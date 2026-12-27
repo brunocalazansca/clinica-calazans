@@ -93,8 +93,8 @@ class CashClosingService
                 'total' => round((float) $items->sum('amount'), 2),
                 'items' => $items->map(fn (FinancialTransaction $t): array => [
                     'id' => $t->id,
-                    'patient_name' => $t->patient?->full_name ?? '—',
-                    'procedure_name' => $t->examCatalog?->name ?? '—',
+                    'patient_name' => $t->patient?->full_name ?? ($t->medication_movement_id ? 'Não informado' : '—'),
+                    'procedure_name' => $t->examCatalog?->name ?? $t->item_label ?? '—',
                     'financial_category' => $t->financial_category,
                     'payment_method' => $t->payment_method,
                     'amount' => (float) $t->amount,
@@ -139,9 +139,9 @@ class CashClosingService
             'transactions' => $daily->map(fn (FinancialTransaction $t): array => [
                 'id' => $t->id,
                 'patient_id' => $t->patient_id,
-                'patient_name' => $t->patient?->full_name ?? '—',
+                'patient_name' => $t->patient?->full_name ?? ($t->medication_movement_id ? 'Não informado' : '—'),
                 'exam_catalog_id' => $t->exam_catalog_id,
-                'procedure_name' => $t->examCatalog?->name ?? '—',
+                'procedure_name' => $t->examCatalog?->name ?? $t->item_label ?? '—',
                 'financial_category' => $t->financial_category,
                 'payment_method' => $t->payment_method,
                 'amount' => (float) $t->amount,

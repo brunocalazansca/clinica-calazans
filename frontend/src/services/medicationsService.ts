@@ -37,6 +37,8 @@ export interface MedicationMovementItem {
   patient_name: string | null;
   user_id: number | null;
   user_name: string | null;
+  financial_transaction_id?: string | null;
+  payment_method?: "Dinheiro" | "Cartão" | null;
   created_at: string;
 }
 
@@ -92,6 +94,7 @@ export interface RegisterMovementPayload {
   reason?: string | null;
   patient_id?: string | null;
   patient_name?: string | null;
+  payment_method?: "Dinheiro" | "Cartão" | null;
 }
 
 function computeStatus(stock: number, min: number): MedicationStockStatus {
@@ -517,6 +520,12 @@ export const medicationsService = {
         patient_name: payload.patient_name || null,
         user_id: 1,
         user_name: "Equipe Demonstração",
+        financial_transaction_id:
+          payload.type === "saida" && !med.is_internal_use ? `fin-${Date.now()}` : null,
+        payment_method:
+          payload.type === "saida" && !med.is_internal_use
+            ? (payload.payment_method ?? "Dinheiro")
+            : null,
         created_at: now,
       };
       demoMovements.unshift(created);
@@ -535,6 +544,9 @@ export const medicationsService = {
       ...(payload.expiration_date ? { expiration_date: payload.expiration_date } : {}),
       ...(payload.reason?.trim() ? { reason: payload.reason.trim() } : {}),
       ...(payload.patient_id ? { patient_id: payload.patient_id } : {}),
+      ...(payload.type === "saida" && payload.payment_method
+        ? { payment_method: payload.payment_method }
+        : {}),
     });
     return data.data;
   },

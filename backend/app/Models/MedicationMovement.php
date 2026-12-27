@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class MedicationMovement extends Model
 {
@@ -58,5 +59,10 @@ class MedicationMovement extends Model
     public function patient(): BelongsTo
     {
         return $this->belongsTo(Patient::class);
+    }
+
+    public function financialTransaction(): HasOne
+    {
+        return $this->hasOne(FinancialTransaction::class, 'medication_movement_id');
     }
 }

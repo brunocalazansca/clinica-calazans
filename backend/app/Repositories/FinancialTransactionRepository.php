@@ -19,7 +19,7 @@ class FinancialTransactionRepository extends EloquentBaseRepository implements F
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['patient', 'examCatalog']);
+        $query->with(['patient', 'examCatalog', 'recorder']);
 
         if (! empty($filters['date'])) {
             $this->whereDateColumn($query, 'transaction_date', '=', (string) $filters['date']);
@@ -40,7 +40,8 @@ class FinancialTransactionRepository extends EloquentBaseRepository implements F
         if (! empty($filters['q'])) {
             $term = '%'.strtolower((string) $filters['q']).'%';
             $query->where(function (Builder $q) use ($term): void {
-                $q->whereHas('patient', fn (Builder $p) => $p->whereRaw('LOWER(full_name) LIKE ?', [$term]))
+                $q->whereRaw("LOWER(COALESCE(item_label, '')) LIKE ?", [$term])
+                    ->orWhereHas('patient', fn (Builder $p) => $p->whereRaw('LOWER(full_name) LIKE ?', [$term]))
                     ->orWhereHas('examCatalog', fn (Builder $c) => $c->whereRaw('LOWER(name) LIKE ?', [$term]));
             });
         }
@@ -50,7 +51,7 @@ class FinancialTransactionRepository extends EloquentBaseRepository implements F
 
     public function getForDate(string $date): Collection
     {
-        $query = $this->newQuery()->with(['patient', 'examCatalog']);
+        $query = $this->newQuery()->with(['patient', 'examCatalog', 'recorder']);
         $this->whereDateColumn($query, 'transaction_date', '=', $date);
 
         return $query->orderBy('created_at')->get();

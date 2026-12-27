@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Medication;
 
+use App\Models\FinancialTransaction;
 use App\Models\MedicationMovement;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -28,6 +29,7 @@ class StoreMedicationMovementRequest extends FormRequest
             'expiration_date' => ['nullable', 'date'],
             'reason' => ['nullable', 'string', 'max:255'],
             'patient_id' => ['nullable', 'uuid', 'exists:patients,id'],
+            'payment_method' => ['nullable', Rule::in(FinancialTransaction::PAYMENT_METHODS)],
         ];
     }
 }

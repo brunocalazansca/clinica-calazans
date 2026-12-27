@@ -170,6 +170,7 @@ function MedicationsPage() {
   const [movBatch, setMovBatch] = useState("");
   const [movExpiration, setMovExpiration] = useState("");
   const [movPatientId, setMovPatientId] = useState("none");
+  const [movPaymentMethod, setMovPaymentMethod] = useState<"Dinheiro" | "Cartão">("Dinheiro");
 
   // Detail sheets & delete confirm
   const [detailMed, setDetailMed] = useState<MedicationItem | null>(null);
@@ -255,8 +256,13 @@ function MedicationsPage() {
     selectedMovementMed !== null &&
     parsedQty > selectedMovementMed.current_stock;
 
-  function invalidateAll() {
+  function invalidateAll(includeFinance = false) {
     void queryClient.invalidateQueries({ queryKey: ["medications"] });
+    if (includeFinance) {
+      void queryClient.invalidateQueries({ queryKey: ["records", "financial_transactions"] });
+      void queryClient.invalidateQueries({ queryKey: ["metrics"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    }
   }
 
   function openNewMedication() {
@@ -292,6 +298,7 @@ function MedicationsPage() {
     setMovBatch("");
     setMovExpiration("");
     setMovPatientId("none");
+    setMovPaymentMethod("Dinheiro");
     setMovSheetOpen(true);
   }
 
@@ -350,15 +357,22 @@ function MedicationsPage() {
         expiration_date: movType === "entrada" ? movExpiration || null : null,
         patient_id: movType === "saida" && movPatientId !== "none" ? movPatientId : null,
         patient_name: patient ? String(patient["full_name"]) : null,
+        payment_method:
+          movType === "saida" && !selectedMovementMed?.is_internal_use
+            ? movPaymentMethod
+            : null,
       });
     },
     onSuccess: (created) => {
-      invalidateAll();
+      const recordedInFinance = created.type === "saida" && !created.is_internal_use;
+      invalidateAll(recordedInFinance);
       setMovSheetOpen(false);
       toast.success(
         created.type === "entrada"
           ? `Entrada de ${created.quantity} ${created.medication_unit ?? "un."} registrada!`
-          : `Saída de ${created.quantity} ${created.medication_unit ?? "un."} registrada!`,
+          : recordedInFinance
+            ? `Venda registrada (${money(created.total_price)}) e lançada no Caixa e Financeiro!`
+            : `Saída de ${created.quantity} ${created.medication_unit ?? "un."} registrada!`,
       );
     },
     onError: (err) => toast.error(err.message),
@@ -1156,13 +1170,24 @@ function MedicationsPage() {
                   </Select>
                 </div>
 
-                {selectedMovementMed?.is_internal_use && (
+                {selectedMovementMed?.is_internal_use ? (
                   <div role="status" className={styles.internalUseNotice}>
                     <Info className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
                       Item de uso interno — esta movimentação não será contabilizada no caixa.
                     </span>
                   </div>
+                ) : (
+                  movType === "saida" &&
+                  selectedMovementMed && (
+                    <div role="status" className={styles.saleFinanceNotice}>
+                      <Wallet className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>
+                        Item para venda — esta saída será lançada automaticamente no{" "}
+                        <strong>Caixa e Financeiro</strong>.
+                      </span>
+                    </div>
+                  )
                 )}
 
                 {selectedMovementMed?.is_internal_use ? (
@@ -1276,22 +1301,42 @@ function MedicationsPage() {
                     </div>
                   </div>
                 ) : (
-                  <div className={styles.field}>
-                    <Label>Paciente vinculado (opcional)</Label>
-                    <Select value={movPatientId} onValueChange={setMovPatientId}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Sem vínculo com paciente" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">Sem vínculo com paciente</SelectItem>
-                        {patients.map((p) => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {String(p["full_name"])}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  <>
+                    {!selectedMovementMed?.is_internal_use && (
+                      <div className={styles.field}>
+                        <Label htmlFor="mov-payment">Forma de pagamento *</Label>
+                        <Select
+                          value={movPaymentMethod}
+                          onValueChange={(v) => setMovPaymentMethod(v as "Dinheiro" | "Cartão")}
+                        >
+                          <SelectTrigger id="mov-payment">
+                            <SelectValue placeholder="Selecione a forma de pagamento" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Dinheiro">Dinheiro ou PIX</SelectItem>
+                            <SelectItem value="Cartão">Cartão</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+
+                    <div className={styles.field}>
+                      <Label>Paciente vinculado (opcional)</Label>
+                      <Select value={movPatientId} onValueChange={setMovPatientId}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Sem vínculo com paciente" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">Sem vínculo com paciente</SelectItem>
+                          {patients.map((p) => (
+                            <SelectItem key={p.id} value={p.id}>
+                              {String(p["full_name"])}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </>
                 )}
 
                 <div className={styles.field}>
@@ -1434,6 +1479,17 @@ function MedicationsPage() {
                     ? [
                         { label: "Preço unitário", value: money(detailMovement.unit_price) },
                         { label: "Valor total", value: money(detailMovement.total_price) },
+                        ...(detailMovement.payment_method
+                          ? [
+                              {
+                                label: "Pagamento (Financeiro)",
+                                value:
+                                  detailMovement.payment_method === "Dinheiro"
+                                    ? "Dinheiro ou PIX"
+                                    : detailMovement.payment_method,
+                              },
+                            ]
+                          : []),
                       ]
                     : []),
                   { label: "Responsável", value: detailMovement.user_name ?? "—" },

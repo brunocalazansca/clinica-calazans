@@ -325,4 +325,131 @@ class MedicationControlTest extends TestCase
             ->assertJsonPath('data.cash_difference', 0)
             ->assertJsonPath('data.card_difference', 0);
     }
+
+    public function test_sale_medication_exit_creates_financial_transaction_and_enters_cash_closing(): void
+    {
+        $admin = $this->createUserWithRole('admin', ['name' => 'Gerente Admin']);
+        $patient = Patient::create([
+            'full_name' => 'Maria Paciente',
+            'cpf' => '222.333.444-55',
+        ]);
+
+        Sanctum::actingAs($admin);
+
+        // Create sale medication + internal-use material
+        $saleMed = $this->postJson('/api/medications', [
+            'name' => 'Tirzepatida 5mg',
+            'unit' => 'ampola',
+            'min_stock' => 2,
+            'unit_price' => 150.00,
+            'is_internal_use' => false,
+        ])->assertCreated();
+        $saleId = (string) $saleMed->json('data.id');
+
+        $internalMat = $this->postJson('/api/medications', [
+            'name' => 'Seringa 5mL',
+            'unit' => 'seringa',
+            'min_stock' => 5,
+            'is_internal_use' => true,
+        ])->assertCreated();
+        $internalId = (string) $internalMat->json('data.id');
+
+        // Stock entries (do NOT create financial transactions)
+        $this->postJson('/api/medications/movements', [
+            'medication_id' => $saleId,
+            'type' => 'entrada',
+            'quantity' => 10,
+            'unit_price' => 150.00,
+        ])->assertCreated();
+        $this->postJson('/api/medications/movements', [
+            'medication_id' => $internalId,
+            'type' => 'entrada',
+            'quantity' => 10,
+        ])->assertCreated();
+        $this->assertSame(0, FinancialTransaction::count());
+
+        $today = now(config('app.timezone'))->toDateString();
+
+        // 1. Sale exit in Dinheiro (linked to patient): 2 * 150 = 300
+        $cashSale = $this->postJson('/api/medications/movements', [
+            'medication_id' => $saleId,
+            'type' => 'saida',
+            'quantity' => 2,
+            'payment_method' => 'Dinheiro',
+            'patient_id' => $patient->id,
+            'movement_at' => "{$today} 10:15:00",
+            'reason' => 'Aplicação em consultório',
+        ])->assertCreated();
+        $cashSale
+            ->assertJsonPath('data.payment_method', 'Dinheiro')
+            ->assertJsonPath('data.total_price', 300);
+        $this->assertNotNull($cashSale->json('data.financial_transaction_id'));
+
+        // 2. Sale exit in Cartão (walk-in / no patient): 1 * 150 = 150
+        $cardSale = $this->postJson('/api/medications/movements', [
+            'medication_id' => $saleId,
+            'type' => 'saida',
+            'quantity' => 1,
+            'payment_method' => 'Cartão',
+            'movement_at' => "{$today} 11:00:00",
+        ])->assertCreated();
+        $cardSale
+            ->assertJsonPath('data.payment_method', 'Cartão')
+            ->assertJsonPath('data.total_price', 150);
+
+        // 3. Both appear in GET /api/finance/transactions
+        $txList = $this->getJson("/api/finance/transactions?date={$today}")
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $names = collect($txList->json('data'))->pluck('patient_name')->all();
+        $this->assertContains('Maria Paciente', $names);
+        $this->assertContains('Não informado', $names);
+
+        $procedures = collect($txList->json('data'))->pluck('procedure_name')->all();
+        $this->assertContains('Tirzepatida 5mg (2 ampola)', $procedures);
+        $this->assertContains('Tirzepatida 5mg (1 ampola)', $procedures);
+
+        $recorders = collect($txList->json('data'))->pluck('recorded_by_name')->all();
+        $this->assertContains('Gerente Admin', $recorders);
+
+        // 4. Cash closing sums both sales accurately (300 cash, 150 card, 450 Clínico)
+        $closing = $this->postJson('/api/finance/cash-closings', [
+            'closing_date' => $today,
+            'declared_cash' => 300,
+            'declared_card' => 150,
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.system_total_cash', 300)
+            ->assertJsonPath('data.system_total_card', 150)
+            ->assertJsonPath('data.total_clinico', 450)
+            ->assertJsonPath('data.cash_difference', 0)
+            ->assertJsonPath('data.card_difference', 0);
+
+        // Cash closing report includes medication sales
+        $this->getJson('/api/finance/cash-closings/'.$closing->json('data.id').'/report')
+            ->assertOk()
+            ->assertJsonPath('data.summary.system_total', 450)
+            ->assertJsonCount(2, 'data.transactions');
+
+        // 5. After cash is closed, another SALE exit for that date is blocked (422),
+        //    while an INTERNAL-USE exit for that same date is still allowed (201)
+        $this->postJson('/api/medications/movements', [
+            'medication_id' => $saleId,
+            'type' => 'saida',
+            'quantity' => 1,
+            'payment_method' => 'Dinheiro',
+            'movement_at' => "{$today} 18:30:00",
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.movement_at.0', 'Caixa já fechado para esta data.');
+
+        $this->postJson('/api/medications/movements', [
+            'medication_id' => $internalId,
+            'type' => 'saida',
+            'quantity' => 1,
+            'movement_at' => "{$today} 18:35:00",
+        ])->assertCreated();
+
+        $this->assertSame(2, FinancialTransaction::count());
+    }
 }
