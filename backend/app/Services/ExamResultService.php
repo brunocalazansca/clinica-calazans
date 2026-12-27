@@ -22,6 +22,7 @@ class ExamResultService
         private readonly ExamResultRepositoryInterface $examResults,
         private readonly PatientRepositoryInterface $patients,
         private readonly DoctorRepositoryInterface $doctors,
+        private readonly PatientCredentialService $patientCredentials,
     ) {}
 
     /**
@@ -86,7 +87,11 @@ class ExamResultService
         }
 
         try {
-            return $this->examResults->create($data)->load(['patient.user', 'doctor']);
+            $created = $this->examResults->create($data);
+            $patient = $this->patients->findOrFail((string) $created->patient_id);
+            $this->patientCredentials->ensureExamProtocolCredentials($patient);
+
+            return $created->load(['patient.user', 'doctor']);
         } catch (\Throwable $e) {
             if ($uploadedPath !== null) {
                 Storage::disk(self::DISK)->delete($uploadedPath);

@@ -33,7 +33,11 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
         }
 
         if (! empty($filters['category'])) {
-            $query->where('category', $filters['category']);
+            if ($filters['category'] === 'Ultrassonografia') {
+                $query->whereIn('category', ['Ultrassonografia', 'Ultrassom']);
+            } else {
+                $query->where('category', $filters['category']);
+            }
         }
 
         if (! empty($filters['status'])) {

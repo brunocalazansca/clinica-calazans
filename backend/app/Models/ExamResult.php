@@ -12,6 +12,7 @@ class ExamResult extends Model
 
     public const CATEGORIES = [
         'Laboratorial',
+        'Ultrassonografia',
         'Ultrassom',
         'Endoscopia',
         'Colonoscopia',

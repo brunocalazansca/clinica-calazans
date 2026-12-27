@@ -901,6 +901,11 @@
     color: $color-text-subtle;
   }
 
+  .examCellWrap {
+    max-width: 24rem;
+    white-space: normal;
+  }
+
   .docActions {
     display: inline-flex;
     align-items: center;

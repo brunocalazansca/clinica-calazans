@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Patient;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -17,6 +18,7 @@ class AuthService
 {
     public function __construct(
         private readonly UserOnboardingService $onboarding,
+        private readonly PatientCredentialService $patientCredentials,
     ) {}
     /**
      * @param  array{name: string, email: string, password: string, cpf?: string|null, phone?: string|null}  $data
@@ -34,6 +36,7 @@ class AuthService
 
             $user = User::create([
                 'name' => $data['name'],
+                'username' => $this->patientCredentials->generateUsername($data['name']),
                 'email' => strtolower(trim($data['email'])),
                 'password' => $data['password'],
                 'cpf' => $cpf,
@@ -173,19 +176,27 @@ class AuthService
         }
 
         if (! $user) {
+            $fullName = $socialUser->getName() ?: ($socialUser->getNickname() ?: 'Paciente');
+            $username = $this->patientCredentials->generateUsername($fullName);
+            $readablePassword = $this->patientCredentials->generateReadablePassword();
+
             $user = User::create([
-                'name' => $socialUser->getName() ?: ($socialUser->getNickname() ?: 'Paciente'),
+                'name' => $fullName,
+                'username' => $username,
                 'email' => $socialEmail,
                 'google_id' => $socialUser->getId(),
                 'email_verified_at' => now(),
-                'password' => Str::random(32),
+                'password' => Hash::make($readablePassword),
                 'active' => true,
                 'onboarding_completed_at' => now(),
             ]);
 
             Role::firstOrCreate(['name' => 'paciente', 'guard_name' => 'web']);
             $user->assignRole('paciente');
-            $this->ensurePatientProfile($user);
+            $patient = $this->ensurePatientProfile($user);
+            $patient->update([
+                'portal_password_encrypted' => Crypt::encryptString($readablePassword),
+            ]);
         } else {
             $updates = [];
             if (! $user->google_id) {
@@ -200,7 +211,8 @@ class AuthService
         }
 
         if ($user->hasRole('paciente') && ! $user->hasAnyRole(['admin', 'recepcao', 'medico'])) {
-            $this->ensurePatientProfile($user);
+            $patient = $this->ensurePatientProfile($user);
+            $this->patientCredentials->ensureExamProtocolCredentials($patient);
         }
 
         $user->load(['roles.permissions', 'permissions']);
@@ -315,6 +327,7 @@ class AuthService
 
         $user->update(['password' => $newPassword]);
         $user->tokens()->delete();
+        Patient::where('user_id', $user->id)->update(['portal_password_encrypted' => null]);
         DB::table('password_reset_tokens')->where('email', $email)->delete();
     }
 
@@ -322,10 +335,11 @@ class AuthService
      * Ensures every `paciente` user has a linked record in `patients`.
      * If reception already created a patient with matching CPF or email (without user_id), links it.
      */
-    private function ensurePatientProfile(User $user): void
+    private function ensurePatientProfile(User $user): Patient
     {
-        if (Patient::where('user_id', $user->id)->exists()) {
-            return;
+        $owned = Patient::where('user_id', $user->id)->first();
+        if ($owned) {
+            return $owned;
         }
 
         $existing = null;
@@ -349,10 +363,10 @@ class AuthService
                 'phone' => $existing->phone ?: $user->phone,
             ]);
 
-            return;
+            return $existing->refresh();
         }
 
-        Patient::create([
+        return Patient::create([
             'user_id' => $user->id,
             'full_name' => $user->name,
             'cpf' => $user->cpf ?: null,

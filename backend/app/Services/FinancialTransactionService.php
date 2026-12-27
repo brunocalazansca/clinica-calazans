@@ -8,6 +8,7 @@ use App\Repositories\Contracts\CashClosingRepositoryInterface;
 use App\Repositories\Contracts\ExamCatalogRepositoryInterface;
 use App\Repositories\Contracts\FinancialTransactionRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class FinancialTransactionService
@@ -34,10 +35,14 @@ class FinancialTransactionService
 
     /**
      * Server-side pricing rule: never trust client-submitted amounts or categories.
+     * Supports single (`exam_catalog_id`) or multiple (`exam_catalog_ids`) exams:
+     * - 1 exam selected => highest unit price (`effectivePrice(..., 1)`).
+     * - 2 or more exams selected => lower bundle unit price (`effectivePrice(..., count)`).
      *
      * @param  array<string, mixed>  $data
+     * @return FinancialTransaction|array<int, FinancialTransaction>
      */
-    public function create(User $user, array $data): FinancialTransaction
+    public function create(User $user, array $data): FinancialTransaction|array
     {
         $transactionDate = (string) ($data['transaction_date'] ?? now(config('app.timezone'))->toDateString());
 
@@ -47,11 +52,36 @@ class FinancialTransactionService
             ]);
         }
 
-        $catalogItem = $this->catalog->findActiveOrFail((string) $data['exam_catalog_id']);
         $paymentMethod = (string) $data['payment_method'];
-        $computedAmount = $paymentMethod === 'Dinheiro'
-            ? (float) $catalogItem->price_cash
-            : (float) $catalogItem->price_card;
+
+        if (! empty($data['exam_catalog_ids']) && is_array($data['exam_catalog_ids'])) {
+            $ids = array_values(array_filter($data['exam_catalog_ids'], fn ($id) => is_string($id) && $id !== ''));
+            $selectedCount = count($ids);
+
+            return DB::transaction(function () use ($user, $data, $ids, $selectedCount, $paymentMethod, $transactionDate): array {
+                $created = [];
+                foreach ($ids as $catalogId) {
+                    $catalogItem = $this->catalog->findActiveOrFail($catalogId);
+                    $computedAmount = $catalogItem->effectivePrice($paymentMethod, $selectedCount);
+
+                    $created[] = $this->transactions->create([
+                        'patient_id' => $data['patient_id'],
+                        'exam_catalog_id' => $catalogItem->id,
+                        'financial_category' => $catalogItem->financial_category,
+                        'payment_method' => $paymentMethod,
+                        'amount' => $computedAmount,
+                        'transaction_date' => $transactionDate,
+                        'recorded_by' => $user->id,
+                        'notes' => $data['notes'] ?? null,
+                    ])->load(['patient', 'examCatalog']);
+                }
+
+                return $created;
+            });
+        }
+
+        $catalogItem = $this->catalog->findActiveOrFail((string) $data['exam_catalog_id']);
+        $computedAmount = $catalogItem->effectivePrice($paymentMethod, 1);
 
         return $this->transactions->create([
             'patient_id' => $data['patient_id'],

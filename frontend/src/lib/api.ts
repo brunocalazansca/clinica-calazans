@@ -514,7 +514,7 @@ export async function getModuleRecords(
 export async function saveClinicRecord(params: {
   table: Table;
   id?: string;
-  values: Record<string, string | number | boolean | null>;
+  values: Record<string, string | number | boolean | string[] | null>;
   file?: File | null;
 }): Promise<Row> {
   const endpoint = endpointForTable(params.table);

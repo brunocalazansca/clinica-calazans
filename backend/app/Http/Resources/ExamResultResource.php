@@ -21,6 +21,10 @@ class ExamResultResource extends JsonResource
             'patient_name' => $this->whenLoaded('patient', fn () => $this->patient?->full_name),
             'patient_cpf' => $this->whenLoaded('patient', fn () => $this->patient?->cpf),
             'patient_username' => $this->whenLoaded('patient', fn () => $this->patient?->user?->username),
+            'patient_portal_password' => $this->whenLoaded(
+                'patient',
+                fn () => $request->user()?->isStaff() ? $this->patient?->decryptedPortalPassword() : null,
+            ),
             'doctor_id' => $this->doctor_id,
             'doctor_name' => $this->whenLoaded('doctor', fn () => $this->doctor?->full_name),
             'uploaded_by' => $this->uploaded_by,

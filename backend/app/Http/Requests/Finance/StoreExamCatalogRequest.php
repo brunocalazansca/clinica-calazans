@@ -22,7 +22,9 @@ class StoreExamCatalogRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'financial_category' => ['required', Rule::in(ExamCatalog::FINANCIAL_CATEGORIES)],
             'price_cash' => ['required', 'numeric', 'min:0'],
+            'price_cash_bundle' => ['nullable', 'numeric', 'min:0'],
             'price_card' => ['required', 'numeric', 'min:0'],
+            'price_card_bundle' => ['nullable', 'numeric', 'min:0'],
             'active' => ['sometimes', 'boolean'],
         ];
     }

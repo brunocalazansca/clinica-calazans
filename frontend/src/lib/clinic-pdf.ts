@@ -50,7 +50,7 @@ export async function cashPdf(closing: Row, transactions: Row[], demo: boolean) 
         category,
         String(r["patient_name"] ?? "—"),
         String(r["procedure_name"] ?? "—"),
-        String(r["payment_method"]),
+        r["payment_method"] === "Dinheiro" ? "Dinheiro ou PIX" : String(r["payment_method"]),
         money(r["amount"]),
       ]),
       styles: { fontSize: 8 },
@@ -66,7 +66,7 @@ export async function cashPdf(closing: Row, transactions: Row[], demo: boolean) 
     head: [["Resumo financeiro", "Sistema", "Conferido", "Diferença"]],
     body: [
       [
-        "Dinheiro",
+        "Dinheiro ou PIX",
         money(cash),
         money(closing["declared_cash"]),
         money(Number(closing["declared_cash"]) - cash),
@@ -356,7 +356,9 @@ export interface ExamRequestProtocolInput {
   patientName: string;
   patientCpf?: string | null;
   patientUsername?: string | null;
+  patientPassword?: string | null;
   examTitle: string;
+  examTitles?: string[];
   category: string;
   examDate: string;
   doctorName?: string | null;
@@ -396,93 +398,70 @@ export async function examRequestProtocolPdf(input: ExamRequestProtocolInput) {
   doc.line(14, 32, 196, 32);
 
   // Title
+  const protocolHeaderFontSize = 10;
+  const examListFontSize = protocolHeaderFontSize - 2; // 2 points smaller than "PROTOCOLO DE EXAME"
+
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
+  doc.setFontSize(protocolHeaderFontSize);
   doc.setTextColor(10, 47, 63);
   doc.text("PROTOCOLO DE EXAME", 14, 42);
 
-  doc.setFontSize(14);
-  doc.text(input.examTitle, 14, 49);
+  // 1. Patient & Exam metadata box (labels & values strictly aligned vertically)
+  const boxY = 47;
+  const leftLabelX = 18;
+  const leftValueX = 46;
+  const rightLabelX = 114;
+  const rightValueX = 140;
 
-  // Patient + Exam summary box
   doc.setDrawColor(226, 232, 240);
   doc.setFillColor(248, 250, 252);
-  doc.roundedRect(14, 55, 182, 34, 2, 2, "FD");
+  doc.roundedRect(14, boxY, 182, 34, 2, 2, "FD");
 
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9);
-  doc.setTextColor(71, 85, 105);
-  doc.text("PACIENTE:", 18, 62);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(15, 23, 42);
-  doc.text(input.patientName, 40, 62);
-
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(71, 85, 105);
-  doc.text("DATA:", 142, 62);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(15, 23, 42);
   const formattedDate = input.examDate.includes("-")
     ? input.examDate.split("-").reverse().join("/")
     : input.examDate;
-  doc.text(formattedDate, 156, 62);
 
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(71, 85, 105);
-  doc.text("CPF:", 18, 69);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(15, 23, 42);
-  doc.text(input.patientCpf || "—", 40, 69);
+  const leftRows: Array<[string, string]> = [
+    ["PACIENTE:", input.patientName],
+    ["CPF:", input.patientCpf || "—"],
+    ["MÉDICO:", input.doctorName || "Não informado"],
+    ["EMITIDO EM:", new Date().toLocaleString("pt-BR")],
+  ];
 
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(71, 85, 105);
-  doc.text("CATEGORIA:", 110, 69);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(15, 23, 42);
-  doc.text(input.category, 134, 69);
+  const rightRows: Array<[string, string]> = [
+    ["DATA:", formattedDate],
+    ["CATEGORIA:", input.category],
+    ["SITUAÇÃO:", input.status || "Em análise"],
+  ];
 
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(71, 85, 105);
-  doc.text("MÉDICO:", 18, 76);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(15, 23, 42);
-  doc.text(input.doctorName || "Não informado", 40, 76);
-
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(71, 85, 105);
-  doc.text("SITUAÇÃO:", 110, 76);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(15, 23, 42);
-  doc.text(input.status || "Em análise", 134, 76);
-
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(71, 85, 105);
-  doc.text("EMITIDO EM:", 18, 83);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(15, 23, 42);
-  doc.text(new Date().toLocaleString("pt-BR"), 44, 83);
-
-  let cursorY = 98;
-  if (input.notes && input.notes.trim()) {
+  doc.setFontSize(9);
+  leftRows.forEach(([label, value], idx) => {
+    const rowY = boxY + 7 + idx * 7;
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(9);
     doc.setTextColor(71, 85, 105);
-    doc.text("OBSERVAÇÕES:", 14, cursorY);
+    doc.text(label, leftLabelX, rowY);
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(9.5);
     doc.setTextColor(15, 23, 42);
-    const noteLines = doc.splitTextToSize(input.notes.trim(), 182) as string[];
-    doc.text(noteLines, 14, cursorY + 5.5);
-    cursorY += 10 + noteLines.length * 5;
-  }
+    doc.text(value, leftValueX, rowY);
+  });
 
-  // Portal Access Block + QR Code
-  const endY = drawPortalAccessBlock(
+  rightRows.forEach(([label, value], idx) => {
+    const rowY = boxY + 7 + idx * 7;
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(71, 85, 105);
+    doc.text(label, rightLabelX, rowY);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(15, 23, 42);
+    doc.text(value, rightValueX, rowY);
+  });
+
+  // 2. Portal Access Block + QR Code
+  const portalEndY = drawPortalAccessBlock(
     doc,
-    cursorY,
+    boxY + 41,
     {
       username: input.patientUsername ?? null,
-      password: null,
+      password: input.patientPassword ?? null,
       portalUrl,
     },
     qrDataUrl,
@@ -494,8 +473,67 @@ export async function examRequestProtocolPdf(input: ExamRequestProtocolInput) {
   doc.text(
     "Assim que o laudo for liberado, ele aparecerá automaticamente no seu Portal do Paciente.",
     14,
-    endY + 9,
+    portalEndY + 7,
   );
+
+  // 3. List of performed exams (last section, 2pt smaller than header, one below another)
+  let listY = portalEndY + 17;
+  if (listY > 265) {
+    doc.addPage();
+    listY = 24;
+  }
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(protocolHeaderFontSize);
+  doc.setTextColor(10, 47, 63);
+  doc.text("EXAMES REALIZADOS", 14, listY);
+  listY += 5.5;
+
+  const examsList =
+    input.examTitles && input.examTitles.length > 0
+      ? input.examTitles
+      : input.examTitle.includes(" · ")
+        ? input.examTitle
+            .split(" · ")
+            .map((item) => item.trim())
+            .filter(Boolean)
+        : input.examTitle
+            .split(/\r?\n/)
+            .map((item) => item.trim())
+            .filter(Boolean);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(examListFontSize);
+  doc.setTextColor(15, 23, 42);
+
+  for (const item of examsList) {
+    const wrapped = doc.splitTextToSize(`• ${item}`, 182) as string[];
+    for (const line of wrapped) {
+      if (listY > 280) {
+        doc.addPage();
+        listY = 24;
+      }
+      doc.text(line, 14, listY);
+      listY += 4.5;
+    }
+  }
+
+  if (input.notes && input.notes.trim()) {
+    listY += 4;
+    if (listY > 272) {
+      doc.addPage();
+      listY = 24;
+    }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text("OBSERVAÇÕES:", 14, listY);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(15, 23, 42);
+    const noteLines = doc.splitTextToSize(input.notes.trim(), 182) as string[];
+    doc.text(noteLines, 14, listY + 4.5);
+  }
 
   const safeSlug = input.examTitle
     .toLowerCase()

@@ -59,6 +59,13 @@ class FinancialTransactionController extends Controller
     {
         $created = $this->transactions->create($request->user(), $request->validated());
 
+        if (is_array($created)) {
+            return ApiResponse::created(
+                FinancialTransactionResource::collection($created),
+                'Recebimentos registrados com sucesso.',
+            );
+        }
+
         return ApiResponse::created(
             new FinancialTransactionResource($created),
             'Recebimento registrado com sucesso.',

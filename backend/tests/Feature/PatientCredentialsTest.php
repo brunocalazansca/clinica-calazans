@@ -9,6 +9,9 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
+use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\User as SocialiteUser;
+use Mockery;
 use Tests\TestCase;
 
 class PatientCredentialsTest extends TestCase
@@ -229,5 +232,50 @@ class PatientCredentialsTest extends TestCase
             $this->assertMatchesRegularExpression('/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/', $pwd);
             $this->assertDoesNotMatchRegularExpression('/[0O1Il]/', $pwd);
         }
+    }
+
+    public function test_google_oauth_patient_receives_portal_username_and_password_available_on_exam_protocol(): void
+    {
+        $googleUser = Mockery::mock(SocialiteUser::class);
+        $googleUser->shouldReceive('getId')->andReturn('google-patient-999');
+        $googleUser->shouldReceive('getEmail')->andReturn('maria.google@gmail.com');
+        $googleUser->shouldReceive('getName')->andReturn('Maria das Graças');
+        $googleUser->shouldReceive('getNickname')->andReturn(null);
+
+        $driver = Mockery::mock(\Laravel\Socialite\Two\AbstractProvider::class);
+        $driver->shouldReceive('stateless')->andReturnSelf();
+        $driver->shouldReceive('user')->andReturn($googleUser);
+        Socialite::shouldReceive('driver')->with('google')->andReturn($driver);
+
+        // 1. Patient signs in with Google OAuth
+        $callback = $this->getJson('/api/auth/google/callback')->assertOk();
+        $callback->assertJsonPath('data.user.username', 'maria.gracas');
+
+        $patient = Patient::whereHas('user', fn ($q) => $q->where('google_id', 'google-patient-999'))->firstOrFail();
+
+        // 2. Reception creates an exam for this Google-registered patient => protocol includes username + password
+        $recepcao = $this->createUserWithRole('recepcao');
+        Sanctum::actingAs($recepcao);
+
+        $examRes = $this->postJson('/api/exams', [
+            'patient_id' => $patient->id,
+            'category' => 'Laboratorial',
+            'title' => 'Hemograma · Glicemia Jejum',
+            'exam_date' => '2026-12-27',
+        ])->assertCreated();
+
+        $protocolUsername = (string) $examRes->json('data.patient_username');
+        $protocolPassword = (string) $examRes->json('data.patient_portal_password');
+
+        $this->assertSame('maria.gracas', $protocolUsername);
+        $this->assertMatchesRegularExpression('/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/', $protocolPassword);
+
+        // 3. Google patient can ALSO log in with the printed username + password!
+        $this->postJson('/api/auth/login', [
+            'identifier' => $protocolUsername,
+            'password' => $protocolPassword,
+        ])->assertOk()
+            ->assertJsonPath('data.user.username', 'maria.gracas')
+            ->assertJsonPath('data.user.role', 'paciente');
     }
 }

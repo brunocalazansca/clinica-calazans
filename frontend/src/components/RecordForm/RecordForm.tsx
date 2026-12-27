@@ -197,19 +197,19 @@ export const fieldMap: Record<string, Field[]> = {
     patient,
     doctor,
     {
-      key: "title",
-      label: "Nome do exame",
-      section: "Dados do laudo",
-      placeholder: "Ex.: Ultrassom Abdominal Total",
-      required: true,
-    },
-    {
       key: "category",
       label: "Categoria",
       section: "Dados do laudo",
-      options: ["Laboratorial", "Ultrassom", "Endoscopia", "Colonoscopia"],
+      options: ["Laboratorial", "Ultrassonografia"],
+      required: true,
     },
     { key: "exam_date", label: "Data do exame", section: "Dados do laudo", type: "date", required: true },
+    {
+      key: "title",
+      label: "Nome do exame",
+      section: "Dados do laudo",
+      placeholder: "Ex.: Ultrassonografia Abdominal Total",
+    },
     {
       key: "status",
       label: "Status",
@@ -240,7 +240,7 @@ export const fieldMap: Record<string, Field[]> = {
     },
     {
       key: "price_cash",
-      label: "Valor em dinheiro",
+      label: "Valor em dinheiro ou PIX (1 exame)",
       section: "Tabela de preços",
       type: "number",
       mask: "currency",
@@ -248,23 +248,30 @@ export const fieldMap: Record<string, Field[]> = {
     },
     {
       key: "price_card",
-      label: "Valor no cartão",
+      label: "Valor no cartão (1 exame)",
       section: "Tabela de preços",
       type: "number",
       mask: "currency",
       required: true,
     },
+    {
+      key: "price_cash_bundle",
+      label: "Dinheiro ou PIX (2+ exames)",
+      section: "Tabela de preços",
+      type: "number",
+      mask: "currency",
+    },
+    {
+      key: "price_card_bundle",
+      label: "Cartão (2+ exames)",
+      section: "Tabela de preços",
+      type: "number",
+      mask: "currency",
+    },
     { key: "active", label: "Procedimento ativo", section: "Disponibilidade", type: "switch" },
   ],
   financeiro: [
     patient,
-    {
-      key: "exam_catalog_id",
-      label: "Procedimento",
-      section: "Atendimento",
-      ref: "exam_catalog",
-      required: true,
-    },
     {
       key: "payment_method",
       label: "Forma de pagamento",
@@ -296,7 +303,7 @@ export const fieldMap: Record<string, Field[]> = {
     },
     {
       key: "declared_cash",
-      label: "Conferido em dinheiro",
+      label: "Conferido em dinheiro ou PIX",
       section: "Valores conferidos",
       type: "number",
       mask: "currency",
@@ -474,6 +481,24 @@ export const fieldMap: Record<string, Field[]> = {
   ],
 };
 
+function effectiveCatalogPrice(
+  item: Row,
+  paymentMethod: string,
+  selectedCount: number,
+): number {
+  const isCash = paymentMethod === "Dinheiro";
+  const primary = Number(isCash ? (item["price_cash"] ?? 0) : (item["price_card"] ?? 0));
+  const rawBundle = isCash
+    ? item["price_cash_bundle"]
+    : (item["price_card_bundle"] ?? item["price_cash_bundle"]);
+  if (rawBundle === null || rawBundle === undefined || rawBundle === "") {
+    return primary;
+  }
+  const bundle = Number(rawBundle);
+  if (Number.isNaN(bundle)) return primary;
+  return selectedCount >= 2 ? Math.min(primary, bundle) : Math.max(primary, bundle);
+}
+
 function generateDemoPatientCredentials(fullName: string): {
   username: string;
   password: string;
@@ -519,7 +544,9 @@ export function RecordForm({
   const [values, setValues] = useState<Record<string, string | number | boolean | null>>({});
   const [file, setFile] = useState<File | null>(null);
   const [hasReportInHand, setHasReportInHand] = useState(false);
-  const [catalogSelection, setCatalogSelection] = useState("");
+  const [selectedCatalogExams, setSelectedCatalogExams] = useState<string[]>([]);
+  const [selectedFinanceCatalogIds, setSelectedFinanceCatalogIds] = useState<string[]>([]);
+  const [catalogSearch, setCatalogSearch] = useState("");
   const [confirmCashClose, setConfirmCashClose] = useState(false);
   const [punchingKind, setPunchingKind] = useState<string | null>(null);
   const [openingCurrentFile, setOpeningCurrentFile] = useState(false);
@@ -529,7 +556,7 @@ export function RecordForm({
   const fields = (fieldMap[slug ?? ""] ?? []).filter(
     (f) =>
       !(slug === "agenda" && data.role === "paciente" && f.key === "status") &&
-      !(slug === "resultados" && !record && f.key === "status") &&
+      !(slug === "resultados" && !record && (f.key === "status" || f.key === "title")) &&
       !((slug === "folgas" || slug === "vales") && !canManageEmployees && f.key === "employee_id") &&
       !((slug === "funcionarios" || slug === "medicos") && Boolean(record) && f.key === "role") &&
       !(slug === "medicos" && Boolean(record) && f.key === "email"),
@@ -541,7 +568,7 @@ export function RecordForm({
       role: slug === "medicos" ? "medico" : slug === "funcionarios" ? "recepcao" : "recepcao",
       payment_method: "Dinheiro",
       financial_category: "Laboratorial",
-      category: "Laboratorial",
+      category: slug === "resultados" ? "" : "Laboratorial",
       exam_or_consult_type: "Consulta",
       active: true,
       expected_lunch_out: "12:00",
@@ -558,14 +585,23 @@ export function RecordForm({
       if (f.type === "date" && !["birth_date", "specific_date"].includes(f.key)) {
         defaults[f.key] = today();
       }
-      if (f.options && defaults[f.key] === undefined && f.key !== "day_of_week") {
+      if (
+        f.options &&
+        defaults[f.key] === undefined &&
+        f.key !== "day_of_week" &&
+        !(slug === "resultados" && f.key === "category")
+      ) {
         defaults[f.key] = f.options[0] ?? "";
       }
     });
+    const normalizedRecord =
+      slug === "resultados" && record && record["category"] === "Ultrassom"
+        ? { ...record, category: "Ultrassonografia" }
+        : record;
     setValues({
       ...defaults,
       ...initialValues,
-      ...record,
+      ...normalizedRecord,
       ...(slug === "horarios" && record && record["day_of_week"] !== null
         ? {
             day_of_week:
@@ -577,7 +613,13 @@ export function RecordForm({
     });
     setFile(null);
     setHasReportInHand(false);
-    setCatalogSelection("");
+    setSelectedCatalogExams([]);
+    setSelectedFinanceCatalogIds(
+      slug === "financeiro" && record?.["exam_catalog_id"]
+        ? [String(record["exam_catalog_id"])]
+        : [],
+    );
+    setCatalogSearch("");
     setConfirmCashClose(false);
   }, [slug, record, initialValues]);
 
@@ -624,6 +666,9 @@ export function RecordForm({
       if (slug === "financeiro") {
         delete payload["amount"];
         delete payload["financial_category"];
+        if (selectedFinanceCatalogIds.length === 0) {
+          throw new Error("Selecione ao menos um exame ou procedimento.");
+        }
       }
       if (slug === "agenda" && data.role === "paciente") payload["status"] = "Solicitado";
       if (slug === "horarios") {
@@ -671,6 +716,13 @@ export function RecordForm({
         throw new Error("Envie um arquivo PDF, JPG ou PNG de até 20 MB.");
       }
       if (slug === "resultados" && !record) {
+        if (!payload["category"]) {
+          throw new Error("Selecione a categoria do exame.");
+        }
+        if (selectedCatalogExams.length === 0) {
+          throw new Error("Selecione ao menos um exame na lista.");
+        }
+        payload["title"] = selectedCatalogExams.join(" · ");
         if (hasReportInHand) {
           if (!file) {
             throw new Error("Selecione o arquivo do laudo antes de salvar.");
@@ -679,6 +731,9 @@ export function RecordForm({
         } else {
           payload["status"] = "Em análise";
         }
+      }
+      if (slug === "resultados" && record && !String(payload["title"] ?? "").trim()) {
+        throw new Error("Informe o nome do exame.");
       }
 
       if (data.demo) {
@@ -727,11 +782,32 @@ export function RecordForm({
           ) {
             throw new Error("O caixa desta data já foi fechado. Não é possível lançar entradas.");
           }
-          const c = data.rows.exam_catalog.find((c) => c.id === values["exam_catalog_id"]);
-          row["amount"] = Number(
-            c?.[values["payment_method"] === "Dinheiro" ? "price_cash" : "price_card"] ?? 0,
+          const paymentMethod = String(values["payment_method"] ?? "Dinheiro");
+          const createdTransactions = selectedFinanceCatalogIds.map((catalogId) => {
+            const c = data.rows.exam_catalog.find((item) => item.id === catalogId);
+            return {
+              ...payload,
+              id: crypto.randomUUID(),
+              exam_catalog_id: catalogId,
+              amount: c ? effectiveCatalogPrice(c, paymentMethod, selectedFinanceCatalogIds.length) : 0,
+              financial_category: c?.["financial_category"] ?? "Laboratorial",
+            } as Row;
+          });
+          query.setQueryData<ClinicData>(["clinic"], (old) =>
+            old
+              ? {
+                  ...old,
+                  rows: {
+                    ...old.rows,
+                    financial_transactions: [
+                      ...createdTransactions,
+                      ...old.rows.financial_transactions,
+                    ],
+                  },
+                }
+              : old,
           );
-          row["financial_category"] = c?.["financial_category"] ?? "Laboratorial";
+          return { row: createdTransactions[0]!, portalCredentials: undefined };
         }
         query.setQueryData<ClinicData>(["clinic"], (old) =>
           old
@@ -747,6 +823,18 @@ export function RecordForm({
             : old,
         );
         return { row, portalCredentials: demoCreds };
+      }
+
+      if (slug === "financeiro" && !record) {
+        const savedRow = await saveClinicRecord({
+          table: module.table,
+          values: {
+            ...payload,
+            exam_catalog_ids: selectedFinanceCatalogIds,
+          },
+          file: null,
+        });
+        return { row: savedRow, portalCredentials: undefined };
       }
 
       const savedRow = await saveClinicRecord({
@@ -819,7 +907,11 @@ export function RecordForm({
             : cachedPatient?.["username"]
               ? String(cachedPatient["username"])
               : null,
+          patientPassword: saved.row["patient_portal_password"]
+            ? String(saved.row["patient_portal_password"])
+            : null,
           examTitle: String(saved.row["title"] ?? values["title"] ?? "Exame"),
+          ...(selectedCatalogExams.length > 0 ? { examTitles: [...selectedCatalogExams] } : {}),
           category: String(saved.row["category"] ?? values["category"] ?? "Laboratorial"),
           examDate: String(saved.row["exam_date"] ?? values["exam_date"] ?? today()),
           doctorName: saved.row["doctor_name"]
@@ -848,8 +940,55 @@ export function RecordForm({
     "exam_catalog",
     slug === "financeiro" || (slug === "resultados" && !record),
   );
-  const activeCatalogOptions = examCatalog.filter((c) => c["active"] !== false);
-  const procedure = examCatalog.find((c) => c.id === values["exam_catalog_id"]);
+  const selectedExamCategory = slug === "resultados" ? String(values["category"] ?? "") : "";
+  const catalogTerm = catalogSearch.trim().toLowerCase();
+  const categoryCatalogExams = examCatalog.filter((c) => {
+    if (c["active"] === false) return false;
+    const fc = String(c["financial_category"] ?? "");
+    const matchesCategory =
+      selectedExamCategory === "Laboratorial"
+        ? fc === "Laboratorial"
+        : selectedExamCategory === "Ultrassonografia"
+          ? fc === "Imagem" || fc === "Ultrassonografia" || fc === "Ultrassom"
+          : false;
+    if (!matchesCategory) return false;
+    if (!catalogTerm) return true;
+    return String(c["name"] ?? "").toLowerCase().includes(catalogTerm);
+  });
+  const totalCatalogExamsForCategory = examCatalog.filter((c) => {
+    if (c["active"] === false) return false;
+    const fc = String(c["financial_category"] ?? "");
+    if (selectedExamCategory === "Laboratorial") return fc === "Laboratorial";
+    if (selectedExamCategory === "Ultrassonografia") {
+      return fc === "Imagem" || fc === "Ultrassonografia" || fc === "Ultrassom";
+    }
+    return false;
+  }).length;
+  const selectedExamCatalogRows = selectedCatalogExams
+    .map((name) => examCatalog.find((c) => String(c["name"] ?? "") === name))
+    .filter((row): row is Row => Boolean(row));
+  const selectedExamEstimatedTotal = selectedExamCatalogRows.reduce(
+    (sum, item) => sum + effectiveCatalogPrice(item, "Dinheiro", selectedCatalogExams.length),
+    0,
+  );
+
+  const activeFinanceCatalog = examCatalog.filter((c) => {
+    if (c["active"] === false) return false;
+    if (!catalogTerm) return true;
+    return (
+      String(c["name"] ?? "").toLowerCase().includes(catalogTerm) ||
+      String(c["financial_category"] ?? "").toLowerCase().includes(catalogTerm)
+    );
+  });
+  const selectedFinanceProcedures = selectedFinanceCatalogIds
+    .map((id) => examCatalog.find((c) => c.id === id))
+    .filter((row): row is Row => Boolean(row));
+  const financePaymentMethod = String(values["payment_method"] ?? "Dinheiro");
+  const selectedFinanceTotal = selectedFinanceProcedures.reduce(
+    (sum, item) =>
+      sum + effectiveCatalogPrice(item, financePaymentMethod, selectedFinanceProcedures.length),
+    0,
+  );
   const cashMetrics = useQuery({
     queryKey: ["metrics", "finance", "cash-form", values["closing_date"]],
     enabled: slug === "caixa" && !data.demo && Boolean(values["closing_date"]),
@@ -976,43 +1115,6 @@ export function RecordForm({
             className={styles.form}
           >
             <div className={styles.formBody}>
-              {slug === "resultados" && !record && activeCatalogOptions.length > 0 && (
-                <div className={styles.field}>
-                  <Label htmlFor="exam-catalog-quick">Selecionar do catálogo de exames (opcional)</Label>
-                  <Select
-                    value={catalogSelection}
-                    onValueChange={(pickedId) => {
-                      setCatalogSelection(pickedId);
-                      const picked = activeCatalogOptions.find((c) => c.id === pickedId);
-                      if (!picked) return;
-                      const cat = String(picked["financial_category"] ?? "");
-                      const mappedCategory =
-                        cat === "Laboratorial"
-                          ? "Laboratorial"
-                          : cat === "Imagem"
-                            ? "Ultrassom"
-                            : String(values["category"] ?? "Laboratorial");
-                      setValues((prev) => ({
-                        ...prev,
-                        title: String(picked["name"] ?? prev["title"] ?? ""),
-                        category: mappedCategory,
-                      }));
-                    }}
-                  >
-                    <SelectTrigger id="exam-catalog-quick">
-                      <SelectValue placeholder="Escolha um procedimento ou digite o nome abaixo…" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {activeCatalogOptions.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {String(c["name"])} · {String(c["financial_category"] ?? "")}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-
               {groupedSections.map((group, idx) => (
                 <div
                   key={`${group.title}-${idx}`}
@@ -1052,7 +1154,13 @@ export function RecordForm({
                             ) : f.options ? (
                               <Select
                                 value={String(values[f.key] ?? "")}
-                                onValueChange={(v) => setValues({ ...values, [f.key]: v })}
+                                onValueChange={(v) => {
+                                  setValues({ ...values, [f.key]: v });
+                                  if (slug === "resultados" && f.key === "category") {
+                                    setSelectedCatalogExams([]);
+                                    setCatalogSearch("");
+                                  }
+                                }}
                                 required={f.required ?? false}
                               >
                                 <SelectTrigger id={f.key}>
@@ -1061,7 +1169,11 @@ export function RecordForm({
                                 <SelectContent>
                                   {f.options.map((o) => (
                                     <SelectItem key={o} value={o}>
-                                      {f.key === "role" ? getRoleLabel(o) : o}
+                                      {f.key === "role"
+                                        ? getRoleLabel(o)
+                                        : f.key === "payment_method" && o === "Dinheiro"
+                                          ? "Dinheiro ou PIX"
+                                          : o}
                                     </SelectItem>
                                   ))}
                                 </SelectContent>
@@ -1121,6 +1233,152 @@ export function RecordForm({
                       </div>
                     ))}
                   </div>
+                  {slug === "resultados" &&
+                    !record &&
+                    group.title === "Dados do laudo" &&
+                    selectedExamCategory && (
+                      <div className={styles.catalogChecklistBox}>
+                        <div className={styles.catalogChecklistHead}>
+                          <span className={styles.catalogChecklistTitle}>
+                            Exames de {selectedExamCategory} cadastrados
+                          </span>
+                          {selectedCatalogExams.length > 0 && (
+                            <span className={styles.catalogChecklistCount}>
+                              {selectedCatalogExams.length} selecionado(s)
+                            </span>
+                          )}
+                        </div>
+                        {totalCatalogExamsForCategory > 6 && (
+                          <Input
+                            aria-label="Buscar exame cadastrado"
+                            placeholder="Buscar exame pelo nome…"
+                            className="h-8 bg-white text-xs"
+                            value={catalogSearch}
+                            onChange={(e) => setCatalogSearch(e.target.value)}
+                          />
+                        )}
+                        {totalCatalogExamsForCategory === 0 ? (
+                          <p className={styles.catalogChecklistEmpty}>
+                            Nenhum exame de {selectedExamCategory} cadastrado no Catálogo de Exames
+                            ainda. Cadastre em Financeiro → Catálogo de Exames.
+                          </p>
+                        ) : categoryCatalogExams.length === 0 ? (
+                          <p className={styles.catalogChecklistEmpty}>
+                            Nenhum exame encontrado para “{catalogSearch}”.
+                          </p>
+                        ) : (
+                          <div className={styles.catalogChecklistGrid}>
+                            {categoryCatalogExams.map((item) => {
+                              const examName = String(item["name"] ?? "");
+                              const checked = selectedCatalogExams.includes(examName);
+                              const effectiveCount = Math.max(1, selectedCatalogExams.length);
+                              const unitPrice = effectiveCatalogPrice(
+                                item,
+                                "Dinheiro",
+                                effectiveCount,
+                              );
+                              return (
+                                <label
+                                  key={item.id}
+                                  className={cn(
+                                    styles.catalogCheckItem,
+                                    checked && styles.catalogCheckItemSelected,
+                                  )}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    className={styles.catalogCheckInput}
+                                    checked={checked}
+                                    onChange={(e) => {
+                                      setSelectedCatalogExams((prev) =>
+                                        e.target.checked
+                                          ? [...prev, examName]
+                                          : prev.filter((name) => name !== examName),
+                                      );
+                                    }}
+                                  />
+                                  <span className={styles.catalogCheckLabel}>{examName}</span>
+                                  <span className={styles.catalogCheckPrice}>{money(unitPrice)}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {selectedCatalogExams.length > 0 && (
+                          <div className={styles.catalogTotalBar}>
+                            <span>
+                              {selectedCatalogExams.length === 1
+                                ? "1 exame (valor individual)"
+                                : `${selectedCatalogExams.length} exames (menor valor p/ 2+ exames)`}
+                            </span>
+                            <strong>{money(selectedExamEstimatedTotal)}</strong>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  {slug === "financeiro" && group.title === "Vínculo" && (
+                    <div className={styles.catalogChecklistBox}>
+                      <div className={styles.catalogChecklistHead}>
+                        <span className={styles.catalogChecklistTitle}>
+                          Exames / Procedimentos *
+                        </span>
+                        {selectedFinanceCatalogIds.length > 0 && (
+                          <span className={styles.catalogChecklistCount}>
+                            {selectedFinanceCatalogIds.length} selecionado(s)
+                          </span>
+                        )}
+                      </div>
+                      <Input
+                        aria-label="Buscar procedimento no catálogo"
+                        placeholder="Buscar exame ou categoria…"
+                        className="h-8 bg-white text-xs"
+                        value={catalogSearch}
+                        onChange={(e) => setCatalogSearch(e.target.value)}
+                      />
+                      {activeFinanceCatalog.length === 0 ? (
+                        <p className={styles.catalogChecklistEmpty}>
+                          Nenhum procedimento ativo encontrado.
+                        </p>
+                      ) : (
+                        <div className={styles.catalogChecklistGrid}>
+                          {activeFinanceCatalog.map((item) => {
+                            const checked = selectedFinanceCatalogIds.includes(item.id);
+                            const unitPrice = effectiveCatalogPrice(
+                              item,
+                              financePaymentMethod,
+                              Math.max(1, selectedFinanceCatalogIds.length),
+                            );
+                            return (
+                              <label
+                                key={item.id}
+                                className={cn(
+                                  styles.catalogCheckItem,
+                                  checked && styles.catalogCheckItemSelected,
+                                )}
+                              >
+                                <input
+                                  type="checkbox"
+                                  className={styles.catalogCheckInput}
+                                  checked={checked}
+                                  onChange={(e) => {
+                                    setSelectedFinanceCatalogIds((prev) =>
+                                      e.target.checked
+                                        ? [...prev, item.id]
+                                        : prev.filter((id) => id !== item.id),
+                                    );
+                                  }}
+                                />
+                                <span className={styles.catalogCheckLabel}>
+                                  {String(item["name"] ?? "")}
+                                </span>
+                                <span className={styles.catalogCheckPrice}>{money(unitPrice)}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
 
@@ -1204,28 +1462,25 @@ export function RecordForm({
                 </div>
               )}
 
-              {slug === "financeiro" && procedure && (
+              {slug === "financeiro" && selectedFinanceProcedures.length > 0 && (
                 <div className={styles.summaryBox}>
                   <div className={styles.summaryTop}>
                     <span>
-                      {String(procedure["financial_category"])} · {String(values["payment_method"])}
+                      {selectedFinanceProcedures.length === 1
+                        ? `${String(selectedFinanceProcedures[0]!["financial_category"])} · 1 exame (maior valor)`
+                        : `${selectedFinanceProcedures.length} exames (menor valor p/ 2+ exames)`}{" "}
+                      · {financePaymentMethod === "Dinheiro" ? "Dinheiro ou PIX" : financePaymentMethod}
                     </span>
                     <span className={styles.summaryTag}>Preço automático</span>
                   </div>
-                  <strong className={styles.summaryPrice}>
-                    {money(
-                      procedure[
-                        values["payment_method"] === "Dinheiro" ? "price_cash" : "price_card"
-                      ],
-                    )}
-                  </strong>
+                  <strong className={styles.summaryPrice}>{money(selectedFinanceTotal)}</strong>
                 </div>
               )}
 
               {slug === "caixa" && (
                 <div className={styles.cashBox}>
                   <div className={styles.cashRow}>
-                    <span>Dinheiro no sistema</span>
+                    <span>Dinheiro ou PIX no sistema</span>
                     <div>
                       <strong>{money(cash.cash)}</strong>
                       <span className={cashDiffCash === 0 ? styles.cashDiffOk : styles.cashDiffError}>

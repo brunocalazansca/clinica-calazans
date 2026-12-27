@@ -245,6 +245,9 @@ export function ClinicModule({
         : cachedPatient?.["username"]
           ? String(cachedPatient["username"])
           : null,
+      patientPassword: row["patient_portal_password"]
+        ? String(row["patient_portal_password"])
+        : null,
       examTitle: String(row["title"] ?? "Exame"),
       category: String(row["category"] ?? "Laboratorial"),
       examDate: String(row["exam_date"] ?? today()),
@@ -913,7 +916,7 @@ export function ClinicModule({
         <div className={styles.summaryStack}>
           <div className={styles.kpiThreeGrid}>
             {[
-              { label: "Dinheiro", value: summary.cash },
+              { label: "Dinheiro ou PIX", value: summary.cash },
               { label: "Cartão", value: summary.card },
               { label: `Total · ${date}`, value: summary.all, highlight: true },
             ].map((item) => (
@@ -1134,7 +1137,7 @@ export function ClinicModule({
                       options={
                         slug === "financeiro"
                           ? ["Laboratorial", "Clínico", "Imagem"]
-                          : ["Laboratorial", "Ultrassom", "Endoscopia", "Colonoscopia"]
+                          : ["Laboratorial", "Ultrassonografia"]
                       }
                       onChange={(v) => onFilter({ category: v, page: 1 })}
                     />
@@ -1877,7 +1880,7 @@ function buildColumns(
           key: "title",
           label: "Exame",
           render: (r) => (
-            <div>
+            <div className={styles.examCellWrap}>
               <strong className={styles.cellStrong}>{String(r["title"])}</strong>
               <small className={styles.cellSub}>{String(r["category"])}</small>
             </div>
@@ -1935,8 +1938,28 @@ function buildColumns(
           label: "Categoria",
           render: (r) => String(r["financial_category"] ?? "—"),
         },
-        { key: "price_cash", label: "Dinheiro", align: "right", render: (r) => money(r["price_cash"]) },
-        { key: "price_card", label: "Cartão", align: "right", render: (r) => money(r["price_card"]) },
+        {
+          key: "price_cash",
+          label: "Dinheiro ou PIX",
+          align: "right",
+          render: (r) =>
+            r["price_cash_bundle"] !== null &&
+            r["price_cash_bundle"] !== undefined &&
+            Number(r["price_cash_bundle"]) !== Number(r["price_cash"])
+              ? `${money(Math.min(Number(r["price_cash_bundle"]), Number(r["price_cash"])))} – ${money(Math.max(Number(r["price_cash_bundle"]), Number(r["price_cash"])))}`
+              : money(r["price_cash"]),
+        },
+        {
+          key: "price_card",
+          label: "Cartão",
+          align: "right",
+          render: (r) =>
+            r["price_card_bundle"] !== null &&
+            r["price_card_bundle"] !== undefined &&
+            Number(r["price_card_bundle"]) !== Number(r["price_card"])
+              ? `${money(Math.min(Number(r["price_card_bundle"]), Number(r["price_card"])))} – ${money(Math.max(Number(r["price_card_bundle"]), Number(r["price_card"])))}`
+              : money(r["price_card"]),
+        },
         {
           key: "active",
           label: "Status",
@@ -1968,7 +1991,10 @@ function buildColumns(
         {
           key: "payment_method",
           label: "Pagamento",
-          render: (r) => String(r["payment_method"] ?? "—"),
+          render: (r) =>
+            r["payment_method"] === "Dinheiro"
+              ? "Dinheiro ou PIX"
+              : String(r["payment_method"] ?? "—"),
         },
         {
           key: "amount",
@@ -2230,8 +2256,8 @@ function buildDetailItems(
       return [
         { label: "Data do fechamento", value: String(row["closing_date"] ?? "—") },
         { label: "Responsável", value: String(row["closed_by_name"] ?? "—") },
-        { label: "Dinheiro (Sistema)", value: money(row["system_total_cash"]) },
-        { label: "Dinheiro (Conferido)", value: money(row["declared_cash"]) },
+        { label: "Dinheiro ou PIX (Sistema)", value: money(row["system_total_cash"]) },
+        { label: "Dinheiro ou PIX (Conferido)", value: money(row["declared_cash"]) },
         { label: "Cartão (Sistema)", value: money(row["system_total_card"]) },
         { label: "Cartão (Conferido)", value: money(row["declared_card"]) },
         { label: "Registrado em", value: formatDateTime(row["created_at"]) },

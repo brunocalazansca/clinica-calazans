@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Patient;
 use App\Models\User;
 use App\Support\DomainCache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -119,7 +120,10 @@ class PatientCredentialService
             Role::firstOrCreate(['name' => 'paciente', 'guard_name' => 'web']);
             $user->assignRole('paciente');
 
-            $patient->update(['user_id' => $user->id]);
+            $patient->update([
+                'user_id' => $user->id,
+                'portal_password_encrypted' => Crypt::encryptString($plainPassword),
+            ]);
 
             return [
                 'user' => $user,
@@ -167,6 +171,12 @@ class PatientCredentialService
                 $user->assignRole('paciente');
             }
 
+            if (! $user->hasAnyRole(['admin', 'recepcao', 'medico'])) {
+                $patient->update([
+                    'portal_password_encrypted' => Crypt::encryptString($plainPassword),
+                ]);
+            }
+
             $user->tokens()->delete();
 
             return [
@@ -176,6 +186,71 @@ class PatientCredentialService
         });
 
         $this->cache->bump(DomainCache::DOMAIN_PATIENTS);
+
+        return $result;
+    }
+
+    /**
+     * Ensures a patient has portal credentials (username + readable 8-char password)
+     * ready for exam protocol printing and direct login — even if the patient originally
+     * signed in via Google OAuth or was created before automatic credential provisioning.
+     * Preserves `google_id` and never overwrites passwords of staff/doctor accounts.
+     *
+     * @return array{username: string|null, password: string|null}
+     */
+    public function ensureExamProtocolCredentials(Patient $patient): array
+    {
+        $changed = false;
+
+        $result = DB::transaction(function () use ($patient, &$changed): array {
+            $patient->load('user.roles');
+
+            if (! $patient->user) {
+                $provisioned = $this->provisionForPatient($patient);
+                $changed = true;
+
+                return [
+                    'username' => $provisioned['username'],
+                    'password' => $provisioned['password'],
+                ];
+            }
+
+            /** @var User $user */
+            $user = $patient->user;
+            $username = $user->username;
+            $userUpdates = [];
+
+            if (empty($username)) {
+                $username = $this->generateUsername($patient->full_name);
+                $userUpdates['username'] = $username;
+            }
+
+            $isPurePatient = ! $user->hasAnyRole(['admin', 'recepcao', 'medico']);
+            $portalPassword = $isPurePatient ? $patient->decryptedPortalPassword() : null;
+
+            if ($isPurePatient && $portalPassword === null) {
+                $portalPassword = $this->generateReadablePassword();
+                $userUpdates['password'] = Hash::make($portalPassword);
+                $patient->update([
+                    'portal_password_encrypted' => Crypt::encryptString($portalPassword),
+                ]);
+                $changed = true;
+            }
+
+            if ($userUpdates !== []) {
+                $user->update($userUpdates);
+                $changed = true;
+            }
+
+            return [
+                'username' => $username,
+                'password' => $portalPassword,
+            ];
+        });
+
+        if ($changed) {
+            $this->cache->bump(DomainCache::DOMAIN_PATIENTS);
+        }
 
         return $result;
     }

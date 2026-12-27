@@ -23,7 +23,9 @@ class StoreFinancialTransactionRequest extends FormRequest
     {
         return [
             'patient_id' => ['required', 'uuid', 'exists:patients,id'],
-            'exam_catalog_id' => ['required', 'uuid', 'exists:exam_catalog,id'],
+            'exam_catalog_id' => ['required_without:exam_catalog_ids', 'nullable', 'uuid', 'exists:exam_catalog,id'],
+            'exam_catalog_ids' => ['required_without:exam_catalog_id', 'nullable', 'array', 'min:1'],
+            'exam_catalog_ids.*' => ['uuid', 'exists:exam_catalog,id'],
             'payment_method' => ['required', Rule::in(FinancialTransaction::PAYMENT_METHODS)],
             'transaction_date' => ['sometimes', 'date'],
             'notes' => ['nullable', 'string', 'max:2000'],

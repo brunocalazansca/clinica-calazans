@@ -22,7 +22,7 @@ class UpdateExamResultRequest extends FormRequest
             'patient_id' => ['sometimes', 'uuid', 'exists:patients,id'],
             'doctor_id' => ['nullable', 'uuid', 'exists:doctors,id'],
             'category' => ['sometimes', Rule::in(ExamResult::CATEGORIES)],
-            'title' => ['sometimes', 'string', 'max:255'],
+            'title' => ['sometimes', 'string', 'max:2000'],
             'exam_date' => ['sometimes', 'date'],
             'status' => ['sometimes', Rule::in(ExamResult::STATUSES)],
             'notes' => ['nullable', 'string', 'max:2000'],

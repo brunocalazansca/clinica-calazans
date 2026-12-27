@@ -20,7 +20,9 @@ class ExamCatalogResource extends JsonResource
             'name' => $this->name,
             'financial_category' => $this->financial_category,
             'price_cash' => (float) $this->price_cash,
+            'price_cash_bundle' => $this->price_cash_bundle !== null ? (float) $this->price_cash_bundle : null,
             'price_card' => (float) $this->price_card,
+            'price_card_bundle' => $this->price_card_bundle !== null ? (float) $this->price_card_bundle : null,
             'active' => (bool) $this->active,
             'created_at' => $this->created_at?->toIso8601String(),
         ];
