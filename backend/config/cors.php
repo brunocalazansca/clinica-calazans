@@ -16,11 +16,15 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => array_values(array_unique(array_filter([
-        'http://localhost:5173',
-        'http://127.0.0.1:5173',
-        env('FRONTEND_URL'),
-    ]))),
+    'allowed_origins' => array_values(array_unique(array_filter(array_map(
+        static fn (?string $origin): string => rtrim(trim((string) $origin), '/'),
+        [
+            'http://localhost:5173',
+            'http://127.0.0.1:5173',
+            env('FRONTEND_URL'),
+            ...explode(',', (string) env('CORS_ALLOWED_ORIGINS', '')),
+        ],
+    )))),
 
     'allowed_origins_patterns' => [],
 
