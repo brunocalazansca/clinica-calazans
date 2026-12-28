@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -33,10 +33,15 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { signOut as apiSignOut } from "@/lib/api";
-import { today } from "@/lib/clinic";
+import { getModuleRecords, signOut as apiSignOut } from "@/lib/api";
+import { modules, today } from "@/lib/clinic";
 import { canAccessModule, getRoleLabel, hasCapability } from "@/lib/permissions";
-import { dashboardQuery, useClinic } from "@/lib/clinic-query";
+import { dashboardQuery, STATIC_CATALOG_STALE_TIME, useClinic } from "@/lib/clinic-query";
+import { medicationsService } from "@/services/medicationsService";
+import { protocolsService } from "@/services/protocolsService";
+import { queueService } from "@/services/queueService";
+import { reviewsService } from "@/services/reviewsService";
+import { clinicalDocumentsService } from "@/services/clinicalDocumentsService";
 import { cn } from "@/lib/utils";
 import { Brand } from "@/components/Brand/Brand";
 import { Button } from "@/components/Button/Button";
@@ -228,6 +233,95 @@ export function ClinicLayout({
     enabled: false,
   }).data;
 
+  const prefetchNavModule = useCallback(
+    (slug: string) => {
+      if (data.demo || !canAccessModule(slug, data.role)) return;
+
+      const d = today();
+      if (slug === "dashboard") {
+        void query.prefetchQuery(dashboardQuery(d));
+        return;
+      }
+      if (slug === "queue") {
+        void query.prefetchQuery({
+          queryKey: ["clinical-queue"],
+          queryFn: () => queueService.list(),
+          staleTime: 20_000,
+        });
+        return;
+      }
+      if (slug === "protocols") {
+        void query.prefetchQuery({
+          queryKey: ["clinical-protocols"],
+          queryFn: () => protocolsService.list(),
+          staleTime: STATIC_CATALOG_STALE_TIME,
+        });
+        return;
+      }
+      if (slug === "reviews") {
+        void query.prefetchQuery({
+          queryKey: ["clinical-reviews"],
+          queryFn: () => reviewsService.listReviews(),
+        });
+        return;
+      }
+      if (slug === "clinical-documents") {
+        void query.prefetchQuery({
+          queryKey: ["clinical-documents", data.role, data.userId],
+          queryFn: () => clinicalDocumentsService.list(),
+        });
+        return;
+      }
+      if (slug === "medications") {
+        void query.prefetchQuery({
+          queryKey: ["medications", "summary", { is_internal_use: "all" }],
+          queryFn: () => medicationsService.getMedicationSummary(),
+        });
+        void query.prefetchQuery({
+          queryKey: [
+            "medications",
+            "list",
+            { q: "", stock_status: "todos", is_internal_use: "all", page: 1 },
+          ],
+          queryFn: () =>
+            medicationsService.getMedications({
+              q: "",
+              stock_status: "todos",
+              page: 1,
+              per_page: 25,
+            }),
+        });
+        return;
+      }
+
+      const mod = modules.find((m) => m.slug === slug);
+      if (!mod) return;
+
+      const date = ["financeiro", "caixa", "agenda"].includes(slug) ? d : "";
+      const month = ["ponto", "horas", "folgas", "vales"].includes(slug) ? d.slice(0, 7) : "";
+      const isStatic = ["exam_catalog", "doctors", "doctor_schedules"].includes(mod.table);
+
+      void query.prefetchQuery({
+        queryKey: ["records", mod.table, { date, month, page: 1 }],
+        ...(isStatic ? { staleTime: STATIC_CATALOG_STALE_TIME } : {}),
+        queryFn: () =>
+          getModuleRecords({
+            table: mod.table,
+            page: 1,
+            q: "",
+            date,
+            month,
+            status: "",
+            category: "",
+            payment: "",
+            employee: "",
+            size: 25,
+          }),
+      });
+    },
+    [data.demo, data.role, data.userId, query],
+  );
+
   const pendingExamsCount =
     cachedDash?.exams_pending_count ??
     data.rows.exam_results.filter((r) => r["status"] === "Em análise").length;
@@ -384,6 +478,8 @@ export function ClinicLayout({
                         key={item.slug}
                         to="/"
                         title={collapsed ? item.label : undefined}
+                        onMouseEnter={() => prefetchNavModule(item.slug)}
+                        onFocus={() => prefetchNavModule(item.slug)}
                         onClick={() => setMobile(false)}
                         className={itemClasses}
                       >
@@ -398,6 +494,8 @@ export function ClinicLayout({
                         key={item.slug}
                         to={item.directTo}
                         title={collapsed ? item.label : undefined}
+                        onMouseEnter={() => prefetchNavModule(item.slug)}
+                        onFocus={() => prefetchNavModule(item.slug)}
                         onClick={() => setMobile(false)}
                         className={itemClasses}
                       >
@@ -412,6 +510,8 @@ export function ClinicLayout({
                       to="/$module"
                       params={{ module: item.slug }}
                       title={collapsed ? item.label : undefined}
+                      onMouseEnter={() => prefetchNavModule(item.slug)}
+                      onFocus={() => prefetchNavModule(item.slug)}
                       onClick={() => setMobile(false)}
                       className={itemClasses}
                     >

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -208,6 +208,7 @@ function MedicationsPage() {
       },
     ],
     enabled: clinic.role !== "paciente",
+    placeholderData: keepPreviousData,
     queryFn: () =>
       medicationsService.getMedications({
         q: debouncedStockSearch,
@@ -239,6 +240,7 @@ function MedicationsPage() {
       },
     ],
     enabled: clinic.role !== "paciente" && activeTab === "movements",
+    placeholderData: keepPreviousData,
     queryFn: () =>
       medicationsService.getMedicationMovements({
         medication_id: movMedicationFilter,

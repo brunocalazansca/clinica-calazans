@@ -23,7 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         bcmath \
         intl \
         opcache \
-    && a2enmod rewrite headers \
+    && a2enmod rewrite headers deflate \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Composer 2

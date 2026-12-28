@@ -440,26 +440,16 @@ export interface DashboardPayload {
 }
 
 export async function getDashboardData(day: string = today()): Promise<DashboardPayload> {
-  const [metricsRes, recentExamsRes, todayAppointmentsRes] = await Promise.all([
-    apiFetch<ApiEnvelope<Omit<DashboardPayload, "recent_exams" | "today_appointments">>>(
-      `/dashboard/metrics?day=${encodeURIComponent(day)}`,
-    ),
-    apiFetch<ApiEnvelope<Row[]>>("/exams?per_page=5").catch(() => ({
-      success: true,
-      data: [] as Row[],
-    })),
-    apiFetch<ApiEnvelope<Row[]>>(
-      `/schedules/appointments?date=${encodeURIComponent(day)}&per_page=6`,
-    ).catch(() => ({
-      success: true,
-      data: [] as Row[],
-    })),
-  ]);
+  const metricsRes = await apiFetch<ApiEnvelope<DashboardPayload>>(
+    `/dashboard/metrics?day=${encodeURIComponent(day)}`,
+  );
 
   return {
     ...metricsRes.data,
-    recent_exams: Array.isArray(recentExamsRes.data) ? recentExamsRes.data : [],
-    today_appointments: Array.isArray(todayAppointmentsRes.data) ? todayAppointmentsRes.data : [],
+    recent_exams: Array.isArray(metricsRes.data.recent_exams) ? metricsRes.data.recent_exams : [],
+    today_appointments: Array.isArray(metricsRes.data.today_appointments)
+      ? metricsRes.data.today_appointments
+      : [],
   };
 }
 

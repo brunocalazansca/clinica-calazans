@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Appointment;
+use App\Models\ExamResult;
 use App\Models\User;
 use App\Repositories\Contracts\AppointmentRepositoryInterface;
 use App\Repositories\Contracts\EmployeeRepositoryInterface;
@@ -67,6 +69,55 @@ class ClinicDashboardService
                 );
                 $advancesSummary = $this->advances->summarizeForMonth($month);
 
+                $recentExams = ExamResult::query()
+                    ->select(['id', 'patient_id', 'doctor_id', 'category', 'title', 'exam_date', 'status', 'released_at'])
+                    ->with(['patient:id,full_name', 'doctor:id,full_name'])
+                    ->orderByDesc('exam_date')
+                    ->orderByDesc('created_at')
+                    ->limit(5)
+                    ->get()
+                    ->map(static fn (ExamResult $exam): array => [
+                        'id' => $exam->id,
+                        'patient_id' => $exam->patient_id,
+                        'patient_name' => $exam->patient?->full_name,
+                        'doctor_id' => $exam->doctor_id,
+                        'doctor_name' => $exam->doctor?->full_name,
+                        'category' => $exam->category,
+                        'title' => $exam->title,
+                        'exam_date' => $exam->exam_date?->toDateString(),
+                        'status' => $exam->status,
+                        'released_at' => $exam->released_at?->toIso8601String(),
+                    ])
+                    ->values()
+                    ->all();
+
+                $todayAppointmentsQuery = Appointment::query()
+                    ->select(['id', 'patient_id', 'doctor_id', 'scheduled_date', 'scheduled_time', 'exam_or_consult_type', 'status'])
+                    ->with(['patient:id,full_name', 'doctor:id,full_name']);
+                if ($todayAppointmentsQuery->getConnection()->getDriverName() === 'pgsql') {
+                    $todayAppointmentsQuery->where('scheduled_date', $today);
+                } else {
+                    $todayAppointmentsQuery->whereDate('scheduled_date', $today);
+                }
+
+                $todayAppointments = $todayAppointmentsQuery
+                    ->orderBy('scheduled_time')
+                    ->limit(6)
+                    ->get()
+                    ->map(static fn (Appointment $appt): array => [
+                        'id' => $appt->id,
+                        'patient_id' => $appt->patient_id,
+                        'patient_name' => $appt->patient?->full_name,
+                        'doctor_id' => $appt->doctor_id,
+                        'doctor_name' => $appt->doctor?->full_name,
+                        'scheduled_date' => $appt->scheduled_date?->toDateString(),
+                        'scheduled_time' => $appt->scheduled_time,
+                        'exam_or_consult_type' => $appt->exam_or_consult_type,
+                        'status' => $appt->status,
+                    ])
+                    ->values()
+                    ->all();
+
                 return [
                     'date' => $today,
                     'daily_revenue' => $financeData['daily_revenue'],
@@ -81,6 +132,8 @@ class ClinicDashboardService
                     'monthly_advances' => $advancesSummary,
                     'finance_series' => $financeData['finance_series'],
                     'overtime_balances' => $this->timeTrackingService->balancesForUser($user),
+                    'recent_exams' => $recentExams,
+                    'today_appointments' => $todayAppointments,
                 ];
             },
             CacheKeys::TTL_DASHBOARD_METRICS,

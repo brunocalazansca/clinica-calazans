@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -352,6 +352,7 @@ export function ClinicModule({
         size: 25,
       }),
     enabled: !data.demo,
+    placeholderData: keepPreviousData,
     ...(isStaticCatalog ? { staleTime: STATIC_CATALOG_STALE_TIME } : {}),
   });
 
