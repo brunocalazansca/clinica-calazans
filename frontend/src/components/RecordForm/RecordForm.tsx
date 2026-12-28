@@ -32,7 +32,14 @@ import { ClockDisplay } from "@/components/ClockDisplay/ClockDisplay";
 import { ConfirmDialog } from "@/components/ConfirmDialog/ConfirmDialog";
 import type { PatientPortalCredentialsInfo } from "@/components/PatientPortalCredentialsDialog/PatientPortalCredentialsDialog";
 import type { ExamRequestProtocolInput } from "@/lib/clinic-pdf";
-import { invalidateClinicTable, resolveName, useClinic, useLookupTable } from "@/lib/clinic-query";
+import {
+  invalidateClinicTable,
+  lookupTableQuery,
+  resolveName,
+  STATIC_CATALOG_STALE_TIME,
+  useClinic,
+  useLookupTable,
+} from "@/lib/clinic-query";
 import { getRoleLabel, hasCapability } from "@/lib/permissions";
 import {
   leaveCoverage,
@@ -1606,9 +1613,20 @@ function ReferenceSelect({
   const debouncedSearch = useDebounce(search, 350);
   const [page, setPage] = useState(1);
 
+  const useSharedLookup = debouncedSearch.trim() === "" && page === 1 && Boolean(field.ref);
+
+  const sharedLookup = useQuery({
+    ...lookupTableQuery(field.ref!),
+    enabled: !data.demo && useSharedLookup,
+  });
+
+  const isStaticRef =
+    field.ref === "doctors" || field.ref === "exam_catalog" || field.ref === "doctor_schedules";
+
   const result = useQuery({
     queryKey: ["reference", field.ref, debouncedSearch, page],
-    enabled: !data.demo,
+    enabled: !data.demo && !useSharedLookup,
+    ...(isStaticRef ? { staleTime: STATIC_CATALOG_STALE_TIME } : {}),
     queryFn: () =>
       getModuleRecords({
         table: field.ref!,
@@ -1624,13 +1642,18 @@ function ReferenceSelect({
       }),
   });
 
+  const isLoading = useSharedLookup ? sharedLookup.isPending : result.isPending;
+  const isError = useSharedLookup ? sharedLookup.isError : result.isError;
+
   const candidates = data.demo
     ? data.rows[field.ref!].filter((r) =>
         String(r["full_name"] ?? r["name"] ?? "")
           .toLowerCase()
           .includes(search.toLowerCase()),
       )
-    : (result.data?.rows ?? []);
+    : useSharedLookup
+      ? (sharedLookup.data ?? [])
+      : (result.data?.rows ?? []);
 
   const selected = data.rows[field.ref!].find((r) => r.id === value);
   const rows =
@@ -1692,11 +1715,11 @@ function ReferenceSelect({
               {String(r["full_name"] ?? r["name"] ?? r["email"] ?? r.id)}
             </SelectItem>
           ))}
-        {!data.demo && result.isPending && <p className={styles.refNote}>Carregando opções…</p>}
-        {!data.demo && !result.isPending && !result.isError && rows.length === 0 && (
+        {!data.demo && isLoading && <p className={styles.refNote}>Carregando opções…</p>}
+        {!data.demo && !isLoading && !isError && rows.length === 0 && (
           <p className={styles.refNote}>Nenhuma opção encontrada.</p>
         )}
-        {!data.demo && result.isError && (
+        {!data.demo && isError && (
           <p role="alert" className={styles.refError}>
             Não foi possível carregar as opções.
           </p>

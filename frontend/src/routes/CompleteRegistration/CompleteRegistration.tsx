@@ -37,7 +37,7 @@ function CompleteRegistrationPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user, refreshUser } = useAuth();
+  const { user } = useAuth();
 
   const hasInviteLink = Boolean(search.token);
   const isPostGoogleMode = Boolean(getAuthToken()) && !hasInviteLink;
@@ -56,12 +56,6 @@ function CompleteRegistrationPage() {
     if (search.email) setEmail(search.email);
     if (search.token) setToken(search.token);
   }, [search.email, search.token]);
-
-  useEffect(() => {
-    if (isPostGoogleMode && !user) {
-      void refreshUser();
-    }
-  }, [isPostGoogleMode, user, refreshUser]);
 
   useEffect(() => {
     if (user?.cpf && !cpf) setCpf(maskCpf(user.cpf));

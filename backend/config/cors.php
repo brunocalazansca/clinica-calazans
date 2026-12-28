@@ -14,7 +14,7 @@ return [
 
     'paths' => ['api/*', 'sanctum/csrf-cookie'],
 
-    'allowed_methods' => ['*'],
+    'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 
     'allowed_origins' => array_values(array_unique(array_filter(array_map(
         static fn (?string $origin): string => rtrim(trim((string) $origin), '/'),
@@ -40,7 +40,7 @@ return [
         'Content-Disposition',
     ],
 
-    'max_age' => 0,
+    'max_age' => 86400,
 
     'supports_credentials' => true,
 

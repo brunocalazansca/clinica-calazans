@@ -81,6 +81,7 @@ export async function fetchCurrentUser(force = false): Promise<SessionUser> {
   inFlightMePromise = apiFetch<ApiEnvelope<SessionUser>>("/auth/me")
     .then((res) => {
       cachedAuthUser = res.data;
+      emitAuthEvent("USER_UPDATED", res.data);
       return res.data;
     })
     .finally(() => {

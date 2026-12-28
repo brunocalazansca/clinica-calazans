@@ -209,10 +209,10 @@ export function ClinicModule({
 
   useEffect(() => {
     const currentQ = filters.q ?? "";
-    if (debouncedSearch !== currentQ) {
+    if (debouncedSearch === searchInput && debouncedSearch !== currentQ) {
       onFilter({ q: debouncedSearch, page: 1 });
     }
-  }, [debouncedSearch, filters.q, onFilter]);
+  }, [debouncedSearch, searchInput, filters.q, onFilter]);
 
   useEffect(() => {
     if (slug !== "resultados") {

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   fetchCurrentUser,
   getAuthToken,
@@ -7,6 +8,8 @@ import {
   setCachedAuthUser,
 } from "@/lib/api";
 import { authService, type AuthUser } from "@/services/authService";
+
+export const AUTH_ME_QUERY_KEY = ["auth", "me"] as const;
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -29,45 +32,56 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(() => getCachedAuthUser());
-  const [loading, setLoading] = useState(false);
+  const queryClient = useQueryClient();
+  const [hasToken, setHasToken] = useState<boolean>(() => Boolean(getAuthToken()));
   const [demoPinReady, setDemoPinReady] = useState(true);
 
-  const refreshUser = useCallback(async (force = false) => {
-    if (!getAuthToken()) {
-      setUser(null);
-      return;
-    }
-    if (!force && getCachedAuthUser()) {
-      setUser(getCachedAuthUser());
-      return;
-    }
-    setLoading(true);
-    try {
-      const me = await fetchCurrentUser(force);
-      setUser(me);
-    } catch {
-      setUser(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const meQuery = useQuery<AuthUser | null>({
+    queryKey: AUTH_ME_QUERY_KEY,
+    queryFn: () => fetchCurrentUser(false),
+    initialData: () => getCachedAuthUser() ?? undefined,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    retry: false,
+    enabled: hasToken,
+  });
 
   useEffect(() => {
-    if (getAuthToken() && !getCachedAuthUser()) {
-      void refreshUser(false);
-    }
     const sub = onAuthStateChange((event, eventUser) => {
       if (event === "SIGNED_OUT") {
-        setUser(null);
-      } else if (eventUser) {
-        setUser(eventUser);
-      } else {
-        void refreshUser(false);
+        setHasToken(false);
+        queryClient.setQueryData<AuthUser | null>(AUTH_ME_QUERY_KEY, null);
+        queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
+        return;
+      }
+
+      setHasToken(Boolean(getAuthToken()));
+      if (eventUser) {
+        queryClient.setQueryData<AuthUser | null>(AUTH_ME_QUERY_KEY, eventUser);
+      } else if (getAuthToken()) {
+        void queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY });
       }
     });
     return () => sub.unsubscribe();
-  }, [refreshUser]);
+  }, [queryClient]);
+
+  const user: AuthUser | null = hasToken ? (meQuery.data ?? null) : null;
+
+  const refreshUser = useCallback(async () => {
+    if (!getAuthToken()) {
+      setHasToken(false);
+      queryClient.setQueryData<AuthUser | null>(AUTH_ME_QUERY_KEY, null);
+      return;
+    }
+    setHasToken(true);
+    try {
+      const me = await fetchCurrentUser(true);
+      queryClient.setQueryData<AuthUser | null>(AUTH_ME_QUERY_KEY, me);
+    } catch {
+      queryClient.setQueryData<AuthUser | null>(AUTH_ME_QUERY_KEY, null);
+    }
+  }, [queryClient]);
 
   const setupPin = useCallback(
     async (pin: string, password?: string) => {
@@ -75,11 +89,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!getAuthToken()) {
         setDemoPinReady(true);
       } else {
-        setCachedAuthUser(user ? { ...user, has_quick_pin: true } : null);
-        await refreshUser(true);
+        const updated = user ? { ...user, has_quick_pin: true } : null;
+        setCachedAuthUser(updated);
+        queryClient.setQueryData<AuthUser | null>(AUTH_ME_QUERY_KEY, updated);
+        await refreshUser();
       }
     },
-    [refreshUser, user],
+    [queryClient, refreshUser, user],
   );
 
   const verifyPin = useCallback(async (pin: string) => {
@@ -89,10 +105,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await authService.logout();
-    setUser(null);
-  }, []);
+    setHasToken(false);
+    queryClient.setQueryData<AuthUser | null>(AUTH_ME_QUERY_KEY, null);
+    queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
+  }, [queryClient]);
 
-  const isDemo = !getAuthToken();
+  const isDemo = !hasToken;
+  const loading = hasToken && meQuery.isFetching && !meQuery.data;
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -101,7 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isDemo,
       hasQuickPin: isDemo ? demoPinReady : Boolean(user?.has_quick_pin),
       loading,
-      refreshUser: () => refreshUser(true),
+      refreshUser,
       setupPin,
       verifyPin,
       forgotPassword: authService.forgotPassword,
