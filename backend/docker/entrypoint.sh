@@ -32,5 +32,9 @@ if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
     php artisan db:seed --class=AdminUserSeeder --force --no-interaction
 fi
 
+# Re-apply ownership AFTER artisan cache/migrate/seed (which run as root) so Apache (www-data) can write cache & sessions
+chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
+chmod -R ug+rwx /var/www/html/storage /var/www/html/bootstrap/cache
+
 echo "[entrypoint] Starting Apache on port ${PORT}..."
 exec apache2-foreground
