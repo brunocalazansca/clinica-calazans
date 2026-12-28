@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Support\CacheKeys;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -77,6 +78,7 @@ class UserManagementService
 
             Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
             $user->syncRoles([$role]);
+            CacheKeys::forgetAuthUser($user->id);
 
             return $user->refresh()->load(['roles.permissions', 'permissions']);
         });
@@ -110,6 +112,8 @@ class UserManagementService
             if (! $active) {
                 $user->tokens()->delete();
             }
+
+            CacheKeys::forgetAuthUser($user->id);
 
             return $user->refresh()->load(['roles.permissions', 'permissions']);
         });

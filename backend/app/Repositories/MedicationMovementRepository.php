@@ -18,7 +18,12 @@ class MedicationMovementRepository extends EloquentBaseRepository implements Med
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['medication', 'user', 'patient', 'financialTransaction']);
+        $query->with([
+            'medication:id,name,unit,is_internal_use',
+            'user:id,name',
+            'patient:id,full_name',
+            'financialTransaction:id,medication_movement_id,payment_method',
+        ]);
 
         if (! empty($filters['medication_id'])) {
             $query->where('medication_id', (string) $filters['medication_id']);
@@ -69,38 +74,47 @@ class MedicationMovementRepository extends EloquentBaseRepository implements Med
         string $nextMonthStart,
         ?bool $isInternalUse = null,
     ): array {
-        $todayQuery = $this->newQuery()
-            ->where('movement_at', '>=', $todayStart)
-            ->where('movement_at', '<', $tomorrowStart);
+        $rangeStart = min($todayStart, $monthStart);
+        $rangeEnd = max($tomorrowStart, $nextMonthStart);
 
-        $monthlyQuery = $this->newQuery()
-            ->where('movement_at', '>=', $monthStart)
-            ->where('movement_at', '<', $nextMonthStart);
+        $query = $this->newQuery()
+            ->where('movement_at', '>=', $rangeStart)
+            ->where('movement_at', '<', $rangeEnd);
 
         if ($isInternalUse !== null) {
-            $todayQuery->where('is_internal_use', $isInternalUse);
-            $monthlyQuery->where('is_internal_use', $isInternalUse);
+            $query->where('is_internal_use', $isInternalUse);
         }
 
-        $todayCount = $todayQuery->count();
-
-        $monthly = $monthlyQuery
-            ->selectRaw("COALESCE(SUM(CASE WHEN type = 'entrada' THEN quantity ELSE 0 END), 0) as entries_qty")
-            ->selectRaw("COALESCE(SUM(CASE WHEN type = 'entrada' THEN total_price ELSE 0 END), 0) as entries_val")
-            ->selectRaw("COALESCE(SUM(CASE WHEN type = 'saida' THEN quantity ELSE 0 END), 0) as exits_qty")
-            ->selectRaw("COALESCE(SUM(CASE WHEN type = 'saida' THEN total_price ELSE 0 END), 0) as exits_val")
-            ->selectRaw("COALESCE(SUM(CASE WHEN type = 'saida' AND NOT is_internal_use THEN total_price ELSE 0 END), 0) as sale_exits_val")
-            ->selectRaw("COALESCE(SUM(CASE WHEN type = 'saida' AND is_internal_use THEN total_price ELSE 0 END), 0) as internal_exits_val")
-            ->first();
+        if ($query->getConnection()->getDriverName() === 'pgsql') {
+            $row = $query
+                ->selectRaw('COUNT(*) FILTER (WHERE movement_at >= ? AND movement_at < ?) as today_count', [$todayStart, $tomorrowStart])
+                ->selectRaw("COALESCE(SUM(quantity) FILTER (WHERE movement_at >= ? AND movement_at < ? AND type = 'entrada'), 0) as entries_qty", [$monthStart, $nextMonthStart])
+                ->selectRaw("COALESCE(SUM(total_price) FILTER (WHERE movement_at >= ? AND movement_at < ? AND type = 'entrada'), 0) as entries_val", [$monthStart, $nextMonthStart])
+                ->selectRaw("COALESCE(SUM(quantity) FILTER (WHERE movement_at >= ? AND movement_at < ? AND type = 'saida'), 0) as exits_qty", [$monthStart, $nextMonthStart])
+                ->selectRaw("COALESCE(SUM(total_price) FILTER (WHERE movement_at >= ? AND movement_at < ? AND type = 'saida'), 0) as exits_val", [$monthStart, $nextMonthStart])
+                ->selectRaw("COALESCE(SUM(total_price) FILTER (WHERE movement_at >= ? AND movement_at < ? AND type = 'saida' AND NOT is_internal_use), 0) as sale_exits_val", [$monthStart, $nextMonthStart])
+                ->selectRaw("COALESCE(SUM(total_price) FILTER (WHERE movement_at >= ? AND movement_at < ? AND type = 'saida' AND is_internal_use), 0) as internal_exits_val", [$monthStart, $nextMonthStart])
+                ->first();
+        } else {
+            $row = $query
+                ->selectRaw('COALESCE(SUM(CASE WHEN movement_at >= ? AND movement_at < ? THEN 1 ELSE 0 END), 0) as today_count', [$todayStart, $tomorrowStart])
+                ->selectRaw("COALESCE(SUM(CASE WHEN movement_at >= ? AND movement_at < ? AND type = 'entrada' THEN quantity ELSE 0 END), 0) as entries_qty", [$monthStart, $nextMonthStart])
+                ->selectRaw("COALESCE(SUM(CASE WHEN movement_at >= ? AND movement_at < ? AND type = 'entrada' THEN total_price ELSE 0 END), 0) as entries_val", [$monthStart, $nextMonthStart])
+                ->selectRaw("COALESCE(SUM(CASE WHEN movement_at >= ? AND movement_at < ? AND type = 'saida' THEN quantity ELSE 0 END), 0) as exits_qty", [$monthStart, $nextMonthStart])
+                ->selectRaw("COALESCE(SUM(CASE WHEN movement_at >= ? AND movement_at < ? AND type = 'saida' THEN total_price ELSE 0 END), 0) as exits_val", [$monthStart, $nextMonthStart])
+                ->selectRaw("COALESCE(SUM(CASE WHEN movement_at >= ? AND movement_at < ? AND type = 'saida' AND NOT is_internal_use THEN total_price ELSE 0 END), 0) as sale_exits_val", [$monthStart, $nextMonthStart])
+                ->selectRaw("COALESCE(SUM(CASE WHEN movement_at >= ? AND movement_at < ? AND type = 'saida' AND is_internal_use THEN total_price ELSE 0 END), 0) as internal_exits_val", [$monthStart, $nextMonthStart])
+                ->first();
+        }
 
         return [
-            'movements_today_count' => $todayCount,
-            'monthly_entries_quantity' => (int) ($monthly?->entries_qty ?? 0),
-            'monthly_entries_value' => round((float) ($monthly?->entries_val ?? 0), 2),
-            'monthly_exits_quantity' => (int) ($monthly?->exits_qty ?? 0),
-            'monthly_exits_value' => round((float) ($monthly?->exits_val ?? 0), 2),
-            'monthly_sale_exits_value' => round((float) ($monthly?->sale_exits_val ?? 0), 2),
-            'monthly_internal_exits_value' => round((float) ($monthly?->internal_exits_val ?? 0), 2),
+            'movements_today_count' => (int) ($row?->getAttribute('today_count') ?? 0),
+            'monthly_entries_quantity' => (int) ($row?->getAttribute('entries_qty') ?? 0),
+            'monthly_entries_value' => round((float) ($row?->getAttribute('entries_val') ?? 0), 2),
+            'monthly_exits_quantity' => (int) ($row?->getAttribute('exits_qty') ?? 0),
+            'monthly_exits_value' => round((float) ($row?->getAttribute('exits_val') ?? 0), 2),
+            'monthly_sale_exits_value' => round((float) ($row?->getAttribute('sale_exits_val') ?? 0), 2),
+            'monthly_internal_exits_value' => round((float) ($row?->getAttribute('internal_exits_val') ?? 0), 2),
         ];
     }
 }

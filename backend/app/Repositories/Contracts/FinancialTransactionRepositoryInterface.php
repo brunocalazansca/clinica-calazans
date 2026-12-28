@@ -33,4 +33,14 @@ interface FinancialTransactionRepositoryInterface extends BaseRepositoryInterfac
      * @return array<int, array{transaction_date: string, financial_category: string, payment_method: string, amount: float}>
      */
     public function summarizePeriodSeries(string $startDate, string $endDate): array;
+
+    /**
+     * Computes both the period series and daily revenue for `$targetDay` in a single SQL round-trip.
+     *
+     * @return array{
+     *     daily_revenue: array{cash: float, card: float, total: float, receipts_count: int},
+     *     finance_series: array<int, array{transaction_date: string, financial_category: string, payment_method: string, amount: float}>
+     * }
+     */
+    public function summarizePeriodWithDaily(string $startDate, string $endDate, string $targetDay): array;
 }

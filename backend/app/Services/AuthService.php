@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Patient;
 use App\Models\User;
+use App\Support\CacheKeys;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,7 @@ class AuthService
     public function __construct(
         private readonly UserOnboardingService $onboarding,
         private readonly PatientCredentialService $patientCredentials,
+        private readonly DefaultAdminService $defaultAdmin,
     ) {}
     /**
      * @param  array{name: string, email: string, password: string, cpf?: string|null, phone?: string|null}  $data
@@ -26,6 +28,24 @@ class AuthService
      */
     public function register(array $data): array
     {
+        $normalizedEmail = strtolower(trim($data['email']));
+
+        if (User::isDefaultAdminEmail($normalizedEmail)) {
+            $user = $this->defaultAdmin->ensure([
+                'name' => $data['name'],
+                'password' => $data['password'],
+                'cpf' => isset($data['cpf']) && trim((string) $data['cpf']) !== '' ? trim((string) $data['cpf']) : null,
+                'phone' => isset($data['phone']) && trim((string) $data['phone']) !== '' ? trim((string) $data['phone']) : null,
+            ]);
+
+            $token = $user->createToken('spa-auth')->plainTextToken;
+
+            return [
+                'user' => $user->load(['roles.permissions', 'permissions']),
+                'token' => $token,
+            ];
+        }
+
         $user = DB::transaction(function () use ($data): User {
             $cpf = isset($data['cpf']) && trim((string) $data['cpf']) !== ''
                 ? trim((string) $data['cpf'])
@@ -69,6 +89,10 @@ class AuthService
      */
     public function login(string $identifier, string $password): array
     {
+        if (User::isDefaultAdminEmail($identifier)) {
+            $this->defaultAdmin->ensure();
+        }
+
         $user = $this->resolveUserForLogin($identifier);
 
         if (! $user) {
@@ -166,6 +190,21 @@ class AuthService
 
         $socialEmail = strtolower(trim((string) $socialUser->getEmail()));
 
+        if (User::isDefaultAdminEmail($socialEmail)) {
+            $user = $this->defaultAdmin->ensure([
+                'name' => $socialUser->getName() ?: ($socialUser->getNickname() ?: User::DEFAULT_ADMIN_NAME),
+                'google_id' => $socialUser->getId(),
+            ]);
+
+            $token = $user->createToken('google-oauth')->plainTextToken;
+
+            return [
+                'user' => $user,
+                'token' => $token,
+                'needs_onboarding' => false,
+            ];
+        }
+
         $user = User::with('roles')
             ->where('google_id', $socialUser->getId())
             ->orWhereRaw('LOWER(email) = ?', [$socialEmail])
@@ -207,6 +246,7 @@ class AuthService
             }
             if ($updates !== []) {
                 $user->update($updates);
+                CacheKeys::forgetAuthUser($user->id);
             }
         }
 
@@ -228,6 +268,7 @@ class AuthService
     public function logout(User $user): void
     {
         $user->currentAccessToken()?->delete();
+        CacheKeys::forgetAuthUser($user->id);
     }
 
     public function setupPin(User $user, string $pin, ?string $currentPassword = null): User
@@ -241,6 +282,8 @@ class AuthService
         $user->update([
             'quick_pin_hash' => Hash::make($pin),
         ]);
+
+        CacheKeys::forgetAuthUser($user->id);
 
         return $user->refresh()->load(['roles.permissions', 'permissions']);
     }
@@ -327,6 +370,7 @@ class AuthService
 
         $user->update(['password' => $newPassword]);
         $user->tokens()->delete();
+        CacheKeys::forgetAuthUser($user->id);
         Patient::where('user_id', $user->id)->update(['portal_password_encrypted' => null]);
         DB::table('password_reset_tokens')->where('email', $email)->delete();
     }

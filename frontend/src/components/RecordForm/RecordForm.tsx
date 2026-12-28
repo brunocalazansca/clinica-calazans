@@ -55,6 +55,7 @@ import {
   setCachedAuthUser,
 } from "@/lib/api";
 import { formatCurrencyInput, maskCpf, maskPhone, parseCurrencyInput } from "@/lib/masks";
+import { useDebounce } from "@/hooks/useDebounce";
 import { cn } from "@/lib/utils";
 import styles from "./RecordForm.module.scss";
 
@@ -1602,15 +1603,16 @@ function ReferenceSelect({
   const data = useClinic();
   const query = useQueryClient();
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 350);
   const [page, setPage] = useState(1);
 
   const result = useQuery({
-    queryKey: ["reference", field.ref, search, page],
+    queryKey: ["reference", field.ref, debouncedSearch, page],
     enabled: !data.demo,
     queryFn: () =>
       getModuleRecords({
         table: field.ref!,
-        q: search,
+        q: debouncedSearch,
         page,
         date: "",
         month: "",

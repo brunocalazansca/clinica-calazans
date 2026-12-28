@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -41,7 +41,13 @@ import {
   SheetTitle,
 } from "@/components/Sheet/Sheet";
 import { clinicHead } from "@/lib/clinic-head";
-import { enforceModuleAccess, requireAuth, useClinic } from "@/lib/clinic-query";
+import {
+  enforceModuleAccess,
+  requireAuth,
+  STATIC_CATALOG_STALE_TIME,
+  useClinic,
+} from "@/lib/clinic-query";
+import { useDebounce } from "@/hooks/useDebounce";
 import {
   protocolsService,
   type ClinicalProtocolItem,
@@ -72,6 +78,7 @@ function ProtocolsPage() {
   const queryClient = useQueryClient();
 
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 300);
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<ClinicalProtocolItem | null>(null);
@@ -86,6 +93,7 @@ function ProtocolsPage() {
 
   const protocolsQuery = useQuery({
     queryKey: ["clinical-protocols"],
+    staleTime: STATIC_CATALOG_STALE_TIME,
     queryFn: () => protocolsService.list(),
   });
 
@@ -121,6 +129,24 @@ function ProtocolsPage() {
     },
     onError: (err) => toast.error(err.message),
   });
+
+  const rows = useMemo(
+    () =>
+      (protocolsQuery.data ?? []).filter((item) => {
+        if (categoryFilter !== "all" && item.category !== categoryFilter) return false;
+        if (debouncedSearch) {
+          const term = debouncedSearch.toLowerCase();
+          return (
+            item.title.toLowerCase().includes(term) ||
+            String(item.specialty ?? "")
+              .toLowerCase()
+              .includes(term)
+          );
+        }
+        return true;
+      }),
+    [protocolsQuery.data, categoryFilter, debouncedSearch],
+  );
 
   if (clinic.role === "paciente") {
     return (
@@ -160,20 +186,6 @@ function ProtocolsPage() {
     setActive(item.active);
     setSheetOpen(true);
   }
-
-  const rows = (protocolsQuery.data ?? []).filter((item) => {
-    if (categoryFilter !== "all" && item.category !== categoryFilter) return false;
-    if (search) {
-      const term = search.toLowerCase();
-      return (
-        item.title.toLowerCase().includes(term) ||
-        String(item.specialty ?? "")
-          .toLowerCase()
-          .includes(term)
-      );
-    }
-    return true;
-  });
 
   const columns: DataColumn<ClinicalProtocolItem>[] = [
     {

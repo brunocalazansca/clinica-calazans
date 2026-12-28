@@ -18,7 +18,7 @@ class EmployeeDayOffRepository extends EloquentBaseRepository implements Employe
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['employee', 'approver']);
+        $query->with(['employee:id,full_name,department,active', 'approver:id,name']);
 
         if (! empty($filters['employee_id'])) {
             $query->where('employee_id', $filters['employee_id']);

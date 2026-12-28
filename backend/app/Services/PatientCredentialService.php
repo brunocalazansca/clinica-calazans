@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Patient;
 use App\Models\User;
+use App\Support\CacheKeys;
 use App\Support\DomainCache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -186,6 +187,9 @@ class PatientCredentialService
         });
 
         $this->cache->bump(DomainCache::DOMAIN_PATIENTS);
+        if ($patient->user_id !== null) {
+            CacheKeys::forgetAuthUser($patient->user_id);
+        }
 
         return $result;
     }

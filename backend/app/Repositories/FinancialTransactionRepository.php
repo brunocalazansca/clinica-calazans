@@ -19,7 +19,11 @@ class FinancialTransactionRepository extends EloquentBaseRepository implements F
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['patient', 'examCatalog', 'recorder']);
+        $query->with([
+            'patient:id,full_name',
+            'examCatalog:id,name,financial_category',
+            'recorder:id,name',
+        ]);
 
         if (! empty($filters['date'])) {
             $this->whereDateColumn($query, 'transaction_date', '=', (string) $filters['date']);
@@ -51,7 +55,11 @@ class FinancialTransactionRepository extends EloquentBaseRepository implements F
 
     public function getForDate(string $date): Collection
     {
-        $query = $this->newQuery()->with(['patient', 'examCatalog', 'recorder']);
+        $query = $this->newQuery()->with([
+            'patient:id,full_name',
+            'examCatalog:id,name,financial_category',
+            'recorder:id,name',
+        ]);
         $this->whereDateColumn($query, 'transaction_date', '=', $date);
 
         return $query->orderBy('created_at')->get();
@@ -67,39 +75,43 @@ class FinancialTransactionRepository extends EloquentBaseRepository implements F
 
     public function summarizeDaily(string $date): array
     {
-        $query = $this->newQuery()
-            ->selectRaw('payment_method, COUNT(*) as receipts_count, COALESCE(SUM(amount), 0) as total_amount');
+        $query = $this->newQuery();
         $this->whereDateColumn($query, 'transaction_date', '=', $date);
 
-        $rows = $query->groupBy('payment_method')->get();
-
-        $cash = 0.0;
-        $card = 0.0;
-        $count = 0;
-
-        foreach ($rows as $row) {
-            $amount = round((float) $row->getAttribute('total_amount'), 2);
-            $count += (int) $row->getAttribute('receipts_count');
-
-            if ($row->getAttribute('payment_method') === 'Dinheiro') {
-                $cash = $amount;
-            } elseif ($row->getAttribute('payment_method') === 'Cartão') {
-                $card = $amount;
-            }
+        if ($query->getConnection()->getDriverName() === 'pgsql') {
+            $row = $query
+                ->selectRaw('COUNT(*) as receipts_count')
+                ->selectRaw("COALESCE(SUM(amount) FILTER (WHERE payment_method = 'Dinheiro'), 0) as cash_amount")
+                ->selectRaw("COALESCE(SUM(amount) FILTER (WHERE payment_method = 'Cartão'), 0) as card_amount")
+                ->first();
+        } else {
+            $row = $query
+                ->selectRaw('COUNT(*) as receipts_count')
+                ->selectRaw("COALESCE(SUM(CASE WHEN payment_method = 'Dinheiro' THEN amount ELSE 0 END), 0) as cash_amount")
+                ->selectRaw("COALESCE(SUM(CASE WHEN payment_method = 'Cartão' THEN amount ELSE 0 END), 0) as card_amount")
+                ->first();
         }
+
+        $cash = round((float) ($row?->getAttribute('cash_amount') ?? 0), 2);
+        $card = round((float) ($row?->getAttribute('card_amount') ?? 0), 2);
 
         return [
             'cash' => $cash,
             'card' => $card,
             'total' => round($cash + $card, 2),
-            'receipts_count' => $count,
+            'receipts_count' => (int) ($row?->getAttribute('receipts_count') ?? 0),
         ];
     }
 
     public function summarizePeriodSeries(string $startDate, string $endDate): array
     {
+        return $this->summarizePeriodWithDaily($startDate, $endDate, $startDate)['finance_series'];
+    }
+
+    public function summarizePeriodWithDaily(string $startDate, string $endDate, string $targetDay): array
+    {
         $query = $this->newQuery()
-            ->selectRaw('transaction_date, financial_category, payment_method, COALESCE(SUM(amount), 0) as total_amount');
+            ->selectRaw('transaction_date, financial_category, payment_method, COUNT(*) as receipts_count, COALESCE(SUM(amount), 0) as total_amount');
         $this->whereDateBetween($query, 'transaction_date', $startDate, $endDate);
 
         $rows = $query
@@ -108,10 +120,26 @@ class FinancialTransactionRepository extends EloquentBaseRepository implements F
             ->get();
 
         $merged = [];
+        $dailyCash = 0.0;
+        $dailyCard = 0.0;
+        $dailyCount = 0;
+
         foreach ($rows as $row) {
             $day = substr((string) $row->getRawOriginal('transaction_date'), 0, 10);
             $category = (string) $row->getAttribute('financial_category');
             $payment = (string) $row->getAttribute('payment_method');
+            $amount = round((float) $row->getAttribute('total_amount'), 2);
+            $count = (int) $row->getAttribute('receipts_count');
+
+            if ($day === $targetDay) {
+                $dailyCount += $count;
+                if ($payment === 'Dinheiro') {
+                    $dailyCash = round($dailyCash + $amount, 2);
+                } elseif ($payment === 'Cartão') {
+                    $dailyCard = round($dailyCard + $amount, 2);
+                }
+            }
+
             $key = $day.'|'.$category.'|'.$payment;
 
             if (! isset($merged[$key])) {
@@ -123,9 +151,17 @@ class FinancialTransactionRepository extends EloquentBaseRepository implements F
                 ];
             }
 
-            $merged[$key]['amount'] = round($merged[$key]['amount'] + (float) $row->getAttribute('total_amount'), 2);
+            $merged[$key]['amount'] = round($merged[$key]['amount'] + $amount, 2);
         }
 
-        return array_values($merged);
+        return [
+            'daily_revenue' => [
+                'cash' => $dailyCash,
+                'card' => $dailyCard,
+                'total' => round($dailyCash + $dailyCard, 2),
+                'receipts_count' => $dailyCount,
+            ],
+            'finance_series' => array_values($merged),
+        ];
     }
 }

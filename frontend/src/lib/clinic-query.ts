@@ -52,11 +52,13 @@ export const clinicQuery = queryOptions({
   gcTime: Infinity,
 });
 
+export const STATIC_CATALOG_STALE_TIME = 1000 * 60 * 10;
+
 export function dashboardQuery(day: string = today()) {
   return queryOptions({
     queryKey: ["dashboard", day],
     queryFn: () => getDashboardData(day),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 1000 * 60 * 2,
   });
 }
 
@@ -64,7 +66,7 @@ export function lookupTableQuery(table: Table) {
   return queryOptions({
     queryKey: ["lookup", table],
     queryFn: () => getLookupTable(table),
-    staleTime: 10 * 60 * 1000,
+    staleTime: STATIC_CATALOG_STALE_TIME,
   });
 }
 

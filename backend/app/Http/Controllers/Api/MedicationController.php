@@ -10,6 +10,7 @@ use App\Http\Resources\MedicationMovementResource;
 use App\Http\Resources\MedicationResource;
 use App\Services\MedicationService;
 use App\Support\ApiResponse;
+use App\Support\CacheKeys;
 use App\Support\DomainCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -88,6 +89,8 @@ class MedicationController extends Controller
             fn (): array => [
                 'data' => $this->medications->summary($isInternalUse),
             ],
+            'OK',
+            CacheKeys::TTL_MEDICATIONS_SUMMARY,
         );
     }
 

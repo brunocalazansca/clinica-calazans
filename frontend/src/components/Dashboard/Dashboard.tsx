@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -26,10 +26,13 @@ import { EmptyState } from "@/components/EmptyState/EmptyState";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton/LoadingSkeleton";
 import { PageHeader } from "@/components/PageHeader/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
-import { RecordForm } from "@/components/RecordForm/RecordForm";
 import { dashboardQuery, resolveName, useClinic } from "@/lib/clinic-query";
 import { hours, leaveCoverage, money, today, totals } from "@/lib/clinic";
 import styles from "./Dashboard.module.scss";
+
+const RecordForm = lazy(() =>
+  import("@/components/RecordForm/RecordForm").then((m) => ({ default: m.RecordForm })),
+);
 
 export function Dashboard() {
   const data = useClinic();
@@ -95,8 +98,31 @@ export function Dashboard() {
     });
   }, [finance, period, d]);
 
-  const max = Math.max(...chart.flatMap((v) => [v.cash, v.card]), 1);
-  const periodSum = chart.reduce((a, b) => a + b.all, 0);
+  const max = useMemo(() => Math.max(...chart.flatMap((v) => [v.cash, v.card]), 1), [chart]);
+  const periodSum = useMemo(() => chart.reduce((a, b) => a + b.all, 0), [chart]);
+
+  const balances = useMemo(
+    () =>
+      dash
+        ? dash.overtime_balances.map((b) => ({
+            id: b.employee_id,
+            full_name: b.full_name,
+            minutes: b.minutes,
+          }))
+        : (data.metrics?.balances ??
+          data.rows.employees.map((e) => ({
+            id: e.id,
+            full_name: e["full_name"] ?? "",
+            minutes:
+              data.rows.time_entries
+                .filter((t) => t["employee_id"] === e.id)
+                .reduce((n, t) => n + Number(t["overtime_minutes"]), 0) -
+              data.rows.employee_days_off
+                .filter((t) => t["employee_id"] === e.id && t["status"] === "Aprovado")
+                .reduce((n, t) => n + Number(t["hours_deducted"]) * 60, 0),
+          }))),
+    [dash, data.metrics?.balances, data.rows.employees, data.rows.time_entries, data.rows.employee_days_off],
+  );
 
   if (!data.demo && dashQuery.isPending) {
     return <LoadingSkeleton variant="dashboard" />;
@@ -139,25 +165,6 @@ export function Dashboard() {
   const pendingAdvancesCount =
     dash?.monthly_advances?.pending_count ??
     data.rows.salary_advances.filter((r) => r["status"] === "Pendente").length;
-
-  const balances = dash
-    ? dash.overtime_balances.map((b) => ({
-        id: b.employee_id,
-        full_name: b.full_name,
-        minutes: b.minutes,
-      }))
-    : (data.metrics?.balances ??
-      data.rows.employees.map((e) => ({
-        id: e.id,
-        full_name: e["full_name"] ?? "",
-        minutes:
-          data.rows.time_entries
-            .filter((t) => t["employee_id"] === e.id)
-            .reduce((n, t) => n + Number(t["overtime_minutes"]), 0) -
-          data.rows.employee_days_off
-            .filter((t) => t["employee_id"] === e.id && t["status"] === "Aprovado")
-            .reduce((n, t) => n + Number(t["hours_deducted"]) * 60, 0),
-      })));
 
   const formattedDate = new Date().toLocaleDateString("pt-BR", {
     weekday: "long",
@@ -585,7 +592,11 @@ export function Dashboard() {
         </section>
       )}
 
-      <RecordForm slug={form} onClose={() => setForm(null)} />
+      {form && (
+        <Suspense fallback={null}>
+          <RecordForm slug={form} onClose={() => setForm(null)} />
+        </Suspense>
+      )}
     </motion.div>
   );
 }

@@ -18,7 +18,7 @@ class PatientRepository extends EloquentBaseRepository implements PatientReposit
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with('user');
+        $query->with('user:id,username');
 
         if (! empty($filters['q'])) {
             $term = '%'.strtolower((string) $filters['q']).'%';

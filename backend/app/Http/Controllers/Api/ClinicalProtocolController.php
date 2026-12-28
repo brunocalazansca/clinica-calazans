@@ -8,6 +8,7 @@ use App\Http\Requests\ClinicalProtocol\UpdateClinicalProtocolRequest;
 use App\Http\Resources\ClinicalProtocolResource;
 use App\Services\ClinicalProtocolService;
 use App\Support\ApiResponse;
+use App\Support\CacheKeys;
 use App\Support\DomainCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,6 +42,8 @@ class ClinicalProtocolController extends Controller
                     ],
                 ];
             },
+            'OK',
+            CacheKeys::TTL_PROTOCOLS,
         );
     }
 

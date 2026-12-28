@@ -76,16 +76,29 @@ class MedicationRepository extends EloquentBaseRepository implements MedicationR
             $query->where('is_internal_use', $isInternalUse);
         }
 
-        $row = $query
-            ->selectRaw('COUNT(*) as total_medications')
-            ->selectRaw('SUM(CASE WHEN NOT is_internal_use THEN 1 ELSE 0 END) as sale_items_count')
-            ->selectRaw('SUM(CASE WHEN is_internal_use THEN 1 ELSE 0 END) as internal_use_items_count')
-            ->selectRaw('SUM(CASE WHEN current_stock <= 0 THEN 1 ELSE 0 END) as zero_stock_count')
-            ->selectRaw('SUM(CASE WHEN current_stock > 0 AND current_stock <= min_stock THEN 1 ELSE 0 END) as low_stock_count')
-            ->selectRaw('COALESCE(SUM(current_stock * unit_price), 0) as total_stock_value')
-            ->selectRaw('COALESCE(SUM(CASE WHEN NOT is_internal_use THEN current_stock * unit_price ELSE 0 END), 0) as sale_stock_value')
-            ->selectRaw('COALESCE(SUM(CASE WHEN is_internal_use THEN current_stock * unit_price ELSE 0 END), 0) as internal_use_stock_value')
-            ->first();
+        if ($query->getConnection()->getDriverName() === 'pgsql') {
+            $row = $query
+                ->selectRaw('COUNT(*) as total_medications')
+                ->selectRaw('COUNT(*) FILTER (WHERE NOT is_internal_use) as sale_items_count')
+                ->selectRaw('COUNT(*) FILTER (WHERE is_internal_use) as internal_use_items_count')
+                ->selectRaw('COUNT(*) FILTER (WHERE current_stock <= 0) as zero_stock_count')
+                ->selectRaw('COUNT(*) FILTER (WHERE current_stock > 0 AND current_stock <= min_stock) as low_stock_count')
+                ->selectRaw('COALESCE(SUM(current_stock * unit_price), 0) as total_stock_value')
+                ->selectRaw('COALESCE(SUM(current_stock * unit_price) FILTER (WHERE NOT is_internal_use), 0) as sale_stock_value')
+                ->selectRaw('COALESCE(SUM(current_stock * unit_price) FILTER (WHERE is_internal_use), 0) as internal_use_stock_value')
+                ->first();
+        } else {
+            $row = $query
+                ->selectRaw('COUNT(*) as total_medications')
+                ->selectRaw('SUM(CASE WHEN NOT is_internal_use THEN 1 ELSE 0 END) as sale_items_count')
+                ->selectRaw('SUM(CASE WHEN is_internal_use THEN 1 ELSE 0 END) as internal_use_items_count')
+                ->selectRaw('SUM(CASE WHEN current_stock <= 0 THEN 1 ELSE 0 END) as zero_stock_count')
+                ->selectRaw('SUM(CASE WHEN current_stock > 0 AND current_stock <= min_stock THEN 1 ELSE 0 END) as low_stock_count')
+                ->selectRaw('COALESCE(SUM(current_stock * unit_price), 0) as total_stock_value')
+                ->selectRaw('COALESCE(SUM(CASE WHEN NOT is_internal_use THEN current_stock * unit_price ELSE 0 END), 0) as sale_stock_value')
+                ->selectRaw('COALESCE(SUM(CASE WHEN is_internal_use THEN current_stock * unit_price ELSE 0 END), 0) as internal_use_stock_value')
+                ->first();
+        }
 
         $zero = (int) ($row?->zero_stock_count ?? 0);
         $low = (int) ($row?->low_stock_count ?? 0);

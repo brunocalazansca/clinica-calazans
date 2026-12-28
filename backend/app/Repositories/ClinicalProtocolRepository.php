@@ -18,7 +18,7 @@ class ClinicalProtocolRepository extends EloquentBaseRepository implements Clini
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with('creator');
+        $query->with('creator:id,name');
 
         if (! empty($filters['category'])) {
             $query->where('category', (string) $filters['category']);

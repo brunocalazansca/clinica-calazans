@@ -18,7 +18,7 @@ class TimeEntryRepository extends EloquentBaseRepository implements TimeEntryRep
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with('employee');
+        $query->with('employee:id,full_name,department,expected_lunch_out,expected_clock_out');
 
         if (! empty($filters['employee_id'])) {
             $query->where('employee_id', $filters['employee_id']);

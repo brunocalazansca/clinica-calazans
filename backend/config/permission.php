@@ -223,6 +223,6 @@ return [
          * or the team foreign key.
          */
 
-        // 'column_names_except' => ['created_at', 'updated_at', 'deleted_at'],
+        'column_names_except' => ['created_at', 'updated_at', 'deleted_at'],
     ],
 ];

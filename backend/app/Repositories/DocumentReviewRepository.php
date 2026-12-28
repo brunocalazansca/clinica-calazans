@@ -18,7 +18,7 @@ class DocumentReviewRepository extends EloquentBaseRepository implements Documen
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['reviewer', 'reviewable']);
+        $query->with(['reviewer:id,name', 'reviewable']);
 
         if (! empty($filters['status'])) {
             $query->where('status', (string) $filters['status']);

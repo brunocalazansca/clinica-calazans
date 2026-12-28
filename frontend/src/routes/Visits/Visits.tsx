@@ -44,7 +44,13 @@ import { getExamFileUrl } from "@/lib/api";
 import { clinicHead } from "@/lib/clinic-head";
 import { today } from "@/lib/clinic";
 import { clinicalDocumentPdf, clinicalVisitPdf } from "@/lib/clinic-pdf";
-import { enforceModuleAccess, requireAuth, useClinic, useLookupTable } from "@/lib/clinic-query";
+import {
+  enforceModuleAccess,
+  requireAuth,
+  STATIC_CATALOG_STALE_TIME,
+  useClinic,
+  useLookupTable,
+} from "@/lib/clinic-query";
 import { hasCapability } from "@/lib/permissions";
 import { clinicalDocumentsService } from "@/services/clinicalDocumentsService";
 import { visitsService, type ClinicalVisitItem } from "@/services/visitsService";
@@ -144,6 +150,7 @@ function VisitsPage() {
   const protocolsQuery = useQuery({
     queryKey: ["clinical-protocols", "active"],
     enabled: canEditVisits && protocolDialogOpen,
+    staleTime: STATIC_CATALOG_STALE_TIME,
     queryFn: () => protocolsService.list({ active: true }),
   });
 

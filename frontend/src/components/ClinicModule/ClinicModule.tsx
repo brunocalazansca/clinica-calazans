@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -60,7 +60,6 @@ import { LoadingSkeleton } from "@/components/LoadingSkeleton/LoadingSkeleton";
 import { PageHeader } from "@/components/PageHeader/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
 import { ClockDisplay } from "@/components/ClockDisplay/ClockDisplay";
-import { RecordForm } from "@/components/RecordForm/RecordForm";
 import { ExamPendingReleasePanel } from "@/components/ExamPendingReleasePanel/ExamPendingReleasePanel";
 import {
   PatientPortalCredentialsDialog,
@@ -74,9 +73,11 @@ import {
 import {
   invalidateClinicTable,
   resolveName,
+  STATIC_CATALOG_STALE_TIME,
   useClinic,
   useLookupTable,
 } from "@/lib/clinic-query";
+import { useDebounce } from "@/hooks/useDebounce";
 import { getRoleLabel, hasCapability } from "@/lib/permissions";
 import {
   canWrite,
@@ -121,6 +122,11 @@ const WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "
 const FINANCE_TABS = ["financeiro", "caixa", "procedimentos"] as const;
 const TEAM_TIME_TABS = ["ponto", "horas", "folgas"] as const;
 const DOCTOR_TABS = ["medicos", "horarios"] as const;
+const STATIC_CATALOG_TABLES = new Set(["exam_catalog", "doctors", "doctor_schedules"]);
+
+const RecordForm = lazy(() =>
+  import("@/components/RecordForm/RecordForm").then((m) => ({ default: m.RecordForm })),
+);
 
 function Choice({
   label,
@@ -194,6 +200,19 @@ export function ClinicModule({
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [showAgendaSlots, setShowAgendaSlots] = useState(false);
+  const [searchInput, setSearchInput] = useState(filters.q ?? "");
+  const debouncedSearch = useDebounce(searchInput, 350);
+
+  useEffect(() => {
+    setSearchInput(filters.q ?? "");
+  }, [filters.q, slug]);
+
+  useEffect(() => {
+    const currentQ = filters.q ?? "";
+    if (debouncedSearch !== currentQ) {
+      onFilter({ q: debouncedSearch, page: 1 });
+    }
+  }, [debouncedSearch, filters.q, onFilter]);
 
   useEffect(() => {
     if (slug !== "resultados") {
@@ -316,6 +335,7 @@ export function ClinicModule({
     filters.month ?? (["ponto", "horas", "folgas", "vales"].includes(slug) ? today().slice(0, 7) : "");
 
   const key = ["records", table, { ...filters, date, month, page }];
+  const isStaticCatalog = STATIC_CATALOG_TABLES.has(table);
   const list = useQuery({
     queryKey: key,
     queryFn: () =>
@@ -332,6 +352,7 @@ export function ClinicModule({
         size: 25,
       }),
     enabled: !data.demo,
+    ...(isStaticCatalog ? { staleTime: STATIC_CATALOG_STALE_TIME } : {}),
   });
 
   const metricScope =
@@ -356,8 +377,12 @@ export function ClinicModule({
 
   const finance =
     metrics.data?.finance ?? data.metrics?.finance ?? data.rows.financial_transactions;
-  const daily = finance.filter((r) => r["transaction_date"] === (date || today()));
-  const summary = totals(daily);
+  const activeDay = date || today();
+  const daily = useMemo(
+    () => finance.filter((r) => r["transaction_date"] === activeDay),
+    [finance, activeDay],
+  );
+  const summary = useMemo(() => totals(daily), [daily]);
 
   const demoRows = data.rows[table]
     .map(
@@ -669,8 +694,8 @@ export function ClinicModule({
                 aria-label="Buscar meus exames"
                 placeholder="Buscar por nome do exame…"
                 className={styles.portalSearchInput}
-                value={filters.q ?? ""}
-                onChange={(e) => onFilter({ q: e.target.value, page: 1 })}
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
               />
             </div>
           </div>
@@ -735,14 +760,18 @@ export function ClinicModule({
           )}
         </section>
 
-        <RecordForm
-          slug={form}
-          initialValues={formInitial}
-          onClose={() => {
-            setForm(null);
-            setFormInitial(undefined);
-          }}
-        />
+        {form && (
+          <Suspense fallback={null}>
+            <RecordForm
+              slug={form}
+              initialValues={formInitial}
+              onClose={() => {
+                setForm(null);
+                setFormInitial(undefined);
+              }}
+            />
+          </Suspense>
+        )}
       </motion.div>
     );
   }
@@ -1068,8 +1097,8 @@ export function ClinicModule({
               aria-label="Buscar registros"
               placeholder="Buscar por nome, exame ou procedimento…"
               className={styles.filterSearchInput}
-              value={filters.q ?? ""}
-              onChange={(e) => onFilter({ q: e.target.value, page: 1 })}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
             />
           </div>
 
@@ -1521,18 +1550,22 @@ export function ClinicModule({
       )}
 
       {/* Create / Edit Sheet */}
-      <RecordForm
-        slug={form}
-        initialValues={formInitial}
-        onPatientCreated={(creds) => setPortalCredentials(creds)}
-        onExamCreated={(protocol) => setExamProtocolModal(protocol)}
-        onClose={() => {
-          setForm(null);
-          setRecord(undefined);
-          setFormInitial(undefined);
-        }}
-        {...(record ? { record } : {})}
-      />
+      {form && (
+        <Suspense fallback={null}>
+          <RecordForm
+            slug={form}
+            initialValues={formInitial}
+            onPatientCreated={(creds) => setPortalCredentials(creds)}
+            onExamCreated={(protocol) => setExamProtocolModal(protocol)}
+            onClose={() => {
+              setForm(null);
+              setRecord(undefined);
+              setFormInitial(undefined);
+            }}
+            {...(record ? { record } : {})}
+          />
+        </Suspense>
+      )}
 
       {/* Row Details Side Sheet (Progressive Disclosure) */}
       <DetailSheet

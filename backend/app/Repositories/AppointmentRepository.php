@@ -19,7 +19,7 @@ class AppointmentRepository extends EloquentBaseRepository implements Appointmen
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['patient', 'doctor']);
+        $query->with(['patient:id,full_name', 'doctor:id,full_name']);
 
         if (! empty($filters['patient_id'])) {
             $query->where('patient_id', $filters['patient_id']);
@@ -82,32 +82,27 @@ class AppointmentRepository extends EloquentBaseRepository implements Appointmen
 
     public function countDailySummary(string $date): array
     {
-        $query = $this->newQuery()
-            ->selectRaw('status, COUNT(*) as total_count');
+        $query = $this->newQuery();
         $this->whereDateColumn($query, 'scheduled_date', '=', $date);
 
-        $rows = $query->groupBy('status')->get();
-
-        $total = 0;
-        $confirmed = 0;
-        $requested = 0;
-
-        foreach ($rows as $row) {
-            $count = (int) $row->getAttribute('total_count');
-            $status = (string) $row->getAttribute('status');
-            $total += $count;
-
-            if ($status === 'Confirmado') {
-                $confirmed = $count;
-            } elseif ($status === 'Solicitado') {
-                $requested = $count;
-            }
+        if ($query->getConnection()->getDriverName() === 'pgsql') {
+            $row = $query
+                ->selectRaw('COUNT(*) as total_count')
+                ->selectRaw("COUNT(*) FILTER (WHERE status = 'Confirmado') as confirmed_count")
+                ->selectRaw("COUNT(*) FILTER (WHERE status = 'Solicitado') as requested_count")
+                ->first();
+        } else {
+            $row = $query
+                ->selectRaw('COUNT(*) as total_count')
+                ->selectRaw("COALESCE(SUM(CASE WHEN status = 'Confirmado' THEN 1 ELSE 0 END), 0) as confirmed_count")
+                ->selectRaw("COALESCE(SUM(CASE WHEN status = 'Solicitado' THEN 1 ELSE 0 END), 0) as requested_count")
+                ->first();
         }
 
         return [
-            'total' => $total,
-            'confirmed' => $confirmed,
-            'requested' => $requested,
+            'total' => (int) ($row?->getAttribute('total_count') ?? 0),
+            'confirmed' => (int) ($row?->getAttribute('confirmed_count') ?? 0),
+            'requested' => (int) ($row?->getAttribute('requested_count') ?? 0),
         ];
     }
 }

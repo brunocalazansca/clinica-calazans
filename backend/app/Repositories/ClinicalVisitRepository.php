@@ -19,7 +19,8 @@ class ClinicalVisitRepository extends EloquentBaseRepository implements Clinical
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['patient', 'doctor', 'queueEntry', 'documents']);
+        $query->with(['patient:id,full_name', 'doctor:id,full_name,crm'])
+            ->withCount('documents');
 
         if (! empty($filters['patient_id'])) {
             $query->where('patient_id', (string) $filters['patient_id']);
@@ -34,7 +35,7 @@ class ClinicalVisitRepository extends EloquentBaseRepository implements Clinical
         }
 
         if (! empty($filters['date'])) {
-            $query->whereDate('visit_date', (string) $filters['date']);
+            $this->whereDateColumn($query, 'visit_date', '=', (string) $filters['date']);
         }
 
         if (! empty($filters['q'])) {
@@ -54,7 +55,8 @@ class ClinicalVisitRepository extends EloquentBaseRepository implements Clinical
     public function forPatient(string $patientId): Collection
     {
         return $this->newQuery()
-            ->with(['doctor', 'documents'])
+            ->with(['doctor:id,full_name,crm'])
+            ->withCount('documents')
             ->where('patient_id', $patientId)
             ->orderByDesc('visit_date')
             ->orderByDesc('created_at')

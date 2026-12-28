@@ -24,10 +24,14 @@ use App\Http\Controllers\Api\TimeTrackingController;
 use App\Http\Controllers\Api\UserManagementController;
 use App\Http\Resources\UserResource;
 use App\Support\ApiResponse;
+use App\Support\CacheKeys;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', function () {
+    app(\App\Services\DefaultAdminService::class)->ensureIfMissing();
+
     return ApiResponse::success([
         'service' => config('app.name'),
         'status' => 'operational',
@@ -63,7 +67,16 @@ Route::prefix('auth')->group(function (): void {
 |--------------------------------------------------------------------------
 */
 Route::middleware('auth:sanctum')->group(function (): void {
-    Route::get('/user', fn (Request $request) => ApiResponse::success(new UserResource($request->user()->load('roles'))));
+    Route::get('/user', function (Request $request) {
+        $user = $request->user();
+        $payload = Cache::remember(
+            CacheKeys::authUser($user->id),
+            CacheKeys::TTL_AUTH_USER,
+            fn (): array => (new UserResource($user->load(['roles.permissions', 'permissions'])))->resolve($request),
+        );
+
+        return ApiResponse::success($payload);
+    });
 
     // Dashboard (/api/dashboard)
     Route::prefix('dashboard')

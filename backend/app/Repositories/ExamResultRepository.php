@@ -18,7 +18,11 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['patient.user', 'doctor']);
+        $query->with([
+            'patient:id,user_id,full_name,cpf,portal_password_encrypted',
+            'patient.user:id,username',
+            'doctor:id,full_name',
+        ]);
 
         if (! empty($filters['patient_id'])) {
             $query->where('patient_id', $filters['patient_id']);
@@ -76,5 +80,29 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
         return $this->newQuery()
             ->where('status', 'Em análise')
             ->count();
+    }
+
+    public function summarizeDashboard(string $date): array
+    {
+        $start = $date.' 00:00:00';
+        $nextDay = date('Y-m-d', strtotime($date.' +1 day')).' 00:00:00';
+        $query = $this->newQuery();
+
+        if ($query->getConnection()->getDriverName() === 'pgsql') {
+            $row = $query
+                ->selectRaw('COUNT(*) FILTER (WHERE released_at >= ? AND released_at < ?) as released_on_date', [$start, $nextDay])
+                ->selectRaw("COUNT(*) FILTER (WHERE status = 'Em análise') as in_analysis")
+                ->first();
+        } else {
+            $row = $query
+                ->selectRaw('COALESCE(SUM(CASE WHEN released_at >= ? AND released_at < ? THEN 1 ELSE 0 END), 0) as released_on_date', [$start, $nextDay])
+                ->selectRaw("COALESCE(SUM(CASE WHEN status = 'Em análise' THEN 1 ELSE 0 END), 0) as in_analysis")
+                ->first();
+        }
+
+        return [
+            'released_on_date' => (int) ($row?->getAttribute('released_on_date') ?? 0),
+            'in_analysis' => (int) ($row?->getAttribute('in_analysis') ?? 0),
+        ];
     }
 }

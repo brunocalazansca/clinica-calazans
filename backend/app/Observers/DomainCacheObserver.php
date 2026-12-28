@@ -22,6 +22,7 @@ use App\Models\QueueEntry;
 use App\Models\RecordCorrection;
 use App\Models\SalaryAdvance;
 use App\Models\TimeEntry;
+use App\Support\CacheKeys;
 use App\Support\DomainCache;
 use Illuminate\Database\Eloquent\Model;
 
@@ -84,5 +85,14 @@ final class DomainCacheObserver
         if ($domain !== null) {
             $this->cache->bump($domain);
         }
+
+        match ($model::class) {
+            ExamCatalog::class => CacheKeys::forgetExamCatalog(),
+            Doctor::class => CacheKeys::forgetDoctors(),
+            DoctorSchedule::class => CacheKeys::forgetDoctorSchedules(),
+            ClinicalProtocol::class => CacheKeys::forgetProtocols(),
+            Medication::class, MedicationMovement::class => CacheKeys::forgetMedicationsSummary(),
+            default => null,
+        };
     }
 }

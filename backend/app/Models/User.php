@@ -15,7 +15,18 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, HasRoles, Notifiable;
 
+    public const DEFAULT_ADMIN_EMAIL = 'bcalazanscarritilha@gmail.com';
+
+    public const DEFAULT_ADMIN_NAME = 'Bruno Calazans Carritilha';
+
+    public const DEFAULT_ADMIN_USERNAME = 'bruno.calazans';
+
     protected string $guard_name = 'web';
+
+    public static function isDefaultAdminEmail(?string $email): bool
+    {
+        return $email !== null && strtolower(trim($email)) === self::DEFAULT_ADMIN_EMAIL;
+    }
 
     /**
      * @var list<string>

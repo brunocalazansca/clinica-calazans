@@ -19,7 +19,7 @@ class SalaryAdvanceRepository extends EloquentBaseRepository implements SalaryAd
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['employee', 'approver']);
+        $query->with(['employee:id,full_name,base_salary', 'approver:id,name']);
 
         if (! empty($filters['employee_id'])) {
             $query->where('employee_id', $filters['employee_id']);
@@ -58,42 +58,34 @@ class SalaryAdvanceRepository extends EloquentBaseRepository implements SalaryAd
         $start = $month.'-01';
         $end = date('Y-m-t', strtotime($start));
 
-        $query = $this->newQuery()
-            ->selectRaw('status, COUNT(*) as total_count, COALESCE(SUM(amount), 0) as total_amount');
+        $query = $this->newQuery();
         $this->whereDateBetween($query, 'request_date', $start, $end);
 
-        $rows = $query->groupBy('status')->get();
-
-        $totalAll = 0.0;
-        $totalPending = 0.0;
-        $pendingCount = 0;
-        $totalApproved = 0.0;
-        $totalDeducted = 0.0;
-
-        foreach ($rows as $row) {
-            $amount = round((float) $row->getAttribute('total_amount'), 2);
-            $count = (int) $row->getAttribute('total_count');
-            $status = (string) $row->getAttribute('status');
-
-            $totalAll = round($totalAll + $amount, 2);
-
-            if ($status === 'Pendente') {
-                $totalPending = $amount;
-                $pendingCount = $count;
-            } elseif ($status === 'Aprovado') {
-                $totalApproved = $amount;
-            } elseif ($status === 'Descontado na Folha') {
-                $totalDeducted = $amount;
-            }
+        if ($query->getConnection()->getDriverName() === 'pgsql') {
+            $row = $query
+                ->selectRaw('COALESCE(SUM(amount), 0) as total_all')
+                ->selectRaw("COALESCE(SUM(amount) FILTER (WHERE status = 'Pendente'), 0) as total_pending")
+                ->selectRaw("COUNT(*) FILTER (WHERE status = 'Pendente') as pending_count")
+                ->selectRaw("COALESCE(SUM(amount) FILTER (WHERE status = 'Aprovado'), 0) as total_approved")
+                ->selectRaw("COALESCE(SUM(amount) FILTER (WHERE status = 'Descontado na Folha'), 0) as total_deducted")
+                ->first();
+        } else {
+            $row = $query
+                ->selectRaw('COALESCE(SUM(amount), 0) as total_all')
+                ->selectRaw("COALESCE(SUM(CASE WHEN status = 'Pendente' THEN amount ELSE 0 END), 0) as total_pending")
+                ->selectRaw("COALESCE(SUM(CASE WHEN status = 'Pendente' THEN 1 ELSE 0 END), 0) as pending_count")
+                ->selectRaw("COALESCE(SUM(CASE WHEN status = 'Aprovado' THEN amount ELSE 0 END), 0) as total_approved")
+                ->selectRaw("COALESCE(SUM(CASE WHEN status = 'Descontado na Folha' THEN amount ELSE 0 END), 0) as total_deducted")
+                ->first();
         }
 
         return [
             'month' => $month,
-            'total_all' => $totalAll,
-            'total_pending' => $totalPending,
-            'pending_count' => $pendingCount,
-            'total_approved' => $totalApproved,
-            'total_deducted' => $totalDeducted,
+            'total_all' => round((float) ($row?->getAttribute('total_all') ?? 0), 2),
+            'total_pending' => round((float) ($row?->getAttribute('total_pending') ?? 0), 2),
+            'pending_count' => (int) ($row?->getAttribute('pending_count') ?? 0),
+            'total_approved' => round((float) ($row?->getAttribute('total_approved') ?? 0), 2),
+            'total_deducted' => round((float) ($row?->getAttribute('total_deducted') ?? 0), 2),
         ];
     }
 }

@@ -6,8 +6,8 @@ export const getRouter = () => {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
-        staleTime: 5 * 60 * 1000,
-        gcTime: 30 * 60 * 1000,
+        staleTime: 1000 * 60 * 2,
+        gcTime: 1000 * 60 * 15,
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,
         retry: 1,

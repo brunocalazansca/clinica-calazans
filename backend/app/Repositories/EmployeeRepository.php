@@ -19,7 +19,7 @@ class EmployeeRepository extends EloquentBaseRepository implements EmployeeRepos
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with('user.roles');
+        $query->with(['user:id,name,email,active,onboarding_completed_at', 'user.roles:id,name']);
 
         if (! empty($filters['q'])) {
             $term = '%'.strtolower((string) $filters['q']).'%';
@@ -77,5 +77,27 @@ class EmployeeRepository extends EloquentBaseRepository implements EmployeeRepos
     public function countActive(): int
     {
         return $this->newQuery()->where('active', true)->count();
+    }
+
+    public function countDashboardStats(): array
+    {
+        $query = $this->newQuery()->where('active', true);
+
+        if ($query->getConnection()->getDriverName() === 'pgsql') {
+            $row = $query
+                ->selectRaw('COUNT(*) as active_employees')
+                ->selectRaw("COUNT(*) FILTER (WHERE department = 'Recepção') as active_receptionists")
+                ->first();
+        } else {
+            $row = $query
+                ->selectRaw('COUNT(*) as active_employees')
+                ->selectRaw("COALESCE(SUM(CASE WHEN department = 'Recepção' THEN 1 ELSE 0 END), 0) as active_receptionists")
+                ->first();
+        }
+
+        return [
+            'active_employees' => (int) ($row?->getAttribute('active_employees') ?? 0),
+            'active_receptionists' => (int) ($row?->getAttribute('active_receptionists') ?? 0),
+        ];
     }
 }

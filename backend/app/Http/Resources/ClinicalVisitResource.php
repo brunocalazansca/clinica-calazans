@@ -30,7 +30,12 @@ class ClinicalVisitResource extends JsonResource
             'diagnosis' => $this->diagnosis,
             'conduct' => $this->conduct,
             'status' => $this->status,
-            'documents_count' => $this->whenLoaded('documents', fn () => $this->documents->count()),
+            'documents_count' => $this->when(
+                $this->getAttribute('documents_count') !== null || $this->relationLoaded('documents'),
+                fn () => $this->getAttribute('documents_count') !== null
+                    ? (int) $this->getAttribute('documents_count')
+                    : $this->documents->count(),
+            ),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

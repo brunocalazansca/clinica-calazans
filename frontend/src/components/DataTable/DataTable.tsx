@@ -28,6 +28,80 @@ export type RowMenuAction<T> = {
   separatorBefore?: boolean;
 };
 
+function DataTableRowInner<T extends { id: string }>({
+  row,
+  columns,
+  hasActions,
+  primaryAction,
+  menuActions,
+}: {
+  row: T;
+  columns: DataColumn<T>[];
+  hasActions: boolean;
+  primaryAction?: ((row: T) => ReactNode) | undefined;
+  menuActions?: ((row: T) => RowMenuAction<T>[]) | undefined;
+}) {
+  const items = menuActions ? menuActions(row) : [];
+  const inline = primaryAction ? primaryAction(row) : null;
+
+  return (
+    <tr className={styles.row}>
+      {columns.map((col) => (
+        <td
+          key={col.key}
+          className={cn(styles.td, col.align === "right" && styles.alignRight)}
+        >
+          {col.render(row)}
+        </td>
+      ))}
+      {hasActions && (
+        <td className={cn(styles.td, styles.alignRight)}>
+          <div className={styles.actionsWrap}>
+            {inline}
+            {items.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className={styles.menuTrigger}
+                    aria-label="Mais ações"
+                  >
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className={styles.menuContent}>
+                  {items.map((item, idx) => {
+                    const Icon = item.icon;
+                    return (
+                      <div key={`${item.label}-${idx}`}>
+                        {item.separatorBefore && <DropdownMenuSeparator />}
+                        <DropdownMenuItem
+                          disabled={item.disabled}
+                          onClick={() => item.onClick(row)}
+                          className={cn(
+                            styles.menuItem,
+                            item.destructive && styles.menuItemDestructive,
+                          )}
+                        >
+                          {Icon && <Icon className="h-3.5 w-3.5" />}
+                          {item.label}
+                        </DropdownMenuItem>
+                      </div>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+        </td>
+      )}
+    </tr>
+  );
+}
+
+const DataTableRow = memo(DataTableRowInner) as typeof DataTableRowInner;
+
 function DataTableInner<T extends { id: string }>({
   rows,
   columns,
@@ -73,64 +147,16 @@ function DataTableInner<T extends { id: string }>({
             </tr>
           </thead>
           <tbody className={styles.body}>
-            {rows.map((row) => {
-              const items = menuActions ? menuActions(row) : [];
-              const inline = primaryAction ? primaryAction(row) : null;
-              return (
-                <tr key={row.id} className={styles.row}>
-                  {columns.map((col) => (
-                    <td
-                      key={col.key}
-                      className={cn(styles.td, col.align === "right" && styles.alignRight)}
-                    >
-                      {col.render(row)}
-                    </td>
-                  ))}
-                  {hasActions && (
-                    <td className={cn(styles.td, styles.alignRight)}>
-                      <div className={styles.actionsWrap}>
-                        {inline}
-                        {items.length > 0 && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                className={styles.menuTrigger}
-                                aria-label="Mais ações"
-                              >
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className={styles.menuContent}>
-                              {items.map((item, idx) => {
-                                const Icon = item.icon;
-                                return (
-                                  <div key={`${item.label}-${idx}`}>
-                                    {item.separatorBefore && <DropdownMenuSeparator />}
-                                    <DropdownMenuItem
-                                      disabled={item.disabled}
-                                      onClick={() => item.onClick(row)}
-                                      className={cn(
-                                        styles.menuItem,
-                                        item.destructive && styles.menuItemDestructive,
-                                      )}
-                                    >
-                                      {Icon && <Icon className="h-3.5 w-3.5" />}
-                                      {item.label}
-                                    </DropdownMenuItem>
-                                  </div>
-                                );
-                              })}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
+            {rows.map((row) => (
+              <DataTableRow
+                key={row.id}
+                row={row}
+                columns={columns}
+                hasActions={hasActions}
+                primaryAction={primaryAction}
+                menuActions={menuActions}
+              />
+            ))}
           </tbody>
         </table>
       </div>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -45,6 +45,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/Tabs/Tabs";
 import { PinConfirmDialog } from "@/components/PinConfirmDialog/PinConfirmDialog";
 import { clinicHead } from "@/lib/clinic-head";
 import { enforceModuleAccess, requireAuth, useClinic, useLookupTable } from "@/lib/clinic-query";
+import { useDebounce } from "@/hooks/useDebounce";
 import { hasCapability } from "@/lib/permissions";
 import {
   queueService,
@@ -93,6 +94,7 @@ function QueuePage() {
 
   const [tab, setTab] = useState<"aguardando" | "em_atendimento" | "finalizados">("aguardando");
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 300);
   const [doctorFilter, setDoctorFilter] = useState("all");
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -164,6 +166,44 @@ function QueuePage() {
     onError: (err) => toast.error(err.message),
   });
 
+  const allEntries = queueQuery.data ?? [];
+  const { waitingCount, activeCount, doneCount } = useMemo(() => {
+    let waiting = 0;
+    let active = 0;
+    let done = 0;
+    for (const e of allEntries) {
+      if (e.status === "aguardando") waiting += 1;
+      else if (e.status === "chamado" || e.status === "em_atendimento") active += 1;
+      else if (e.status === "finalizado" || e.status === "ausente") done += 1;
+    }
+    return { waitingCount: waiting, activeCount: active, doneCount: done };
+  }, [allEntries]);
+
+  const filtered = useMemo(
+    () =>
+      allEntries.filter((entry) => {
+        const matchesTab =
+          tab === "aguardando"
+            ? entry.status === "aguardando"
+            : tab === "em_atendimento"
+              ? entry.status === "chamado" || entry.status === "em_atendimento"
+              : entry.status === "finalizado" || entry.status === "ausente";
+
+        if (!matchesTab) return false;
+        if (doctorFilter !== "all" && entry.doctor_id !== doctorFilter) return false;
+        if (
+          debouncedSearch &&
+          !String(entry.patient_name ?? "")
+            .toLowerCase()
+            .includes(debouncedSearch.toLowerCase())
+        ) {
+          return false;
+        }
+        return true;
+      }),
+    [allEntries, tab, doctorFilter, debouncedSearch],
+  );
+
   if (clinic.role === "paciente") {
     return (
       <ClinicLayout active="queue" title="Fila de Atendimento">
@@ -182,36 +222,6 @@ function QueuePage() {
       </ClinicLayout>
     );
   }
-
-  const allEntries = queueQuery.data ?? [];
-  const waitingCount = allEntries.filter((e) => e.status === "aguardando").length;
-  const activeCount = allEntries.filter(
-    (e) => e.status === "chamado" || e.status === "em_atendimento",
-  ).length;
-  const doneCount = allEntries.filter(
-    (e) => e.status === "finalizado" || e.status === "ausente",
-  ).length;
-
-  const filtered = allEntries.filter((entry) => {
-    const matchesTab =
-      tab === "aguardando"
-        ? entry.status === "aguardando"
-        : tab === "em_atendimento"
-          ? entry.status === "chamado" || entry.status === "em_atendimento"
-          : entry.status === "finalizado" || entry.status === "ausente";
-
-    if (!matchesTab) return false;
-    if (doctorFilter !== "all" && entry.doctor_id !== doctorFilter) return false;
-    if (
-      search &&
-      !String(entry.patient_name ?? "")
-        .toLowerCase()
-        .includes(search.toLowerCase())
-    ) {
-      return false;
-    }
-    return true;
-  });
 
   function startVisit(entry: QueueEntryItem) {
     if (entry.status === "aguardando" || entry.status === "chamado") {

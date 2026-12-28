@@ -8,6 +8,7 @@ use App\Http\Requests\Finance\UpdateExamCatalogRequest;
 use App\Http\Resources\ExamCatalogResource;
 use App\Services\ExamCatalogService;
 use App\Support\ApiResponse;
+use App\Support\CacheKeys;
 use App\Support\DomainCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,6 +42,8 @@ class ExamCatalogController extends Controller
                     ],
                 ];
             },
+            'OK',
+            CacheKeys::TTL_EXAM_CATALOG,
         );
     }
 

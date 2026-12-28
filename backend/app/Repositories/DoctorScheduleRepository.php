@@ -19,7 +19,7 @@ class DoctorScheduleRepository extends EloquentBaseRepository implements DoctorS
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with('doctor');
+        $query->with('doctor:id,full_name,crm,specialty');
 
         if (! empty($filters['doctor_id'])) {
             $query->where('doctor_id', $filters['doctor_id']);

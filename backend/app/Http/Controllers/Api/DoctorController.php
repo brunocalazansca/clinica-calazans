@@ -8,6 +8,7 @@ use App\Http\Requests\Schedule\UpdateDoctorRequest;
 use App\Http\Resources\DoctorResource;
 use App\Services\DoctorService;
 use App\Support\ApiResponse;
+use App\Support\CacheKeys;
 use App\Support\DomainCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -42,6 +43,8 @@ class DoctorController extends Controller
                     ],
                 ];
             },
+            'OK',
+            CacheKeys::TTL_DOCTORS,
         );
     }
 

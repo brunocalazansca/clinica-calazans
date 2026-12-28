@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Support\CacheKeys;
 use App\Support\DomainCache;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
@@ -171,6 +172,7 @@ class UserOnboardingService
         });
 
         $this->cache->bumpMany([DomainCache::DOMAIN_DOCTORS, DomainCache::DOMAIN_EMPLOYEES]);
+        CacheKeys::forgetAuthUser($completedUser->id);
 
         $token = $completedUser->createToken('spa-auth')->plainTextToken;
 
@@ -208,6 +210,7 @@ class UserOnboardingService
         });
 
         $this->cache->bumpMany([DomainCache::DOMAIN_DOCTORS, DomainCache::DOMAIN_EMPLOYEES]);
+        CacheKeys::forgetAuthUser($updated->id);
 
         return $updated;
     }

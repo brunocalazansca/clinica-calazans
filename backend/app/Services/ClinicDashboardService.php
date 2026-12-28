@@ -9,6 +9,7 @@ use App\Repositories\Contracts\ExamResultRepositoryInterface;
 use App\Repositories\Contracts\FinancialTransactionRepositoryInterface;
 use App\Repositories\Contracts\SalaryAdvanceRepositoryInterface;
 use App\Repositories\Contracts\TimeEntryRepositoryInterface;
+use App\Support\CacheKeys;
 use App\Support\DomainCache;
 use Carbon\Carbon;
 
@@ -53,32 +54,36 @@ class ClinicDashboardService
                 $monthStart = $target->copy()->startOfMonth()->subDays(6)->toDateString();
                 $monthEnd = $target->copy()->endOfMonth()->toDateString();
 
-                $dailyRevenue = $this->transactions->summarizeDaily($today);
-                $financeSeries = $this->transactions->summarizePeriodSeries($monthStart, $monthEnd);
+                // Consolidated single-query aggregations (reduces Supabase round-trips)
+                $financeData = $this->transactions->summarizePeriodWithDaily($monthStart, $monthEnd, $today);
                 $appointmentSummary = $this->appointments->countDailySummary($today);
-                $releasedToday = $this->examResults->countReleasedOnDate($today);
-                $pendingExams = $this->examResults->countInAnalysis();
+                $examSummary = $this->examResults->summarizeDashboard($today);
                 $openClockIns = $this->timeEntries->countOpenOnDate($today);
-                $activeEmployees = $this->employees->countActive();
-                $nextUltrasoundCoverage = $this->dayOffService->findNextUltrasoundCoverage($target, 60);
+                $employeeStats = $this->employees->countDashboardStats();
+                $nextUltrasoundCoverage = $this->dayOffService->findNextUltrasoundCoverage(
+                    $target,
+                    60,
+                    $employeeStats['active_receptionists'],
+                );
                 $advancesSummary = $this->advances->summarizeForMonth($month);
 
                 return [
                     'date' => $today,
-                    'daily_revenue' => $dailyRevenue,
-                    'exams_released_today' => $releasedToday,
-                    'exams_pending_count' => $pendingExams,
+                    'daily_revenue' => $financeData['daily_revenue'],
+                    'exams_released_today' => $examSummary['released_on_date'],
+                    'exams_pending_count' => $examSummary['in_analysis'],
                     'appointments_today' => $appointmentSummary,
                     'team' => [
-                        'active_employees' => $activeEmployees,
+                        'active_employees' => $employeeStats['active_employees'],
                         'open_time_entries_today' => $openClockIns,
                     ],
                     'next_ultrasound_coverage' => $nextUltrasoundCoverage,
                     'monthly_advances' => $advancesSummary,
-                    'finance_series' => $financeSeries,
+                    'finance_series' => $financeData['finance_series'],
                     'overtime_balances' => $this->timeTrackingService->balancesForUser($user),
                 ];
             },
+            CacheKeys::TTL_DASHBOARD_METRICS,
         );
     }
 }

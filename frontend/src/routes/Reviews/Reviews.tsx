@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -48,6 +48,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/Tabs/Tabs
 import { PinConfirmDialog } from "@/components/PinConfirmDialog/PinConfirmDialog";
 import { clinicHead } from "@/lib/clinic-head";
 import { enforceModuleAccess, requireAuth, useClinic } from "@/lib/clinic-query";
+import { useDebounce } from "@/hooks/useDebounce";
 import {
   reviewsService,
   type DocumentReviewItem,
@@ -92,6 +93,7 @@ function ReviewsPage() {
   const queryClient = useQueryClient();
 
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 300);
   const [diffItem, setDiffItem] = useState<RecordCorrectionItem | null>(null);
   const [decisionTarget, setDecisionTarget] = useState<DocumentReviewItem | null>(null);
   const [decisionComment, setDecisionComment] = useState("");
@@ -169,6 +171,37 @@ function ReviewsPage() {
     onError: (err) => toast.error(err.message),
   });
 
+  const filteredReviews = useMemo(
+    () =>
+      (reviewsQuery.data ?? []).filter((r) => {
+        if (!debouncedSearch) return true;
+        const term = debouncedSearch.toLowerCase();
+        return (
+          String(r.reviewable_label ?? "")
+            .toLowerCase()
+            .includes(term) ||
+          String(r.comments ?? "")
+            .toLowerCase()
+            .includes(term)
+        );
+      }),
+    [reviewsQuery.data, debouncedSearch],
+  );
+
+  const filteredCorrections = useMemo(
+    () =>
+      (correctionsQuery.data ?? []).filter((c) => {
+        if (!debouncedSearch) return true;
+        const term = debouncedSearch.toLowerCase();
+        return (
+          String(c.correctable_label ?? "")
+            .toLowerCase()
+            .includes(term) || c.reason.toLowerCase().includes(term)
+        );
+      }),
+    [correctionsQuery.data, debouncedSearch],
+  );
+
   if (clinic.role === "paciente") {
     return (
       <ClinicLayout active="reviews" title="Revisões e Correções">
@@ -187,29 +220,6 @@ function ReviewsPage() {
       </ClinicLayout>
     );
   }
-
-  const filteredReviews = (reviewsQuery.data ?? []).filter((r) => {
-    if (!search) return true;
-    const term = search.toLowerCase();
-    return (
-      String(r.reviewable_label ?? "")
-        .toLowerCase()
-        .includes(term) ||
-      String(r.comments ?? "")
-        .toLowerCase()
-        .includes(term)
-    );
-  });
-
-  const filteredCorrections = (correctionsQuery.data ?? []).filter((c) => {
-    if (!search) return true;
-    const term = search.toLowerCase();
-    return (
-      String(c.correctable_label ?? "")
-        .toLowerCase()
-        .includes(term) || c.reason.toLowerCase().includes(term)
-    );
-  });
 
   const reviewColumns: DataColumn<DocumentReviewItem>[] = [
     {

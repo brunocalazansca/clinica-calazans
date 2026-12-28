@@ -19,7 +19,11 @@ class ClinicalDocumentRepository extends EloquentBaseRepository implements Clini
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['patient', 'doctor', 'visit', 'creator']);
+        $query->with([
+            'patient:id,full_name',
+            'doctor:id,full_name,crm,specialty',
+            'creator:id,name',
+        ]);
 
         if (! empty($filters['patient_id'])) {
             $query->where('patient_id', (string) $filters['patient_id']);
@@ -54,7 +58,7 @@ class ClinicalDocumentRepository extends EloquentBaseRepository implements Clini
     public function forPatient(string $patientId): Collection
     {
         return $this->newQuery()
-            ->with(['doctor', 'visit'])
+            ->with(['doctor:id,full_name,crm,specialty', 'creator:id,name'])
             ->where('patient_id', $patientId)
             ->orderByDesc('issued_at')
             ->orderByDesc('created_at')

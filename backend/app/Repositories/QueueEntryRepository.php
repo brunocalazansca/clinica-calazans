@@ -18,10 +18,18 @@ class QueueEntryRepository extends EloquentBaseRepository implements QueueEntryR
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['patient', 'doctor', 'appointment', 'creator', 'clinicalVisit']);
+        $query->with([
+            'patient:id,full_name,cpf',
+            'doctor:id,full_name,specialty',
+            'creator:id,name',
+            'clinicalVisit:id,queue_entry_id',
+        ]);
 
         if (! empty($filters['date'])) {
-            $query->whereDate('created_at', (string) $filters['date']);
+            $day = (string) $filters['date'];
+            $nextDay = date('Y-m-d', strtotime($day.' +1 day'));
+            $query->where('created_at', '>=', $day.' 00:00:00')
+                ->where('created_at', '<', $nextDay.' 00:00:00');
         }
 
         if (! empty($filters['status'])) {
@@ -56,7 +64,7 @@ class QueueEntryRepository extends EloquentBaseRepository implements QueueEntryR
     public function findNextWaiting(?string $doctorId = null, ?string $date = null): ?QueueEntry
     {
         $query = $this->newQuery()
-            ->with(['patient', 'doctor'])
+            ->with(['patient:id,full_name,cpf', 'doctor:id,full_name,specialty'])
             ->where('status', 'aguardando');
 
         if ($doctorId) {
@@ -64,7 +72,9 @@ class QueueEntryRepository extends EloquentBaseRepository implements QueueEntryR
         }
 
         if ($date) {
-            $query->whereDate('created_at', $date);
+            $nextDay = date('Y-m-d', strtotime($date.' +1 day'));
+            $query->where('created_at', '>=', $date.' 00:00:00')
+                ->where('created_at', '<', $nextDay.' 00:00:00');
         }
 
         return $query

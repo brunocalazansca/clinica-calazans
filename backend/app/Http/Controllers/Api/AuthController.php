@@ -14,9 +14,11 @@ use App\Http\Resources\UserResource;
 use App\Services\AuthService;
 use App\Services\UserOnboardingService;
 use App\Support\ApiResponse;
+use App\Support\CacheKeys;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 
 class AuthController extends Controller
@@ -83,6 +85,8 @@ class AuthController extends Controller
 
             return redirect()->away("{$frontend}/login#oauth_error={$msg}");
         } catch (\Throwable $e) {
+            report($e);
+
             if ($request->expectsJson()) {
                 return ApiResponse::error('Falha na autenticação com Google.', 422);
             }
@@ -108,7 +112,15 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        return ApiResponse::success(new UserResource($request->user()->load(['roles.permissions', 'permissions'])));
+        $user = $request->user();
+
+        $payload = Cache::remember(
+            CacheKeys::authUser($user->id),
+            CacheKeys::TTL_AUTH_USER,
+            fn (): array => (new UserResource($user->load(['roles.permissions', 'permissions'])))->resolve($request),
+        );
+
+        return ApiResponse::success($payload);
     }
 
     public function logout(Request $request): JsonResponse

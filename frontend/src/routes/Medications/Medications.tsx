@@ -52,7 +52,14 @@ import {
 } from "@/components/Sheet/Sheet";
 import { clinicHead } from "@/lib/clinic-head";
 import { money } from "@/lib/clinic";
-import { enforceModuleAccess, requireAuth, useClinic, useLookupTable } from "@/lib/clinic-query";
+import {
+  enforceModuleAccess,
+  requireAuth,
+  STATIC_CATALOG_STALE_TIME,
+  useClinic,
+  useLookupTable,
+} from "@/lib/clinic-query";
+import { useDebounce } from "@/hooks/useDebounce";
 import { formatCurrencyInput, parseCurrencyInput } from "@/lib/masks";
 import { cn } from "@/lib/utils";
 import {
@@ -139,6 +146,7 @@ function MedicationsPage() {
 
   // Stock filters & pagination
   const [stockSearch, setStockSearch] = useState("");
+  const debouncedStockSearch = useDebounce(stockSearch, 350);
   const [stockStatusFilter, setStockStatusFilter] = useState("todos");
   const [stockPage, setStockPage] = useState(1);
 
@@ -193,7 +201,7 @@ function MedicationsPage() {
       "medications",
       "list",
       {
-        q: stockSearch,
+        q: debouncedStockSearch,
         stock_status: stockStatusFilter,
         is_internal_use: isInternalUseParam ?? "all",
         page: stockPage,
@@ -202,7 +210,7 @@ function MedicationsPage() {
     enabled: clinic.role !== "paciente",
     queryFn: () =>
       medicationsService.getMedications({
-        q: stockSearch,
+        q: debouncedStockSearch,
         stock_status: stockStatusFilter,
         is_internal_use: isInternalUseParam,
         page: stockPage,
@@ -212,7 +220,8 @@ function MedicationsPage() {
 
   const allMedicationsQuery = useQuery({
     queryKey: ["medications", "catalog-options"],
-    enabled: clinic.role !== "paciente",
+    enabled: clinic.role !== "paciente" && (movSheetOpen || activeTab === "movements"),
+    staleTime: STATIC_CATALOG_STALE_TIME,
     queryFn: () => medicationsService.getMedications({ page: 1, per_page: 100 }),
   });
 
@@ -257,10 +266,13 @@ function MedicationsPage() {
     parsedQty > selectedMovementMed.current_stock;
 
   function invalidateAll(includeFinance = false) {
-    void queryClient.invalidateQueries({ queryKey: ["medications"] });
+    void queryClient.invalidateQueries({ queryKey: ["medications", "list"] });
+    void queryClient.invalidateQueries({ queryKey: ["medications", "summary"] });
+    void queryClient.invalidateQueries({ queryKey: ["medications", "movements"] });
+    void queryClient.invalidateQueries({ queryKey: ["medications", "catalog-options"] });
     if (includeFinance) {
       void queryClient.invalidateQueries({ queryKey: ["records", "financial_transactions"] });
-      void queryClient.invalidateQueries({ queryKey: ["metrics"] });
+      void queryClient.invalidateQueries({ queryKey: ["metrics", "finance"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     }
   }

@@ -18,7 +18,7 @@ class RecordCorrectionRepository extends EloquentBaseRepository implements Recor
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['requester', 'applier', 'correctable']);
+        $query->with(['requester:id,name', 'applier:id,name', 'correctable']);
 
         if (! empty($filters['correctable_type'])) {
             $query->where('correctable_type', (string) $filters['correctable_type']);

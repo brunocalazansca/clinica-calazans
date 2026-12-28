@@ -88,16 +88,19 @@ class DayOffService
     }
 
     /**
-     * Finds the next ultrasound day within `$maxDays` using 3 SQL queries total (instead of up to 183).
+     * Finds the next ultrasound day within `$maxDays` using 2–3 SQL queries total (instead of up to 183).
      *
      * @return array{day: string, ultrasound: bool, remaining: int, available: bool}|null
      */
-    public function findNextUltrasoundCoverage(Carbon $from, int $maxDays = 60): ?array
-    {
+    public function findNextUltrasoundCoverage(
+        Carbon $from,
+        int $maxDays = 60,
+        ?int $activeReceptionists = null,
+    ): ?array {
         $start = $from->copy()->startOfDay();
         $end = $start->copy()->addDays($maxDays);
 
-        foreach ($this->coverageForRange($start, $end) as $coverage) {
+        foreach ($this->coverageForRange($start, $end, $activeReceptionists) as $coverage) {
             if ($coverage['ultrasound']) {
                 return $coverage;
             }
@@ -109,13 +112,13 @@ class DayOffService
     /**
      * @return array<int, array{day: string, ultrasound: bool, remaining: int, available: bool}>
      */
-    private function coverageForRange(Carbon $start, Carbon $end): array
+    private function coverageForRange(Carbon $start, Carbon $end, ?int $activeReceptionists = null): array
     {
         $startStr = $start->toDateString();
         $endStr = $end->toDateString();
 
         $ultrasoundSchedules = $this->schedules->getActiveUltrasoundSchedulesInRange($startStr, $endStr);
-        $activeReceptionists = $this->employees->countActiveReceptionists();
+        $activeReceptionists ??= $this->employees->countActiveReceptionists();
         $approvedOffByDate = $this->daysOff->countApprovedReceptionistsOffByDateRange($startStr, $endStr);
 
         $recurringWeekdays = [];
