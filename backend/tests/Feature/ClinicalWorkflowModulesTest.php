@@ -246,7 +246,45 @@ class ClinicalWorkflowModulesTest extends TestCase
 
         $this->getJson("/api/clinical-documents/{$attendance->json('data.id')}/pdf-payload")
             ->assertOk()
-            ->assertJsonPath('data.document.pdf_settings.attendance_period', 'Matutino');
+            ->assertJsonPath('data.document.pdf_settings.attendance_period', 'Matutino')
+            ->assertJsonMissingPath('data.document.pdf_settings.copies');
+
+        // 4. Receituário Simples automatically includes 2-via defaults
+        $simple = $this->postJson('/api/clinical-documents', [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'type' => 'receituario',
+            'title' => 'Receituário Simples',
+            'content' => '1. Dipirona 500mg — 1 comp. 6/6h se dor.',
+        ])->assertCreated()
+            ->assertJsonPath('data.pdf_settings.include_second_via', true)
+            ->assertJsonPath('data.pdf_settings.copies', ['1ª VIA - FARMÁCIA', '2ª VIA - PACIENTE']);
+
+        $this->getJson("/api/clinical-documents/{$simple->json('data.id')}/pdf-payload")
+            ->assertOk()
+            ->assertJsonPath('data.document.pdf_settings.include_second_via', true)
+            ->assertJsonPath('data.document.pdf_settings.copies', ['1ª VIA - FARMÁCIA', '2ª VIA - PACIENTE']);
+
+        // 5. Legacy prescription saved without include_second_via / copies still returns 2-via payload without mutating DB (RN-033)
+        $legacy = \App\Models\ClinicalDocument::create([
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'type' => 'receituario',
+            'title' => 'Receituário Legado',
+            'content' => '1. Paracetamol 750mg — 8/8h.',
+            'pdf_settings' => ['paper' => 'a4'],
+            'issued_at' => now(),
+            'created_by' => $doctorUser->id,
+        ]);
+
+        $this->getJson("/api/clinical-documents/{$legacy->id}/pdf-payload")
+            ->assertOk()
+            ->assertJsonPath('data.document.pdf_settings.include_second_via', true)
+            ->assertJsonPath('data.document.pdf_settings.copies', ['1ª VIA - FARMÁCIA', '2ª VIA - PACIENTE']);
+
+        // Verify RN-033: database row was NOT mutated when reading/reprinting
+        $legacy->refresh();
+        $this->assertSame(['paper' => 'a4'], $legacy->pdf_settings);
     }
 
     public function test_reviews_and_audited_corrections_preserve_before_and_after_snapshots(): void

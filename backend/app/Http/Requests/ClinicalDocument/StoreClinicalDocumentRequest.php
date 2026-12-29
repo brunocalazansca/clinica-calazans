@@ -42,6 +42,8 @@ class StoreClinicalDocumentRequest extends FormRequest
             'pdf_settings.city_uf' => ['nullable', 'string', 'max:120'],
             'pdf_settings.include_second_via' => ['nullable', 'boolean'],
             'pdf_settings.second_via_layout' => ['nullable', Rule::in(['separate_pages', 'side_by_side'])],
+            'pdf_settings.copies' => ['nullable', 'array'],
+            'pdf_settings.copies.*' => ['string', 'max:60'],
             'pdf_settings.buyer_info' => ['nullable', 'array'],
             'pdf_settings.buyer_info.name' => ['nullable', 'string', 'max:255'],
             'pdf_settings.buyer_info.rg' => ['nullable', 'string', 'max:60'],

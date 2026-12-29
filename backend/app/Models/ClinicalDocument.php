@@ -21,6 +21,16 @@ class ClinicalDocument extends Model
         'solicitacao_exame',
     ];
 
+    public const PRESCRIPTION_TYPES = [
+        'receituario',
+        'receituario_controle_especial',
+    ];
+
+    public const PRESCRIPTION_COPIES = [
+        '1ª VIA - FARMÁCIA',
+        '2ª VIA - PACIENTE',
+    ];
+
     protected $fillable = [
         'visit_id',
         'patient_id',
@@ -42,6 +52,37 @@ class ClinicalDocument extends Model
             'pdf_settings' => 'array',
             'issued_at' => 'datetime',
         ];
+    }
+
+    public static function isPrescriptionType(?string $type): bool
+    {
+        return in_array($type, self::PRESCRIPTION_TYPES, true);
+    }
+
+    /**
+     * Ensures prescription documents always expose 2-via defaults without mutating persisted records (RN-033).
+     *
+     * @param  array<string, mixed>|null  $rawSettings
+     * @return array<string, mixed>
+     */
+    public static function normalizePdfSettingsForType(?string $type, ?array $rawSettings): array
+    {
+        $settings = is_array($rawSettings) ? $rawSettings : [];
+
+        if (self::isPrescriptionType($type)) {
+            $settings['include_second_via'] = true;
+            $settings['copies'] = self::PRESCRIPTION_COPIES;
+        }
+
+        return $settings;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function normalizedPdfSettings(): array
+    {
+        return self::normalizePdfSettingsForType($this->type, $this->pdf_settings);
     }
 
     public function visit(): BelongsTo

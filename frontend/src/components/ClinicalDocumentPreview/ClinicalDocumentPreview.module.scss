@@ -15,58 +15,18 @@
     }
   }
 
-  .viaSwitcherBar {
+  .twoViaNotice {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.4375rem;
     border-radius: $radius-md;
-    border: 1px solid $color-border;
-    background-color: $color-surface-subtle;
-    padding: 0.5rem 0.75rem;
-  }
-
-  .viaSwitcherHint {
+    border: 1px solid $color-primary-border;
+    background-color: $color-primary-soft;
+    padding: 0.4375rem 0.75rem;
     font-size: 0.75rem;
     font-weight: 500;
-    color: $color-text-muted;
-  }
-
-  .viaTabs {
-    display: inline-flex;
-    gap: 0.25rem;
-    border-radius: $radius-sm;
-    background-color: $color-white;
-    padding: 0.125rem;
-    border: 1px solid $color-border-light;
-  }
-
-  .viaTab {
-    border: none;
-    background: transparent;
-    border-radius: $radius-sm;
-    padding: 0.25rem 0.625rem;
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: $color-text-muted;
-    cursor: pointer;
-    transition:
-      background-color $duration-fast $ease-standard,
-      color $duration-fast $ease-standard;
-
-    &:hover {
-      color: $color-primary;
-    }
-  }
-
-  .viaTabActive {
-    background-color: $color-primary;
-    color: $color-white;
-
-    &:hover {
-      color: $color-white;
-    }
+    color: $color-primary;
+    line-height: 1.35;
   }
 
   .paper {

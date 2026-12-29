@@ -8,6 +8,7 @@ import {
   ChevronUp,
   ClipboardCheck,
   Clock,
+  Copy,
   Download,
   Eye,
   FileBadge2,
@@ -16,6 +17,7 @@ import {
   FileText,
   Loader2,
   Plus,
+  Printer,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -34,7 +36,6 @@ import { Button } from "@/components/Button/Button";
 import { Input } from "@/components/Input/Input";
 import { DateInput } from "@/components/DateInput/DateInput";
 import { Label } from "@/components/Label/Label";
-import { Switch } from "@/components/Switch/Switch";
 import { Textarea } from "@/components/Textarea/Textarea";
 import {
   Dialog,
@@ -55,6 +56,7 @@ import { clinicHead } from "@/lib/clinic-head";
 import { formatDateBr } from "@/lib/date";
 import {
   CLINIC_IDENTITY,
+  PRESCRIPTION_COPIES,
   composeStructuredCertificateText,
   DOC_TYPE_LABELS,
   getCurrentTimeHHMM,
@@ -207,7 +209,6 @@ function ClinicalDocumentsPage() {
 
   // Structured model fields (persisted in pdf_settings)
   const [patientAddress, setPatientAddress] = useState("");
-  const [includeSecondVia, setIncludeSecondVia] = useState(true);
   const [secondViaLayout, setSecondViaLayout] = useState<SecondViaLayout>("separate_pages");
   const [showBuyerSection, setShowBuyerSection] = useState(false);
   const [buyerInfo, setBuyerInfo] = useState<ClinicalBuyerInfo>({
@@ -267,8 +268,9 @@ function ClinicalDocumentsPage() {
       return {
         ...base,
         patient_address: patientAddress.trim(),
-        include_second_via: includeSecondVia,
+        include_second_via: true,
         second_via_layout: secondViaLayout,
+        copies: [...PRESCRIPTION_COPIES],
         ...(Object.keys(cleanedBuyer).length > 0 ? { buyer_info: cleanedBuyer } : {}),
         ...(medications.length > 0
           ? {
@@ -305,6 +307,12 @@ function ClinicalDocumentsPage() {
 
     return {
       ...base,
+      ...(showMedications
+        ? {
+            include_second_via: true,
+            copies: [...PRESCRIPTION_COPIES],
+          }
+        : {}),
       ...(showMedications && medications.length > 0
         ? {
             medications: medications.map(({ name, dosage, period }) => ({
@@ -318,7 +326,6 @@ function ClinicalDocumentsPage() {
   }, [
     activeTemplate,
     patientAddress,
-    includeSecondVia,
     secondViaLayout,
     buyerInfo,
     medications,
@@ -541,32 +548,43 @@ function ClinicalDocumentsPage() {
     return true;
   }
 
-  async function handleGeneratePreviewPdf() {
+  async function handleGeneratePreviewPdf(mode: "save" | "print" = "save") {
     if (!validateBeforeExportOrIssue(false)) return;
     setPdfBusy(true);
     try {
-      await clinicalDocumentPdf({
-        type: docType,
-        title: resolvedTitle,
-        typeLabel: DOC_TYPE_LABELS[docType],
-        content: composedContent.trim(),
-        patientName: String(selectedPatient?.["full_name"] ?? ""),
-        patientCpf: selectedPatient?.["cpf"] ? String(selectedPatient["cpf"]) : null,
-        doctorName: String(selectedDoctor?.["full_name"] ?? "Médico Responsável"),
-        doctorCrm: selectedDoctor?.["crm"] ? String(selectedDoctor["crm"]) : null,
-        doctorSpecialty: selectedDoctor?.["specialty"] ? String(selectedDoctor["specialty"]) : null,
-        pdfSettings: currentPdfSettings,
-        ...(docType === "solicitacao_exame"
-          ? {
-              portalAccess: {
-                username: selectedPatient?.["username"]
-                  ? String(selectedPatient["username"])
-                  : null,
-              },
-            }
-          : {}),
-      });
-      toast.success("PDF gerado em papel timbrado com assinatura médica.");
+      await clinicalDocumentPdf(
+        {
+          type: docType,
+          title: resolvedTitle,
+          typeLabel: DOC_TYPE_LABELS[docType],
+          content: composedContent.trim(),
+          patientName: String(selectedPatient?.["full_name"] ?? ""),
+          patientCpf: selectedPatient?.["cpf"] ? String(selectedPatient["cpf"]) : null,
+          doctorName: String(selectedDoctor?.["full_name"] ?? "Médico Responsável"),
+          doctorCrm: selectedDoctor?.["crm"] ? String(selectedDoctor["crm"]) : null,
+          doctorSpecialty: selectedDoctor?.["specialty"] ? String(selectedDoctor["specialty"]) : null,
+          pdfSettings: currentPdfSettings,
+          ...(docType === "solicitacao_exame"
+            ? {
+                portalAccess: {
+                  username: selectedPatient?.["username"]
+                    ? String(selectedPatient["username"])
+                    : null,
+                },
+              }
+            : {}),
+        },
+        { mode },
+      );
+      toast.success(
+        isPrescriptionType(docType)
+          ? mode === "print"
+            ? "Receituário preparado para impressão em 2 vias (1ª Farmácia · 2ª Paciente)."
+            : "PDF gerado em 2 vias (1ª Farmácia · 2ª Paciente)."
+          : mode === "print"
+            ? "Documento preparado para impressão em papel timbrado."
+            : "PDF gerado em papel timbrado com assinatura médica.",
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Não foi possível gerar o PDF.");
     } finally {
@@ -574,38 +592,45 @@ function ClinicalDocumentsPage() {
     }
   }
 
-  async function handleDownloadIssuedPdf(doc: ClinicalDocumentItem) {
+  async function handleDownloadIssuedPdf(doc: ClinicalDocumentItem, mode: "save" | "print" = "save") {
     try {
       const payload = await clinicalDocumentsService.getPdfPayload(doc.id);
-      await clinicalDocumentPdf({
-        type: payload.document.type,
-        title: payload.document.title,
-        typeLabel: DOC_TYPE_LABELS[payload.document.type] ?? payload.document.type,
-        content: payload.document.content,
-        issuedAt: payload.document.issued_at,
-        pdfSettings: payload.document.pdf_settings ?? null,
-        clinic: {
-          name: payload.clinic.name,
-          subtitle: payload.clinic.subtitle,
-          phone: payload.clinic.phone,
-          ...(payload.clinic.phones ? { phones: payload.clinic.phones } : {}),
-          ...(payload.clinic.address ? { address: payload.clinic.address } : {}),
-          ...(payload.clinic.city_uf ? { cityUf: payload.clinic.city_uf } : {}),
+      await clinicalDocumentPdf(
+        {
+          type: payload.document.type,
+          title: payload.document.title,
+          typeLabel: DOC_TYPE_LABELS[payload.document.type] ?? payload.document.type,
+          content: payload.document.content,
+          issuedAt: payload.document.issued_at,
+          pdfSettings: payload.document.pdf_settings ?? null,
+          clinic: {
+            name: payload.clinic.name,
+            subtitle: payload.clinic.subtitle,
+            phone: payload.clinic.phone,
+            ...(payload.clinic.phones ? { phones: payload.clinic.phones } : {}),
+            ...(payload.clinic.address ? { address: payload.clinic.address } : {}),
+            ...(payload.clinic.city_uf ? { cityUf: payload.clinic.city_uf } : {}),
+          },
+          patientName: payload.patient.full_name ?? "Paciente",
+          patientCpf: payload.patient.cpf ?? null,
+          doctorName: payload.doctor.full_name ?? "Médico",
+          doctorCrm: payload.doctor.crm ?? null,
+          doctorSpecialty: payload.doctor.specialty ?? null,
+          ...(payload.document.type === "solicitacao_exame"
+            ? {
+                portalAccess: {
+                  username: payload.patient.username ?? null,
+                },
+              }
+            : {}),
         },
-        patientName: payload.patient.full_name ?? "Paciente",
-        patientCpf: payload.patient.cpf ?? null,
-        doctorName: payload.doctor.full_name ?? "Médico",
-        doctorCrm: payload.doctor.crm ?? null,
-        doctorSpecialty: payload.doctor.specialty ?? null,
-        ...(payload.document.type === "solicitacao_exame"
-          ? {
-              portalAccess: {
-                username: payload.patient.username ?? null,
-              },
-            }
-          : {}),
-      });
-      toast.success("PDF do documento emitido baixado.");
+        { mode },
+      );
+      toast.success(
+        mode === "print"
+          ? "Documento emitido aberto para impressão."
+          : "PDF do documento emitido baixado.",
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Falha ao baixar PDF.");
     }
@@ -636,7 +661,6 @@ function ClinicalDocumentsPage() {
     }
 
     setPatientAddress(s.patient_address ?? "");
-    setIncludeSecondVia(s.include_second_via !== false);
     setSecondViaLayout(s.second_via_layout ?? "separate_pages");
     if (s.buyer_info) {
       setBuyerInfo({
@@ -728,11 +752,31 @@ function ClinicalDocumentsPage() {
           <button
             type="button"
             className={styles.docIconBtn}
-            title="Baixar PDF"
+            title={
+              isPrescriptionType(r.type)
+                ? "Imprimir em 2 vias (1ª Farmácia · 2ª Paciente)"
+                : "Imprimir documento"
+            }
+            aria-label="Imprimir documento"
+            data-tooltip="Imprimir"
+            onClick={() => {
+              void handleDownloadIssuedPdf(r, "print");
+            }}
+          >
+            <Printer className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            className={styles.docIconBtn}
+            title={
+              isPrescriptionType(r.type)
+                ? "Baixar PDF em 2 vias (1ª Farmácia · 2ª Paciente)"
+                : "Baixar PDF"
+            }
             aria-label="Baixar PDF"
             data-tooltip="Baixar PDF"
             onClick={() => {
-              void handleDownloadIssuedPdf(r);
+              void handleDownloadIssuedPdf(r, "save");
             }}
           >
             <Download className="h-4 w-4" />
@@ -905,50 +949,34 @@ function ClinicalDocumentsPage() {
                   )}
                 </div>
 
-                {/* MODELO 2 SPECIFIC: 2-Via PDF Options & Optional Buyer Identification */}
+                {/* MODELO 2 SPECIFIC: 2-Via PDF Layout & Optional Buyer Identification */}
                 {activeTemplate === "receituario_controle_especial" && (
                   <div className={styles.structuredPanel}>
-                    <div className={styles.switchRow}>
-                      <div>
-                        <Label htmlFor="include-second-via">Gerar 2 vias no PDF</Label>
-                        <p className={styles.fieldHint}>
-                          Emite automaticamente 1ª Via (Farmácia) e 2ª Via (Paciente).
-                        </p>
+                    <div className={styles.field}>
+                      <Label>Disposição das 2 vias na impressão / PDF</Label>
+                      <div className={styles.radioPills}>
+                        <button
+                          type="button"
+                          className={cn(
+                            styles.subtypePill,
+                            secondViaLayout === "separate_pages" && styles.subtypePillActive,
+                          )}
+                          onClick={() => setSecondViaLayout("separate_pages")}
+                        >
+                          Páginas separadas (A4)
+                        </button>
+                        <button
+                          type="button"
+                          className={cn(
+                            styles.subtypePill,
+                            secondViaLayout === "side_by_side" && styles.subtypePillActive,
+                          )}
+                          onClick={() => setSecondViaLayout("side_by_side")}
+                        >
+                          Lado a lado (A4 paisagem)
+                        </button>
                       </div>
-                      <Switch
-                        id="include-second-via"
-                        checked={includeSecondVia}
-                        onCheckedChange={setIncludeSecondVia}
-                      />
                     </div>
-
-                    {includeSecondVia && (
-                      <div className={styles.field}>
-                        <Label>Disposição das 2 vias no PDF</Label>
-                        <div className={styles.radioPills}>
-                          <button
-                            type="button"
-                            className={cn(
-                              styles.subtypePill,
-                              secondViaLayout === "separate_pages" && styles.subtypePillActive,
-                            )}
-                            onClick={() => setSecondViaLayout("separate_pages")}
-                          >
-                            Páginas separadas (A4)
-                          </button>
-                          <button
-                            type="button"
-                            className={cn(
-                              styles.subtypePill,
-                              secondViaLayout === "side_by_side" && styles.subtypePillActive,
-                            )}
-                            onClick={() => setSecondViaLayout("side_by_side")}
-                          >
-                            Lado a lado (A4 paisagem)
-                          </button>
-                        </div>
-                      </div>
-                    )}
 
                     <button
                       type="button"
@@ -1277,29 +1305,52 @@ function ClinicalDocumentsPage() {
                 </div>
 
                 <div className={styles.actions}>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={pdfBusy}
-                    onClick={() => {
-                      void handleGeneratePreviewPdf();
-                    }}
-                  >
-                    {pdfBusy ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Download className="h-4 w-4" />
-                    )}
-                    Gerar PDF
-                  </Button>
-                  <Button type="submit" disabled={issueMutation.isPending}>
-                    {issueMutation.isPending ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <FileCheck2 className="h-4 w-4" />
-                    )}
-                    Salvar e Emitir
-                  </Button>
+                  {showMedications && (
+                    <span className={styles.twoViaPill} data-testid="editor-two-via-badge">
+                      <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      Impressão/PDF em 2 vias: 1ª Farmácia · 2ª Paciente
+                    </span>
+                  )}
+                  <div className={styles.actionsButtons}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={pdfBusy}
+                      onClick={() => {
+                        void handleGeneratePreviewPdf("print");
+                      }}
+                    >
+                      {pdfBusy ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Printer className="h-4 w-4" />
+                      )}
+                      Imprimir
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={pdfBusy}
+                      onClick={() => {
+                        void handleGeneratePreviewPdf("save");
+                      }}
+                    >
+                      {pdfBusy ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Download className="h-4 w-4" />
+                      )}
+                      Gerar PDF
+                    </Button>
+                    <Button type="submit" disabled={issueMutation.isPending}>
+                      {issueMutation.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <FileCheck2 className="h-4 w-4" />
+                      )}
+                      Salvar e Emitir
+                    </Button>
+                  </div>
                 </div>
               </form>
             </section>
@@ -1410,12 +1461,22 @@ function ClinicalDocumentsPage() {
                 pdfSettings={viewingDoc.pdf_settings ?? null}
                 sticky={false}
               />
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-wrap justify-end gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => {
-                    void handleDownloadIssuedPdf(viewingDoc);
+                    void handleDownloadIssuedPdf(viewingDoc, "print");
+                  }}
+                >
+                  <Printer className="h-4 w-4" />
+                  Imprimir
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    void handleDownloadIssuedPdf(viewingDoc, "save");
                   }}
                 >
                   <Download className="h-4 w-4" />

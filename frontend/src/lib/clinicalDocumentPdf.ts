@@ -1,10 +1,12 @@
 import type { jsPDF } from "jspdf";
 import {
   CLINIC_IDENTITY,
+  PRESCRIPTION_COPIES,
   formatDoctorCrm,
   numberToPortugueseWords,
   parseDateParts,
   resolveDocumentTemplate,
+  resolvePrescriptionCopies,
   type ClinicalDocumentPdfSettings,
   type ClinicalDocumentType,
   type ClinicIdentityConfig,
@@ -281,27 +283,34 @@ function drawPortalAccessBlock(
 }
 
 /**
- * MODELO 1 — Receituário Simples / Folha Timbrada (also base for laudo, encaminhamento, solicitacao_exame)
+ * MODELO 1 — Receituário Simples / Folha Timbrada (single copy drawer; also base for laudo, encaminhamento, solicitacao_exame)
  */
-function renderReceituarioSimples(
+function renderReceituarioSimplesCopy(
   doc: jsPDF,
   logo: string | null,
   clinic: ClinicIdentityConfig,
   input: ClinicalPdfInput,
   qrDataUrl: string | null,
+  viaLabel?: string,
 ) {
   const marginX = 16;
   const pageW = 210;
   const contentW = pageW - marginX * 2;
 
   const drawPageChrome = () => {
-    drawStandardHeader(doc, logo, clinic, true, marginX, pageW);
+    const headerBottom = drawStandardHeader(doc, logo, clinic, true, marginX, pageW);
+    if (viaLabel) {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9);
+      doc.setTextColor(...BRAND_NAVY);
+      doc.text(viaLabel, marginX, headerBottom + 6);
+    }
     drawInstitutionalFooterBar(doc, clinic, true, marginX, pageW);
   };
 
   drawPageChrome();
 
-  let cursorY = 44;
+  let cursorY = viaLabel ? 47 : 44;
 
   // Title when it is a specific clinical document (laudo / encaminhamento / solicitacao_exame / custom)
   const displayTitle = input.title.trim() || input.typeLabel;
@@ -332,7 +341,7 @@ function renderReceituarioSimples(
 
   cursorY += 13;
 
-  // Spacious body area with automatic pagination
+  // Spacious body area with automatic pagination (repeating viaLabel on every continuation page)
   doc.setFont("helvetica", "normal");
   doc.setFontSize(11);
   doc.setTextColor(...TEXT_DARK);
@@ -343,9 +352,9 @@ function renderReceituarioSimples(
     const wrapped = para.trim() === "" ? [""] : (doc.splitTextToSize(para, contentW) as string[]);
     for (const line of wrapped) {
       if (cursorY > maxBodyY) {
-        doc.addPage();
+        doc.addPage("a4", "portrait");
         drawPageChrome();
-        cursorY = 42;
+        cursorY = viaLabel ? 47 : 42;
         doc.setFont("helvetica", "normal");
         doc.setFontSize(11);
         doc.setTextColor(...TEXT_DARK);
@@ -363,7 +372,7 @@ function renderReceituarioSimples(
   let sigY = Math.max(cursorY + 14, minSigY);
   const sigLimit = input.portalAccess ? 212 : 254;
   if (sigY > sigLimit) {
-    doc.addPage();
+    doc.addPage("a4", "portrait");
     drawPageChrome();
     sigY = 64;
   }
@@ -381,16 +390,60 @@ function renderReceituarioSimples(
   if (input.portalAccess) {
     let portalY = sigY + 20;
     if (portalY + 42 > 272) {
-      doc.addPage();
+      doc.addPage("a4", "portrait");
       drawPageChrome();
-      portalY = 44;
+      portalY = viaLabel ? 47 : 44;
     }
     drawPortalAccessBlock(doc, portalY, input.portalAccess, qrDataUrl);
   }
 }
 
+function renderReceituarioSimples(
+  doc: jsPDF,
+  logo: string | null,
+  clinic: ClinicIdentityConfig,
+  input: ClinicalPdfInput,
+  qrDataUrl: string | null,
+) {
+  const copies = resolvePrescriptionCopies(input.type);
+  if (copies.length > 0) {
+    copies.forEach((viaLabel, index) => {
+      if (index > 0) {
+        doc.addPage("a4", "portrait");
+      }
+      renderReceituarioSimplesCopy(doc, logo, clinic, input, qrDataUrl, viaLabel);
+    });
+    return;
+  }
+
+  renderReceituarioSimplesCopy(doc, logo, clinic, input, qrDataUrl);
+}
+
+function wrapControleEspecialLines(
+  doc: jsPDF,
+  content: string,
+  w: number,
+  prescLabelW: number,
+  fontSize: number,
+): string[] {
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(fontSize);
+  const rawParagraphs = (content || "").split("\n");
+  const wrappedPrescLines: string[] = [];
+  for (const para of rawParagraphs) {
+    if (para.trim() === "") {
+      wrappedPrescLines.push("");
+    } else {
+      const firstLineW = wrappedPrescLines.length === 0 ? Math.max(w - prescLabelW - 2, 20) : Math.max(w - 2, 20);
+      const split = doc.splitTextToSize(para, firstLineW) as string[];
+      wrappedPrescLines.push(...split);
+    }
+  }
+  return wrappedPrescLines;
+}
+
 /**
- * MODELO 2 — Receituário de Controle Especial (single copy drawer reusable for portrait pages & side-by-side landscape)
+ * MODELO 2 — Receituário de Controle Especial (single page/half drawer reusable for portrait pages & side-by-side landscape)
  */
 function drawControleEspecialCopy(
   doc: jsPDF,
@@ -403,6 +456,8 @@ function drawControleEspecialCopy(
   clinic: ClinicIdentityConfig,
   input: ClinicalPdfInput,
   compact: boolean,
+  prescLinesSlice?: string[],
+  continuationInfo?: { pageIndex: number; totalPages: number },
 ) {
   const s = compact ? 0.72 : 1;
   const padX = compact ? 6 : 14;
@@ -450,6 +505,18 @@ function drawControleEspecialCopy(
   doc.setTextColor(...BRAND_NAVY);
   doc.text(viaLabel, x0, y);
 
+  if (continuationInfo && continuationInfo.totalPages > 1) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(compact ? 6.5 : 7.8);
+    doc.setTextColor(...TEXT_MUTED);
+    doc.text(
+      `Página ${continuationInfo.pageIndex + 1} de ${continuationInfo.totalPages}`,
+      xRight,
+      y,
+      { align: "right" },
+    );
+  }
+
   y += compact ? 5.5 : 7.5;
 
   // Title
@@ -494,28 +561,19 @@ function drawControleEspecialCopy(
   doc.setFont("helvetica", "normal");
   doc.setFontSize(compact ? 8 : 9.8);
   doc.setTextColor(...TEXT_DARK);
-  doc.text("Prescrição:", x0, y);
-  const prescLabelW = doc.getTextWidth("Prescrição:") + 2;
+  const prescHeading =
+    continuationInfo && continuationInfo.pageIndex > 0 ? "Prescrição (cont.):" : "Prescrição:";
+  doc.text(prescHeading, x0, y);
+  const prescLabelW = doc.getTextWidth(prescHeading) + 2;
 
   const lineGap = compact ? 5.8 : 7.6;
   const sigRowY = originY + boxH - (compact ? 58 : 82);
   const availablePrescH = Math.max(sigRowY - y - (compact ? 6 : 10), lineGap * 8);
   const totalLines = Math.max(8, Math.min(15, Math.floor(availablePrescH / lineGap) + 1));
 
-  // Prepare wrapped prescription lines
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(compact ? 7.8 : 9.5);
-  const rawParagraphs = (input.content || "").split("\n");
-  const wrappedPrescLines: string[] = [];
-  for (const para of rawParagraphs) {
-    if (para.trim() === "") {
-      wrappedPrescLines.push("");
-    } else {
-      const firstLineW = wrappedPrescLines.length === 0 ? w - prescLabelW - 2 : w - 2;
-      const split = doc.splitTextToSize(para, firstLineW) as string[];
-      wrappedPrescLines.push(...split);
-    }
-  }
+  const wrappedPrescLines =
+    prescLinesSlice ??
+    wrapControleEspecialLines(doc, input.content || "", w, prescLabelW, compact ? 7.8 : 9.5);
 
   for (let i = 0; i < totalLines; i++) {
     const lineY = y + i * lineGap;
@@ -664,15 +722,23 @@ function renderReceituarioControleEspecial(
   logo: string | null,
   clinic: ClinicIdentityConfig,
   input: ClinicalPdfInput,
+  useLandscapeSideBySide: boolean,
 ) {
-  const settings = input.pdfSettings ?? {};
-  const includeSecondVia = settings.include_second_via !== false;
-  const layout = settings.second_via_layout ?? "separate_pages";
-
-  if (includeSecondVia && layout === "side_by_side") {
+  if (useLandscapeSideBySide) {
     // Landscape A4 (297 x 210mm) — 1ª Via left, 2ª Via right
     const halfW = 297 / 2;
-    drawControleEspecialCopy(doc, 0, 0, halfW, 210, "1ª VIA - FARMÁCIA", logo, clinic, input, true);
+    drawControleEspecialCopy(
+      doc,
+      0,
+      0,
+      halfW,
+      210,
+      PRESCRIPTION_COPIES[0],
+      logo,
+      clinic,
+      input,
+      true,
+    );
 
     // Subtle dashed vertical cut guide
     doc.setDrawColor(...LINE_LIGHT);
@@ -687,7 +753,7 @@ function renderReceituarioControleEspecial(
       0,
       halfW,
       210,
-      "2ª VIA - PACIENTE",
+      PRESCRIPTION_COPIES[1],
       logo,
       clinic,
       input,
@@ -696,12 +762,43 @@ function renderReceituarioControleEspecial(
     return;
   }
 
-  // Portrait A4 — 1ª Via on page 1, optional 2ª Via on page 2
-  drawControleEspecialCopy(doc, 0, 0, 210, 297, "1ª VIA - FARMÁCIA", logo, clinic, input, false);
-  if (includeSecondVia) {
-    doc.addPage("a4", "portrait");
-    drawControleEspecialCopy(doc, 0, 0, 210, 297, "2ª VIA - PACIENTE", logo, clinic, input, false);
+  // Portrait A4 — Always emits complete 1ª VIA - FARMÁCIA (1..N pages), then complete 2ª VIA - PACIENTE (1..N pages)
+  const w = 210 - 14 * 2;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.8);
+  const prescLabelW = doc.getTextWidth("Prescrição:") + 2;
+  const allWrapped = wrapControleEspecialLines(doc, input.content || "", w, prescLabelW, 9.5);
+  const linesPerPage = 14;
+  const chunks: string[][] = [];
+  if (allWrapped.length === 0) {
+    chunks.push([]);
+  } else {
+    for (let i = 0; i < allWrapped.length; i += linesPerPage) {
+      chunks.push(allWrapped.slice(i, i + linesPerPage));
+    }
   }
+
+  PRESCRIPTION_COPIES.forEach((viaLabel, viaIdx) => {
+    chunks.forEach((chunk, chunkIdx) => {
+      if (!(viaIdx === 0 && chunkIdx === 0)) {
+        doc.addPage("a4", "portrait");
+      }
+      drawControleEspecialCopy(
+        doc,
+        0,
+        0,
+        210,
+        297,
+        viaLabel,
+        logo,
+        clinic,
+        input,
+        false,
+        chunk,
+        { pageIndex: chunkIdx, totalPages: chunks.length },
+      );
+    });
+  });
 }
 
 /**
@@ -1030,15 +1127,40 @@ function extractOptionalCertificateNotes(content?: string): string {
   return trimmed;
 }
 
-export async function clinicalDocumentPdf(input: ClinicalPdfInput) {
+export interface ClinicalDocumentPdfOptions {
+  mode?: "save" | "print";
+}
+
+export async function buildClinicalDocumentPdfDoc(input: ClinicalPdfInput): Promise<{
+  doc: jsPDF;
+  filename: string;
+}> {
   const { jsPDF } = await import("jspdf");
   const clinic = resolveClinic(input.clinic);
   const template = resolveDocumentTemplate(input.type, input.pdfSettings);
 
-  const isLandscapeSideBySide =
+  let isLandscapeSideBySide =
     template === "receituario_controle_especial" &&
-    input.pdfSettings?.include_second_via !== false &&
     input.pdfSettings?.second_via_layout === "side_by_side";
+
+  if (isLandscapeSideBySide) {
+    // Only use compact side-by-side landscape when the entire prescription fits cleanly on 1 copy
+    const probeDoc = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape" });
+    const compactW = 297 / 2 - 12;
+    probeDoc.setFont("helvetica", "normal");
+    probeDoc.setFontSize(8);
+    const compactPrescLabelW = probeDoc.getTextWidth("Prescrição:") + 2;
+    const compactLines = wrapControleEspecialLines(
+      probeDoc,
+      input.content || "",
+      compactW,
+      compactPrescLabelW,
+      7.8,
+    );
+    if (compactLines.length > 12) {
+      isLandscapeSideBySide = false;
+    }
+  }
 
   const doc = new jsPDF({
     unit: "mm",
@@ -1054,7 +1176,7 @@ export async function clinicalDocumentPdf(input: ClinicalPdfInput) {
 
   switch (template) {
     case "receituario_controle_especial":
-      renderReceituarioControleEspecial(doc, logo, clinic, input);
+      renderReceituarioControleEspecial(doc, logo, clinic, input, isLandscapeSideBySide);
       break;
     case "atestado_medico":
       renderAtestadoMedico(doc, logo, clinic, input);
@@ -1075,5 +1197,29 @@ export async function clinicalDocumentPdf(input: ClinicalPdfInput) {
     .replace(/^-|-$/g, "")
     .slice(0, 44);
 
-  doc.save(`${safeSlug || "documento-clinico"}.pdf`);
+  return {
+    doc,
+    filename: `${safeSlug || "documento-clinico"}.pdf`,
+  };
+}
+
+export async function clinicalDocumentPdf(
+  input: ClinicalPdfInput,
+  options: ClinicalDocumentPdfOptions = {},
+) {
+  const { doc, filename } = await buildClinicalDocumentPdfDoc(input);
+
+  if (options.mode === "print" && typeof window !== "undefined") {
+    doc.autoPrint();
+    const blob = doc.output("blob");
+    const blobUrl = URL.createObjectURL(blob);
+    const printWin = window.open(blobUrl, "_blank", "noopener,noreferrer");
+    if (!printWin) {
+      doc.save(filename);
+    }
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    return;
+  }
+
+  doc.save(filename);
 }

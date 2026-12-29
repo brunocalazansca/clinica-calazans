@@ -89,13 +89,16 @@ class ClinicalDocumentService
             ]);
         }
 
-        $pdfSettings = array_merge(
-            [
-                'paper' => 'a4',
-                'show_header' => true,
-                'show_signature' => true,
-            ],
-            is_array($data['pdf_settings'] ?? null) ? $data['pdf_settings'] : [],
+        $pdfSettings = ClinicalDocument::normalizePdfSettingsForType(
+            (string) $data['type'],
+            array_merge(
+                [
+                    'paper' => 'a4',
+                    'show_header' => true,
+                    'show_signature' => true,
+                ],
+                is_array($data['pdf_settings'] ?? null) ? $data['pdf_settings'] : [],
+            ),
         );
 
         $document = $this->documents->create([
@@ -168,7 +171,7 @@ class ClinicalDocumentService
                 'title' => $document->title,
                 'content' => $document->content,
                 'issued_at' => $document->issued_at?->toIso8601String(),
-                'pdf_settings' => $document->pdf_settings ?? [],
+                'pdf_settings' => $document->normalizedPdfSettings(),
             ],
             'clinic' => [
                 'name' => 'Calazans Medicina e Diagnóstico',

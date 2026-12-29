@@ -27,7 +27,7 @@ class ClinicalDocumentResource extends JsonResource
             'type' => $this->type,
             'title' => $this->title,
             'content' => $this->content,
-            'pdf_settings' => $this->pdf_settings,
+            'pdf_settings' => $this->normalizedPdfSettings(),
             'issued_at' => $this->issued_at?->toIso8601String(),
             'created_by' => $this->created_by,
             'created_by_name' => $this->whenLoaded('creator', fn () => $this->creator?->name),

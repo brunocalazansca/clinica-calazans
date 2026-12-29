@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { Copy } from "lucide-react";
 import {
   CLINIC_IDENTITY,
   DOC_TYPE_LABELS,
   formatDoctorCrm,
+  isPrescriptionType,
   numberToPortugueseWords,
   parseDateParts,
   resolveDocumentTemplate,
@@ -52,8 +53,6 @@ export function ClinicalDocumentPreview({
   clinic: clinicOverride,
   sticky = true,
 }: ClinicalDocumentPreviewProps) {
-  const [previewVia, setPreviewVia] = useState<"1" | "2">("1");
-
   const clinic: ClinicIdentityConfig = {
     ...CLINIC_IDENTITY,
     ...(clinicOverride ?? {}),
@@ -61,52 +60,31 @@ export function ClinicalDocumentPreview({
 
   const settings = pdfSettings ?? {};
   const template = resolveDocumentTemplate(type || "receituario", settings);
+  const isTwoViaPrescription = isPrescriptionType(type || "receituario");
   const issueParts = parseDateParts(issuedAt);
   const crmText = formatDoctorCrm(doctorCrm);
   const doctorCreds = [crmText, (doctorSpecialty ?? "").trim()].filter(Boolean).join(" · ");
   const safePatient = (patientName ?? "").trim();
   const safeDoctor = (doctorName ?? "").trim() || "Médico Responsável";
 
-  // MODELO 2 — Receituário de Controle Especial
+  const twoViaBadge = isTwoViaPrescription ? (
+    <div className={styles.twoViaNotice} role="status" data-testid="two-via-notice">
+      <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>Impressão/PDF em 2 vias: 1ª Farmácia · 2ª Paciente</span>
+    </div>
+  ) : null;
+
+  // MODELO 2 — Receituário de Controle Especial (1 única folha na tela; 2 vias automáticas na impressão/PDF)
   if (template === "receituario_controle_especial") {
-    const includeSecondVia = settings.include_second_via !== false;
-    const viaLabel =
-      includeSecondVia && previewVia === "2" ? "2ª VIA - PACIENTE" : "1ª VIA - FARMÁCIA";
     const buyer = settings.buyer_info ?? {};
     const prescLines = (content || "").split("\n");
     const ruledCount = Math.max(10, prescLines.length);
 
     return (
       <aside className={cn(styles.wrapper, sticky && styles.sticky)}>
-        {includeSecondVia && (
-          <div className={styles.viaSwitcherBar}>
-            <span className={styles.viaSwitcherHint}>
-              PDF com 2 vias ({settings.second_via_layout === "side_by_side" ? "lado a lado" : "2 páginas"})
-            </span>
-            <div className={styles.viaTabs} role="tablist" aria-label="Visualizar via">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={previewVia === "1"}
-                className={cn(styles.viaTab, previewVia === "1" && styles.viaTabActive)}
-                onClick={() => setPreviewVia("1")}
-              >
-                1ª Via (Farmácia)
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={previewVia === "2"}
-                className={cn(styles.viaTab, previewVia === "2" && styles.viaTabActive)}
-                onClick={() => setPreviewVia("2")}
-              >
-                2ª Via (Paciente)
-              </button>
-            </div>
-          </div>
-        )}
+        {twoViaBadge}
 
-        <div className={styles.paper}>
+        <div className={styles.paper} data-testid="clinical-document-sheet">
           {/* 2-Column Header */}
           <div className={styles.ceHeader}>
             <div className={styles.brandBlock}>
@@ -127,7 +105,7 @@ export function ClinicalDocumentPreview({
           </div>
 
           <div className={styles.ceBody}>
-            <div className={styles.ceViaLabel}>{viaLabel}</div>
+            <div className={styles.ceViaLabel}>1ª VIA - FARMÁCIA · 2ª VIA - PACIENTE</div>
             <h3 className={styles.ceTitle}>RECEITUÁRIO DE CONTROLE ESPECIAL</h3>
 
             <div className={styles.inlineLine}>
@@ -240,7 +218,7 @@ export function ClinicalDocumentPreview({
 
     return (
       <aside className={cn(styles.wrapper, sticky && styles.sticky)}>
-        <div className={styles.paper}>
+        <div className={styles.paper} data-testid="clinical-document-sheet">
           <div className={styles.headerNoBorder}>
             <div className={styles.brandBlock}>
               <img src={clinic.logoUrl} alt={clinic.name} className={styles.logo} />
@@ -332,7 +310,7 @@ export function ClinicalDocumentPreview({
 
     return (
       <aside className={cn(styles.wrapper, sticky && styles.sticky)}>
-        <div className={styles.paper}>
+        <div className={styles.paper} data-testid="clinical-document-sheet">
           <div className={styles.headerWithBorder}>
             <div className={styles.brandBlock}>
               <img src={clinic.logoUrl} alt={clinic.name} className={styles.logo} />
@@ -408,7 +386,9 @@ export function ClinicalDocumentPreview({
 
   return (
     <aside className={cn(styles.wrapper, sticky && styles.sticky)}>
-      <div className={styles.paper}>
+      {twoViaBadge}
+
+      <div className={styles.paper} data-testid="clinical-document-sheet">
         <div className={styles.headerWithBorder}>
           <div className={styles.brandBlock}>
             <img src={clinic.logoUrl} alt={clinic.name} className={styles.logo} />

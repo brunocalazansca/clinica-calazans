@@ -69,9 +69,12 @@ export interface ClinicalDocumentPdfSettings {
   city_uf?: string;
   include_second_via?: boolean;
   second_via_layout?: SecondViaLayout;
+  copies?: string[];
   buyer_info?: ClinicalBuyerInfo;
   medications?: ClinicalMedicationEntry[];
 }
+
+export const PRESCRIPTION_COPIES = ["1ª VIA - FARMÁCIA", "2ª VIA - PACIENTE"] as const;
 
 export const DOC_TYPE_LABELS: Record<ClinicalDocumentType, string> = {
   receituario: "Receituário Simples",
@@ -100,8 +103,14 @@ export function resolveDocumentTemplate(
   }
 }
 
-export function isPrescriptionType(type: ClinicalDocumentType | "" | undefined): boolean {
+export function isPrescriptionType(type: ClinicalDocumentType | string | "" | undefined | null): boolean {
   return type === "receituario" || type === "receituario_controle_especial";
+}
+
+export function resolvePrescriptionCopies(
+  type: ClinicalDocumentType | string | "" | undefined | null,
+): readonly string[] {
+  return isPrescriptionType(type) ? PRESCRIPTION_COPIES : [];
 }
 
 export function formatDoctorCrm(crm?: string | null): string {
