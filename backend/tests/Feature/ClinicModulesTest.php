@@ -147,7 +147,7 @@ class ClinicModulesTest extends TestCase
 
         $imagem = ExamCatalog::create([
             'name' => 'Ultrassonografia',
-            'financial_category' => 'Imagem',
+            'financial_category' => 'Ultrassonografia',
             'price_cash' => 180.00,
             'price_card' => 200.00,
             'active' => true,
@@ -172,7 +172,7 @@ class ClinicModulesTest extends TestCase
             'transaction_date' => '2026-12-24',
         ])->assertCreated()
             ->assertJsonPath('data.amount', 200)
-            ->assertJsonPath('data.financial_category', 'Imagem');
+            ->assertJsonPath('data.financial_category', 'Ultrassonografia');
 
         // Cash closing stamps authenticated user and calculates totals & differences
         $closing = $this->postJson('/api/finance/cash-closings', [

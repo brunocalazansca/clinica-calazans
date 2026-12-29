@@ -2,7 +2,10 @@
 
 @layer components {
   .scrollWrap {
+    width: 100%;
+    max-width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .table {
@@ -18,11 +21,20 @@
   }
 
   .th {
-    padding: $space-3 $space-5;
+    padding: 0.75rem 0.875rem;
     font-size: 0.75rem;
     font-weight: 500;
     color: $color-text-muted;
     white-space: nowrap;
+    vertical-align: middle;
+
+    @media (min-width: 1024px) {
+      padding: 0.75rem 1rem;
+    }
+
+    @media (min-width: 1440px) {
+      padding: $space-3 $space-5;
+    }
   }
 
   .body {
@@ -48,10 +60,20 @@
 
   .td {
     @include tabular-nums;
-    padding: 0.875rem $space-5;
-    font-size: 0.875rem;
+    padding: 0.75rem 0.875rem;
+    font-size: 0.8125rem;
     color: $color-text-secondary;
     white-space: nowrap;
+    vertical-align: middle;
+
+    @media (min-width: 1024px) {
+      padding: 0.875rem 1rem;
+      font-size: 0.875rem;
+    }
+
+    @media (min-width: 1440px) {
+      padding: 0.875rem $space-5;
+    }
   }
 
   .alignRight {
@@ -59,16 +81,40 @@
     text-align: right;
   }
 
+  .stickyActionsHead,
+  .stickyActionsCell {
+    @media (max-width: 767px) {
+      position: sticky;
+      right: 0;
+      z-index: 1;
+      box-shadow: -6px 0 10px -6px rgba(10, 47, 63, 0.1);
+    }
+  }
+
+  .stickyActionsHead {
+    @media (max-width: 767px) {
+      background-color: $color-surface-subtle;
+    }
+  }
+
+  .stickyActionsCell {
+    @media (max-width: 767px) {
+      background-color: $color-white;
+    }
+  }
+
   .actionsWrap {
     display: inline-flex;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.375rem;
+    gap: 0.5rem;
   }
 
   .menuTrigger {
     height: 2rem;
     width: 2rem;
+    flex-shrink: 0;
     color: $color-text-muted;
 
     &:hover {

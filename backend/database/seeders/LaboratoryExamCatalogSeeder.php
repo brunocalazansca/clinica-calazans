@@ -3,6 +3,8 @@
 namespace Database\Seeders;
 
 use App\Models\ExamCatalog;
+use App\Support\CacheKeys;
+use App\Support\DomainCache;
 use Illuminate\Database\Seeder;
 
 class LaboratoryExamCatalogSeeder extends Seeder
@@ -84,5 +86,8 @@ class LaboratoryExamCatalogSeeder extends Seeder
                 ],
             );
         }
+
+        CacheKeys::forgetExamCatalog();
+        app(DomainCache::class)->bump(DomainCache::DOMAIN_FINANCE);
     }
 }

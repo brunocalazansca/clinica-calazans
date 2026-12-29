@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Exam;
 
 use App\Models\ExamResult;
+use App\Models\QueueEntry;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -11,6 +12,16 @@ class StoreExamResultRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('send_to_queue') && is_string($this->input('send_to_queue'))) {
+            $parsed = filter_var($this->input('send_to_queue'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($parsed !== null) {
+                $this->merge(['send_to_queue' => $parsed]);
+            }
+        }
     }
 
     /**
@@ -27,6 +38,8 @@ class StoreExamResultRequest extends FormRequest
             'status' => ['sometimes', Rule::in(ExamResult::STATUSES)],
             'notes' => ['nullable', 'string', 'max:2000'],
             'file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:20480'],
+            'send_to_queue' => ['sometimes', 'boolean'],
+            'queue_priority' => ['sometimes', 'nullable', Rule::in(QueueEntry::PRIORITIES)],
         ];
     }
 }

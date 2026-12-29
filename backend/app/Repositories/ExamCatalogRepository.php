@@ -23,8 +23,9 @@ class ExamCatalogRepository extends EloquentBaseRepository implements ExamCatalo
             $query->whereRaw('LOWER(name) LIKE ?', [$term]);
         }
 
-        if (! empty($filters['category'])) {
-            $query->where('financial_category', $filters['category']);
+        $category = $filters['category'] ?? $filters['financial_category'] ?? null;
+        if (! empty($category)) {
+            $query->where('financial_category', $category);
         }
 
         if (isset($filters['active']) && $filters['active'] !== '') {

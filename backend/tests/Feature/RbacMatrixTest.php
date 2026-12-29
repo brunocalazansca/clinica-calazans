@@ -145,7 +145,7 @@ class RbacMatrixTest extends TestCase
         $this->postJson('/api/employees', [])->assertForbidden();
         $this->postJson('/api/finance/catalog', [
             'name' => 'Novo Exame',
-            'financial_category' => 'Imagem',
+            'financial_category' => 'Ultrassonografia',
             'price_cash' => 100,
             'price_card' => 110,
         ])->assertForbidden();

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -6,14 +6,19 @@ import {
   CheckCircle2,
   ClipboardPlus,
   Clock3,
+  FileCheck2,
+  FileText,
+  FileUp,
+  Info,
   ListOrdered,
   Loader2,
   Megaphone,
-  Plus,
   Search,
   ShieldAlert,
+  Upload,
   UserCheck,
   UserX,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ClinicLayout } from "@/components/ClinicLayout/ClinicLayout";
@@ -26,7 +31,18 @@ import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
 import { Button } from "@/components/Button/Button";
 import { Input } from "@/components/Input/Input";
 import { Label } from "@/components/Label/Label";
-import { Textarea } from "@/components/Textarea/Textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/Dialog/Dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/Popover/Popover";
 import {
   Select,
   SelectContent,
@@ -34,19 +50,27 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/Select/Select";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/Sheet/Sheet";
 import { Tabs, TabsList, TabsTrigger } from "@/components/Tabs/Tabs";
+import { InfoTooltip, TooltipProvider } from "@/components/Tooltip/Tooltip";
 import { PinConfirmDialog } from "@/components/PinConfirmDialog/PinConfirmDialog";
+import { uploadExamResultFile } from "@/lib/api";
+import type { ClinicData } from "@/lib/clinic";
 import { clinicHead } from "@/lib/clinic-head";
-import { enforceModuleAccess, requireAuth, useClinic, useLookupTable } from "@/lib/clinic-query";
+import {
+  formatDoctorShortName,
+  formatDoctorTooltip,
+  formatPatientShortName,
+} from "@/lib/format-name";
+import {
+  enforceModuleAccess,
+  invalidateClinicTable,
+  requireAuth,
+  useClinic,
+  useLookupTable,
+} from "@/lib/clinic-query";
 import { useDebounce } from "@/hooks/useDebounce";
 import { hasCapability } from "@/lib/permissions";
+import { clinicalDemoStore } from "@/services/clinicalDemoStore";
 import {
   queueService,
   type QueueEntryItem,
@@ -54,6 +78,7 @@ import {
   type QueueServiceType,
   type QueueStatus,
 } from "@/services/queueService";
+import { cn } from "@/lib/utils";
 import styles from "./Queue.module.scss";
 
 export const Route = createFileRoute("/queue")({
@@ -73,6 +98,15 @@ const SERVICE_LABELS: Record<QueueServiceType, string> = {
   laboratorial: "Laboratorial",
 };
 
+const IMAGE_SERVICE_TYPES: ReadonlySet<QueueServiceType> = new Set([
+  "ultrassom",
+  "endoscopia",
+  "colonoscopia",
+]);
+
+const ALLOWED_REPORT_TYPES = ["application/pdf", "image/jpeg", "image/png"];
+const MAX_REPORT_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+
 const PRIORITY_LABELS: Record<QueuePriority, string> = {
   normal: "Normal",
   prioritario: "Prioritário",
@@ -87,6 +121,28 @@ const STATUS_LABELS: Record<QueueStatus, string> = {
   ausente: "Ausente",
 };
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function isPendingImageExam(entry: QueueEntryItem): boolean {
+  return Boolean(
+    entry.exam_result_id &&
+      IMAGE_SERVICE_TYPES.has(entry.service_type) &&
+      !entry.exam_result?.has_file,
+  );
+}
+
+function parseExamTitles(title: string | null | undefined): string[] {
+  const items = String(title ?? "")
+    .split(/\s*·\s*/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return items.length > 0 ? items : ["Exame vinculado"];
+}
+
 function QueuePage() {
   const clinic = useClinic();
   const navigate = useNavigate();
@@ -96,19 +152,16 @@ function QueuePage() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
   const [doctorFilter, setDoctorFilter] = useState("all");
-  const [sheetOpen, setSheetOpen] = useState(false);
-
-  const [patientId, setPatientId] = useState("");
-  const [doctorId, setDoctorId] = useState("");
-  const [serviceType, setServiceType] = useState<QueueServiceType>("consulta");
-  const [priority, setPriority] = useState<QueuePriority>("normal");
-  const [notes, setNotes] = useState("");
 
   const [pinAction, setPinAction] = useState<{ label: string; run: () => void } | null>(null);
+  const [finalizeExamEntry, setFinalizeExamEntry] = useState<QueueEntryItem | null>(null);
+  const [reportFile, setReportFile] = useState<File | null>(null);
+  const [draggingReport, setDraggingReport] = useState(false);
+  const reportInputRef = useRef<HTMLInputElement | null>(null);
+
   const canOpenVisit = hasCapability(clinic.role, "canOpenVisitFromQueue");
 
   const doctors = useLookupTable("doctors", clinic.role !== "paciente");
-  const patients = useLookupTable("patients", clinic.role !== "paciente" && sheetOpen);
 
   const queueQuery = useQuery({
     queryKey: ["clinical-queue"],
@@ -118,40 +171,110 @@ function QueuePage() {
     refetchIntervalInBackground: false,
   });
 
-  const enqueueMutation = useMutation({
-    mutationFn: () => {
-      const pat = patients.find((p) => p.id === patientId);
-      const doc = doctors.find((d) => d.id === doctorId);
-      return queueService.enqueue({
-        patient_id: patientId,
-        doctor_id: doctorId,
-        service_type: serviceType,
-        priority,
-        notes: notes.trim() || null,
-        patient_name: String(pat?.["full_name"] ?? "Paciente"),
-        doctor_name: String(doc?.["full_name"] ?? "Médico"),
-        doctor_specialty: String(doc?.["specialty"] ?? ""),
-      });
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["clinical-queue"] });
-      toast.success("Paciente adicionado à fila de atendimento.");
-      setSheetOpen(false);
-      setPatientId("");
-      setDoctorId("");
-      setServiceType("consulta");
-      setPriority("normal");
-      setNotes("");
+  function invalidateQueueAndExams() {
+    void queryClient.invalidateQueries({ queryKey: ["clinical-queue"] });
+    void queryClient.invalidateQueries({ queryKey: ["queue"] });
+    invalidateClinicTable(queryClient, "exam_results");
+  }
+
+  function closeFinalizeDialog() {
+    setFinalizeExamEntry(null);
+    setReportFile(null);
+    setDraggingReport(false);
+    if (reportInputRef.current) {
+      reportInputRef.current.value = "";
+    }
+  }
+
+  function pickReportFile(file: File | null) {
+    if (!file) return;
+    if (!ALLOWED_REPORT_TYPES.includes(file.type)) {
+      toast.error("Formato inválido. Selecione um arquivo PDF, JPG ou PNG.");
+      return;
+    }
+    if (file.size > MAX_REPORT_SIZE_BYTES) {
+      toast.error("O arquivo excede o limite de 10 MB.");
+      return;
+    }
+    setReportFile(file);
+  }
+
+  const statusMutation = useMutation({
+    mutationFn: ({
+      id,
+      status,
+    }: {
+      id: string;
+      status: QueueStatus;
+      successMessage?: string;
+    }) => queueService.updateStatus(id, { status }),
+    onSuccess: (updated, vars) => {
+      invalidateQueueAndExams();
+      toast.success(vars.successMessage ?? `Status atualizado para "${STATUS_LABELS[updated.status]}".`);
     },
     onError: (err) => toast.error(err.message),
   });
 
-  const statusMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: QueueStatus }) =>
-      queueService.updateStatus(id, { status }),
-    onSuccess: (updated) => {
-      void queryClient.invalidateQueries({ queryKey: ["clinical-queue"] });
-      toast.success(`Status atualizado para "${STATUS_LABELS[updated.status]}".`);
+  const finalizeWithReportMutation = useMutation({
+    mutationFn: async ({
+      entry,
+      file,
+    }: {
+      entry: QueueEntryItem;
+      file: File | null;
+    }) => {
+      if (file && entry.exam_result_id) {
+        if (clinic.demo) {
+          queryClient.setQueryData<ClinicData>(["clinic"], (old) =>
+            old
+              ? {
+                  ...old,
+                  rows: {
+                    ...old.rows,
+                    exam_results: old.rows.exam_results.map((r) =>
+                      r.id === entry.exam_result_id
+                        ? {
+                            ...r,
+                            status: "Disponível",
+                            has_file: true,
+                            file_name: file.name,
+                            file_path: `demo/${file.name}`,
+                            released_at: new Date().toISOString(),
+                          }
+                        : r,
+                    ),
+                  },
+                }
+              : old,
+          );
+          const demoEntry = clinicalDemoStore.queue.find((q) => q.id === entry.id);
+          if (demoEntry?.exam_result) {
+            demoEntry.exam_result = {
+              ...demoEntry.exam_result,
+              status: "Disponível",
+              has_file: true,
+            };
+          }
+        } else {
+          // Upload report via existing POST /api/exams/{exam}/result (S3 private + auto-release)
+          await uploadExamResultFile(entry.exam_result_id, file);
+        }
+      }
+
+      return queueService.updateStatus(entry.id, { status: "finalizado" });
+    },
+    onSuccess: (_updated, vars) => {
+      invalidateQueueAndExams();
+      if (vars.file) {
+        toast.success(
+          `Atendimento finalizado e laudo de "${vars.entry.exam_result?.title ?? "exame"}" liberado no Portal do Paciente!`,
+        );
+      } else {
+        toast.success(
+          'Atendimento finalizado. O exame permanece em "Em análise" na aba Lançar Resultados.',
+        );
+      }
+      closeFinalizeDialog();
     },
     onError: (err) => toast.error(err.message),
   });
@@ -160,6 +283,7 @@ function QueuePage() {
     mutationFn: () => queueService.callNext(doctorFilter !== "all" ? doctorFilter : undefined),
     onSuccess: (called) => {
       void queryClient.invalidateQueries({ queryKey: ["clinical-queue"] });
+      void queryClient.invalidateQueries({ queryKey: ["queue"] });
       toast.success(`Paciente chamado: ${called.patient_name ?? "Paciente"}.`);
       setTab("em_atendimento");
     },
@@ -191,13 +315,11 @@ function QueuePage() {
 
         if (!matchesTab) return false;
         if (doctorFilter !== "all" && entry.doctor_id !== doctorFilter) return false;
-        if (
-          debouncedSearch &&
-          !String(entry.patient_name ?? "")
-            .toLowerCase()
-            .includes(debouncedSearch.toLowerCase())
-        ) {
-          return false;
+        if (debouncedSearch) {
+          const term = debouncedSearch.toLowerCase();
+          const patientMatch = String(entry.patient_name ?? "").toLowerCase().includes(term);
+          const examMatch = String(entry.exam_result?.title ?? "").toLowerCase().includes(term);
+          if (!patientMatch && !examMatch) return false;
         }
         return true;
       }),
@@ -232,8 +354,45 @@ function QueuePage() {
       search: {
         queueEntryId: entry.id,
         patientId: entry.patient_id,
-        doctorId: entry.doctor_id,
+        ...(entry.doctor_id ? { doctorId: entry.doctor_id } : {}),
       },
+    });
+  }
+
+  function handleFinalizeClick(entry: QueueEntryItem) {
+    // 1. Linked image exam without report yet -> quick 2-option modal
+    if (isPendingImageExam(entry)) {
+      setReportFile(null);
+      setFinalizeExamEntry(entry);
+      return;
+    }
+
+    // 2. Laboratorial collection -> finish directly, keeping exam in "Em análise"
+    if (entry.service_type === "laboratorial") {
+      statusMutation.mutate({
+        id: entry.id,
+        status: "finalizado",
+        successMessage:
+          'Coleta finalizada. O exame segue em Exames e Laudos como "Em análise" aguardando o resultado.',
+      });
+      return;
+    }
+
+    // 3. Linked exam that already has a report file attached -> finish directly
+    if (entry.exam_result_id) {
+      statusMutation.mutate({
+        id: entry.id,
+        status: "finalizado",
+        successMessage:
+          "Atendimento finalizado. O laudo do exame já está disponível no Portal do Paciente.",
+      });
+      return;
+    }
+
+    // 4. Standard consultation without exam_result_id -> keep existing PIN flow unchanged
+    setPinAction({
+      label: `Finalizar atendimento de ${entry.patient_name ?? "paciente"}`,
+      run: () => statusMutation.mutate({ id: entry.id, status: "finalizado" }),
     });
   }
 
@@ -241,26 +400,137 @@ function QueuePage() {
     {
       key: "patient",
       label: "Paciente",
-      render: (r) => <Person name={r.patient_name ?? "Paciente"} sub={r.notes ?? undefined} />,
+      headerClassName: styles.colPatient,
+      cellClassName: styles.colPatient,
+      render: (r) => {
+        const fullName = r.patient_name ?? "Paciente";
+        const shortName = formatPatientShortName(fullName, 20);
+        const tooltipText = r.notes ? `${fullName} · ${r.notes}` : fullName;
+        return (
+          <InfoTooltip content={tooltipText}>
+            <div className={styles.patientWrap}>
+              <Person
+                name={shortName}
+                fullName={fullName}
+                sub={r.notes ?? undefined}
+                title={tooltipText}
+                className={styles.patientPerson}
+              />
+            </div>
+          </InfoTooltip>
+        );
+      },
     },
     {
       key: "doctor",
       label: "Médico",
-      render: (r) => r.doctor_name ?? "—",
+      headerClassName: styles.colDoctor,
+      cellClassName: styles.colDoctor,
+      render: (r) => {
+        const shortDoctor = formatDoctorShortName(r.doctor_name);
+        const fullTooltip = formatDoctorTooltip(r.doctor_name, r.doctor_specialty, r.doctor_crm);
+        if (!fullTooltip) return <span className={styles.doctorName}>—</span>;
+        return (
+          <InfoTooltip content={fullTooltip}>
+            <span className={styles.doctorName} title={fullTooltip}>
+              {shortDoctor}
+            </span>
+          </InfoTooltip>
+        );
+      },
     },
     {
       key: "service_type",
       label: "Atendimento",
-      render: (r) => <span className={styles.serviceTag}>{SERVICE_LABELS[r.service_type]}</span>,
+      headerClassName: styles.colService,
+      cellClassName: styles.colService,
+      render: (r) => {
+        if (r.service_type === "laboratorial" && r.exam_result_id) {
+          const examItems = parseExamTitles(r.exam_result?.title);
+          return (
+            <div className={styles.serviceInline}>
+              <span className={styles.serviceTag}>{SERVICE_LABELS[r.service_type]}</span>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(
+                      styles.examInfoBtn,
+                      r.exam_result?.has_file && styles.examInfoBtnReleased,
+                    )}
+                    aria-label="Ver exames laboratoriais a realizar"
+                    title="Ver exames a realizar"
+                  >
+                    <Info className="h-3.5 w-3.5" />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent
+                  side="right"
+                  align="start"
+                  sideOffset={8}
+                  className={styles.examPopover}
+                >
+                  <div className={styles.examPopoverHeader}>
+                    <span className={styles.examPopoverTitle}>Exames a realizar</span>
+                    <span className={styles.examPopoverCount}>{examItems.length}</span>
+                  </div>
+                  <ul className={styles.examPopoverList}>
+                    {examItems.map((name, idx) => (
+                      <li key={`${name}-${idx}`} className={styles.examPopoverItem}>
+                        <span className={styles.examPopoverDot} aria-hidden="true" />
+                        <span>{name}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {r.exam_result?.status && (
+                    <div className={styles.examPopoverFooter}>
+                      <StatusBadge value={r.exam_result.status} />
+                    </div>
+                  )}
+                </PopoverContent>
+              </Popover>
+            </div>
+          );
+        }
+
+        const examTooltip = r.exam_result
+          ? `${r.exam_result.category} · ${r.exam_result.title} (${r.exam_result.status})`
+          : "Exame vinculado";
+        return (
+          <div className={styles.serviceCell}>
+            <span className={styles.serviceTag}>{SERVICE_LABELS[r.service_type]}</span>
+            {r.exam_result_id && (
+              <InfoTooltip content={examTooltip}>
+                <span
+                  className={cn(
+                    styles.examPill,
+                    r.exam_result?.has_file && styles.examPillReleased,
+                  )}
+                  title={examTooltip}
+                >
+                  <FileText className="h-3 w-3 shrink-0" />
+                  <span className={styles.examPillText}>
+                    {r.exam_result?.title ?? "Exame vinculado"}
+                  </span>
+                </span>
+              </InfoTooltip>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: "priority",
       label: "Prioridade",
+      headerClassName: styles.colCompact,
+      cellClassName: styles.colCompact,
       render: (r) => <StatusBadge value={PRIORITY_LABELS[r.priority]} />,
     },
     {
       key: "status",
       label: "Status",
+      headerClassName: styles.colCompact,
+      cellClassName: styles.colCompact,
       render: (r) => <StatusBadge value={STATUS_LABELS[r.status]} />,
     },
   ];
@@ -275,8 +545,8 @@ function QueuePage() {
       >
         <PageHeader
           title="Fila de Atendimento"
-          subtitle="Organize a ordem de chegada por prioridade, chame o próximo paciente e abra o prontuário"
-          secondaryAction={
+          subtitle="Acompanhe os pacientes enviados pelo cadastro de exames, chame o próximo por prioridade e finalize atendimentos"
+          action={
             <Button
               variant="outline"
               className={styles.callNextBtn}
@@ -289,12 +559,6 @@ function QueuePage() {
                 <Megaphone className="h-4 w-4" />
               )}
               Chamar próximo
-            </Button>
-          }
-          action={
-            <Button onClick={() => setSheetOpen(true)}>
-              <Plus className="h-4 w-4" />
-              Adicionar à fila
             </Button>
           }
         />
@@ -349,7 +613,7 @@ function QueuePage() {
             <div className={styles.searchWrap}>
               <Search className={styles.searchIcon} />
               <Input
-                placeholder="Buscar paciente na fila…"
+                placeholder="Buscar paciente ou exame na fila…"
                 className={styles.searchInput}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -373,195 +637,274 @@ function QueuePage() {
             </div>
           </div>
 
-          <DataTable
-            rows={filtered}
-            columns={columns}
-            loading={queueQuery.isPending}
-            primaryAction={(entry) => {
-              if (entry.status === "aguardando") {
-                return (
-                  <div className={styles.actionGroup}>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={statusMutation.isPending}
-                      onClick={() => statusMutation.mutate({ id: entry.id, status: "chamado" })}
-                    >
-                      <Megaphone className="h-3.5 w-3.5" />
-                      Chamar
-                    </Button>
-                    {canOpenVisit && (
-                      <Button size="xs" onClick={() => startVisit(entry)}>
-                        <ClipboardPlus className="h-3.5 w-3.5" />
-                        Atender
+          <TooltipProvider delayDuration={180}>
+            <DataTable
+              rows={filtered}
+              columns={columns}
+              loading={queueQuery.isPending}
+              tableClassName={styles.queueTable}
+              primaryAction={(entry) => {
+                if (entry.status === "aguardando") {
+                  return (
+                    <div className={styles.actionGroup}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className={styles.actionBtn}
+                        disabled={statusMutation.isPending}
+                        onClick={() => statusMutation.mutate({ id: entry.id, status: "chamado" })}
+                      >
+                        <Megaphone className="h-3.5 w-3.5" />
+                        Chamar
                       </Button>
-                    )}
-                  </div>
-                );
-              }
-              if ((entry.status === "chamado" || entry.status === "em_atendimento") && canOpenVisit) {
-                return (
-                  <Button size="xs" onClick={() => startVisit(entry)}>
-                    <ClipboardPlus className="h-3.5 w-3.5" />
-                    Abrir Ficha
-                  </Button>
-                );
-              }
-              return null;
-            }}
-            menuActions={(entry) => {
-              const actions: RowMenuAction<QueueEntryItem>[] = [];
-              if (entry.status !== "finalizado") {
-                if (canOpenVisit) {
+                      {canOpenVisit && !entry.exam_result_id && (
+                        <Button
+                          size="sm"
+                          className={styles.actionBtn}
+                          onClick={() => startVisit(entry)}
+                        >
+                          <ClipboardPlus className="h-3.5 w-3.5" />
+                          Atender
+                        </Button>
+                      )}
+                      {entry.exam_result_id && (
+                        <Button
+                          size="sm"
+                          className={styles.actionBtn}
+                          disabled={statusMutation.isPending}
+                          onClick={() => handleFinalizeClick(entry)}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Finalizar
+                        </Button>
+                      )}
+                    </div>
+                  );
+                }
+                if (entry.status === "chamado" || entry.status === "em_atendimento") {
+                  return (
+                    <div className={styles.actionGroup}>
+                      {canOpenVisit && (
+                        <Button
+                          size="sm"
+                          variant={entry.exam_result_id ? "outline" : "default"}
+                          className={styles.actionBtn}
+                          onClick={() => startVisit(entry)}
+                        >
+                          <ClipboardPlus className="h-3.5 w-3.5" />
+                          Abrir Ficha
+                        </Button>
+                      )}
+                      {entry.exam_result_id && (
+                        <Button
+                          size="sm"
+                          className={styles.actionBtn}
+                          disabled={statusMutation.isPending}
+                          onClick={() => handleFinalizeClick(entry)}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Finalizar
+                        </Button>
+                      )}
+                    </div>
+                  );
+                }
+                return null;
+              }}
+              menuActions={(entry) => {
+                const actions: RowMenuAction<QueueEntryItem>[] = [];
+                if (entry.status !== "finalizado") {
+                  if (canOpenVisit) {
+                    actions.push({
+                      label: "Iniciar / abrir prontuário",
+                      icon: ClipboardPlus,
+                      onClick: () => startVisit(entry),
+                    });
+                  }
                   actions.push({
-                    label: "Iniciar / abrir prontuário",
-                    icon: ClipboardPlus,
-                    onClick: () => startVisit(entry),
+                    label: entry.exam_result_id
+                      ? "Finalizar atendimento"
+                      : "Finalizar atendimento (PIN)",
+                    icon: CheckCircle2,
+                    onClick: () => handleFinalizeClick(entry),
+                  });
+                  actions.push({
+                    label: "Marcar ausente",
+                    icon: UserX,
+                    destructive: true,
+                    separatorBefore: true,
+                    onClick: () => statusMutation.mutate({ id: entry.id, status: "ausente" }),
                   });
                 }
-                actions.push({
-                  label: "Finalizar atendimento (PIN)",
-                  icon: CheckCircle2,
-                  onClick: () =>
-                    setPinAction({
-                      label: `Finalizar atendimento de ${entry.patient_name ?? "paciente"}`,
-                      run: () => statusMutation.mutate({ id: entry.id, status: "finalizado" }),
-                    }),
-                });
-                actions.push({
-                  label: "Marcar ausente",
-                  icon: UserX,
-                  destructive: true,
-                  separatorBefore: true,
-                  onClick: () => statusMutation.mutate({ id: entry.id, status: "ausente" }),
-                });
+                return actions;
+              }}
+              empty={
+                <EmptyState
+                  icon={ListOrdered}
+                  title="Fila vazia nesta aba"
+                  description="A fila é preenchida automaticamente ao cadastrar novos exames em Exames e Laudos."
+                  action={
+                    <Button size="sm" variant="outline" asChild>
+                      <Link to="/$module" params={{ module: "resultados" }}>
+                        Ir para Exames e Laudos
+                      </Link>
+                    </Button>
+                  }
+                />
               }
-              return actions;
-            }}
-            empty={
-              <EmptyState
-                icon={ListOrdered}
-                title="Fila vazia nesta aba"
-                description="Adicione pacientes à fila ou alterne entre Aguardando, Em Atendimento e Finalizados."
-                action={
-                  <Button size="sm" onClick={() => setSheetOpen(true)}>
-                    <Plus className="h-4 w-4" />
-                    Adicionar à fila
-                  </Button>
-                }
-              />
-            }
-          />
+            />
+          </TooltipProvider>
         </section>
 
-        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <SheetContent>
-            <SheetHeader>
-              <SheetTitle>Adicionar à fila</SheetTitle>
-              <SheetDescription>
-                Registre a chegada do paciente e defina o tipo de atendimento e prioridade.
-              </SheetDescription>
-            </SheetHeader>
+        {/* Smart Finalization Dialog for Linked Image Exams (Ultrassom, Endoscopia, Colonoscopia) */}
+        <Dialog
+          open={Boolean(finalizeExamEntry)}
+          onOpenChange={(open) => {
+            if (!open && !finalizeWithReportMutation.isPending) {
+              closeFinalizeDialog();
+            }
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Finalizar atendimento do exame</DialogTitle>
+              <DialogDescription>
+                Escolha se deseja já anexar e liberar o laudo para o Portal do Paciente agora ou
+                lançá-lo depois em Exames e Laudos.
+              </DialogDescription>
+            </DialogHeader>
 
-            <form
-              className={styles.form}
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!patientId || !doctorId) {
-                  toast.error("Selecione o paciente e o médico.");
-                  return;
-                }
-                enqueueMutation.mutate();
-              }}
-            >
-              <div className={styles.field}>
-                <Label>Paciente</Label>
-                <Select value={patientId} onValueChange={setPatientId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione o paciente" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {patients.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {String(p["full_name"])}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            {finalizeExamEntry && (
+              <div className={styles.finalizeBody}>
+                <div className={styles.finalizeSummary}>
+                  <div className={styles.finalizeSummaryTop}>
+                    <span className={styles.serviceTag}>
+                      {finalizeExamEntry.exam_result?.category ??
+                        SERVICE_LABELS[finalizeExamEntry.service_type]}
+                    </span>
+                    <StatusBadge value={finalizeExamEntry.exam_result?.status ?? "Em análise"} />
+                  </div>
+                  <strong className={styles.finalizePatient}>
+                    {finalizeExamEntry.patient_name ?? "Paciente"}
+                  </strong>
+                  <p className={styles.finalizeExamTitle}>
+                    {finalizeExamEntry.exam_result?.title ?? "Exame vinculado"}
+                  </p>
+                </div>
 
-              <div className={styles.field}>
-                <Label>Médico responsável</Label>
-                <Select value={doctorId} onValueChange={setDoctorId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione o médico" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {doctors.map((d) => (
-                      <SelectItem key={d.id} value={d.id}>
-                        {String(d["full_name"])} · {String(d["specialty"])}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+                <div className={styles.field}>
+                  <Label>Laudo do exame (opcional para finalizar agora)</Label>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    className={cn(
+                      styles.reportDropzone,
+                      draggingReport && styles.reportDropzoneDragging,
+                      reportFile && styles.reportDropzoneSelected,
+                    )}
+                    onClick={() => reportInputRef.current?.click()}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        reportInputRef.current?.click();
+                      }
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDraggingReport(true);
+                    }}
+                    onDragLeave={() => setDraggingReport(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDraggingReport(false);
+                      pickReportFile(e.dataTransfer.files?.[0] ?? null);
+                    }}
+                  >
+                    <input
+                      ref={reportInputRef}
+                      type="file"
+                      accept="application/pdf,image/jpeg,image/png"
+                      className={styles.hiddenFileInput}
+                      onChange={(e) => pickReportFile(e.target.files?.[0] ?? null)}
+                    />
+                    <div className={styles.dropzoneContent}>
+                      {reportFile ? (
+                        <FileCheck2 className="h-5 w-5 shrink-0 text-primary" />
+                      ) : (
+                        <FileUp className="h-5 w-5 shrink-0 text-muted-foreground" />
+                      )}
+                      <div className={styles.dropzoneText}>
+                        <span className={styles.dropzoneTitle}>
+                          {reportFile
+                            ? reportFile.name
+                            : "Clique ou arraste o arquivo do laudo aqui"}
+                        </span>
+                        <span className={styles.dropzoneHint}>
+                          {reportFile
+                            ? `${formatFileSize(reportFile.size)} · Pronto para liberar no Portal do Paciente`
+                            : "PDF, JPG ou PNG · até 10 MB"}
+                        </span>
+                      </div>
+                    </div>
 
-              <div className={styles.field}>
-                <Label>Tipo de atendimento</Label>
-                <Select
-                  value={serviceType}
-                  onValueChange={(v) => setServiceType(v as QueueServiceType)}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(SERVICE_LABELS).map(([k, label]) => (
-                      <SelectItem key={k} value={k}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+                    {reportFile && (
+                      <button
+                        type="button"
+                        aria-label="Remover arquivo selecionado"
+                        className={styles.clearFileBtn}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setReportFile(null);
+                          if (reportInputRef.current) reportInputRef.current.value = "";
+                        }}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
 
-              <div className={styles.field}>
-                <Label>Prioridade</Label>
-                <Select value={priority} onValueChange={(v) => setPriority(v as QueuePriority)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="normal">Normal</SelectItem>
-                    <SelectItem value="prioritario">Prioritário</SelectItem>
-                    <SelectItem value="urgente">Urgente</SelectItem>
-                  </SelectContent>
-                </Select>
+                <div className={styles.finalizeFooter}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={finalizeWithReportMutation.isPending}
+                    onClick={() =>
+                      finalizeWithReportMutation.mutate({
+                        entry: finalizeExamEntry,
+                        file: null,
+                      })
+                    }
+                  >
+                    {finalizeWithReportMutation.isPending && !reportFile ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4" />
+                    )}
+                    Finalizar e lançar laudo depois
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={!reportFile || finalizeWithReportMutation.isPending}
+                    onClick={() =>
+                      finalizeWithReportMutation.mutate({
+                        entry: finalizeExamEntry,
+                        file: reportFile,
+                      })
+                    }
+                  >
+                    {finalizeWithReportMutation.isPending && Boolean(reportFile) ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Upload className="h-4 w-4" />
+                    )}
+                    Finalizar e anexar laudo agora
+                  </Button>
+                </div>
               </div>
-
-              <div className={styles.field}>
-                <Label htmlFor="queue-notes">Observações da recepção</Label>
-                <Textarea
-                  id="queue-notes"
-                  rows={3}
-                  placeholder="Ex.: jejum confirmado, guia autorizada, acompanhante…"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
-              </div>
-
-              <div className={styles.formFooter}>
-                <Button type="button" variant="outline" onClick={() => setSheetOpen(false)}>
-                  Cancelar
-                </Button>
-                <Button type="submit" disabled={enqueueMutation.isPending}>
-                  {enqueueMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Confirmar entrada
-                </Button>
-              </div>
-            </form>
-          </SheetContent>
-        </Sheet>
+            )}
+          </DialogContent>
+        </Dialog>
 
         <PinConfirmDialog
           open={Boolean(pinAction)}

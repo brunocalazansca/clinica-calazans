@@ -37,6 +37,7 @@ import {
   lookupTableQuery,
   resolveName,
   STATIC_CATALOG_STALE_TIME,
+  upsertLookupTableRow,
   useClinic,
   useLookupTable,
 } from "@/lib/clinic-query";
@@ -63,6 +64,8 @@ import {
 } from "@/lib/api";
 import { formatCurrencyInput, maskCpf, maskPhone, parseCurrencyInput } from "@/lib/masks";
 import { useDebounce } from "@/hooks/useDebounce";
+import { clinicalDemoStore } from "@/services/clinicalDemoStore";
+import type { QueuePriority, QueueServiceType } from "@/services/queueService";
 import { cn } from "@/lib/utils";
 import styles from "./RecordForm.module.scss";
 
@@ -244,7 +247,7 @@ export const fieldMap: Record<string, Field[]> = {
       key: "financial_category",
       label: "Categoria financeira",
       section: "Identificação",
-      options: ["Laboratorial", "Clínico", "Imagem"],
+      options: ["Laboratorial", "Clínico", "Ultrassonografia"],
     },
     {
       key: "price_cash",
@@ -552,6 +555,8 @@ export function RecordForm({
   const [values, setValues] = useState<Record<string, string | number | boolean | null>>({});
   const [file, setFile] = useState<File | null>(null);
   const [hasReportInHand, setHasReportInHand] = useState(false);
+  const [sendToQueue, setSendToQueue] = useState(true);
+  const [queuePriority, setQueuePriority] = useState<QueuePriority>("normal");
   const [selectedCatalogExams, setSelectedCatalogExams] = useState<string[]>([]);
   const [selectedFinanceCatalogIds, setSelectedFinanceCatalogIds] = useState<string[]>([]);
   const [catalogSearch, setCatalogSearch] = useState("");
@@ -621,6 +626,8 @@ export function RecordForm({
     });
     setFile(null);
     setHasReportInHand(false);
+    setSendToQueue(true);
+    setQueuePriority("normal");
     setSelectedCatalogExams([]);
     setSelectedFinanceCatalogIds(
       slug === "financeiro" && record?.["exam_catalog_id"]
@@ -739,6 +746,10 @@ export function RecordForm({
         } else {
           payload["status"] = "Em análise";
         }
+        payload["send_to_queue"] = sendToQueue;
+        if (sendToQueue) {
+          payload["queue_priority"] = queuePriority;
+        }
       }
       if (slug === "resultados" && record && !String(payload["title"] ?? "").trim()) {
         throw new Error("Informe o nome do exame.");
@@ -758,6 +769,51 @@ export function RecordForm({
           row["file_name"] = uploadFile ? uploadFile.name : null;
           row["file_path"] = uploadFile ? `demo/${uploadFile.name}` : null;
           if (uploadFile) row["released_at"] = new Date().toISOString();
+
+          if (sendToQueue) {
+            const cat = String(payload["category"] ?? "Laboratorial");
+            const mappedService: QueueServiceType =
+              cat === "Ultrassonografia" || cat === "Ultrassom"
+                ? "ultrassom"
+                : cat === "Endoscopia"
+                  ? "endoscopia"
+                  : cat === "Colonoscopia"
+                    ? "colonoscopia"
+                    : "laboratorial";
+            const pat = data.rows.patients.find((p) => p.id === String(payload["patient_id"] ?? ""));
+            const doc = data.rows.doctors.find((d) => d.id === String(payload["doctor_id"] ?? ""));
+            clinicalDemoStore.queue.unshift({
+              id: `q-${Date.now()}`,
+              patient_id: String(payload["patient_id"] ?? ""),
+              patient_name: String(pat?.["full_name"] ?? "Paciente"),
+              patient_cpf: pat?.["cpf"] ? String(pat["cpf"]) : null,
+              doctor_id: String(payload["doctor_id"] ?? ""),
+              doctor_name: doc?.["full_name"] ? String(doc["full_name"]) : null,
+              doctor_specialty: doc?.["specialty"] ? String(doc["specialty"]) : null,
+              appointment_id: null,
+              exam_result_id: row.id,
+              exam_result: {
+                id: row.id,
+                title: String(row["title"] ?? "Exame"),
+                category: cat,
+                status: String(row["status"] ?? "Em análise"),
+                has_file: Boolean(uploadFile),
+              },
+              visit_id: null,
+              service_type: mappedService,
+              priority: queuePriority,
+              status: "aguardando",
+              called_at: null,
+              started_at: null,
+              finished_at: null,
+              notes: payload["notes"] ? String(payload["notes"]) : null,
+              created_by: 1,
+              created_by_name: data.name,
+              created_at: new Date().toISOString(),
+            });
+            void query.invalidateQueries({ queryKey: ["clinical-queue"] });
+            void query.invalidateQueries({ queryKey: ["queue"] });
+          }
         }
         if (slug === "caixa") {
           if (data.rows.cash_closings.some((c) => c["closing_date"] === payload["closing_date"])) {
@@ -866,6 +922,9 @@ export function RecordForm({
       if (!data.demo) {
         const module = modules.find((m) => m.slug === slug);
         if (module) {
+          if (saved?.row) {
+            upsertLookupTableRow(query, module.table, saved.row);
+          }
           invalidateClinicTable(query, module.table);
           if (slug === "funcionarios" || slug === "medicos") {
             invalidateClinicTable(query, "user_roles");
@@ -881,7 +940,9 @@ export function RecordForm({
           ? "Registro atualizado na visualização."
           : slug === "caixa"
             ? "Fechamento de caixa concluído com sucesso."
-            : "Registro salvo com sucesso.",
+            : slug === "resultados" && !record && sendToQueue
+              ? "Exame cadastrado e paciente enviado para a Fila de Atendimento."
+              : "Registro salvo com sucesso.",
       );
       if (slug === "pacientes" && !record && saved?.portalCredentials) {
         onPatientCreated?.({
@@ -944,10 +1005,13 @@ export function RecordForm({
     },
   });
 
-  const examCatalog = useLookupTable(
-    "exam_catalog",
-    slug === "financeiro" || (slug === "resultados" && !record),
-  );
+  const examCatalogEnabled = slug === "financeiro" || (slug === "resultados" && !record);
+  const examCatalogQuery = useQuery({
+    ...lookupTableQuery("exam_catalog"),
+    enabled: examCatalogEnabled && !data.demo,
+  });
+  const examCatalog = data.demo ? data.rows.exam_catalog : (examCatalogQuery.data ?? []);
+  const examCatalogLoading = !data.demo && examCatalogEnabled && examCatalogQuery.isPending;
   const selectedExamCategory = slug === "resultados" ? String(values["category"] ?? "") : "";
   const catalogTerm = catalogSearch.trim().toLowerCase();
   const categoryCatalogExams = examCatalog.filter((c) => {
@@ -1265,7 +1329,11 @@ export function RecordForm({
                             onChange={(e) => setCatalogSearch(e.target.value)}
                           />
                         )}
-                        {totalCatalogExamsForCategory === 0 ? (
+                        {examCatalogLoading ? (
+                          <p className={styles.catalogChecklistEmpty}>
+                            Carregando exames do catálogo…
+                          </p>
+                        ) : totalCatalogExamsForCategory === 0 ? (
                           <p className={styles.catalogChecklistEmpty}>
                             Nenhum exame de {selectedExamCategory} cadastrado no Catálogo de Exames
                             ainda. Cadastre em Financeiro → Catálogo de Exames.
@@ -1405,7 +1473,12 @@ export function RecordForm({
                     checked={hasReportInHand}
                     onCheckedChange={(checked) => {
                       setHasReportInHand(checked);
-                      if (!checked) setFile(null);
+                      if (checked) {
+                        setSendToQueue(false);
+                      } else {
+                        setFile(null);
+                        setSendToQueue(true);
+                      }
                     }}
                   />
                 </div>
@@ -1459,7 +1532,13 @@ export function RecordForm({
                     type="file"
                     accept="application/pdf,image/jpeg,image/png"
                     className={styles.uploadInput}
-                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                    onChange={(e) => {
+                      const picked = e.target.files?.[0] ?? null;
+                      setFile(picked);
+                      if (!record && picked) {
+                        setSendToQueue(false);
+                      }
+                    }}
                     required={!record && hasReportInHand}
                   />
                   <p className={styles.uploadHint}>
@@ -1467,6 +1546,48 @@ export function RecordForm({
                       ? "Selecione um novo arquivo acima apenas se desejar substituir o laudo atual."
                       : "Máximo 20 MB · Armazenamento privado com acesso restrito ao paciente e equipe."}
                   </p>
+                </div>
+              )}
+
+              {slug === "resultados" && !record && (
+                <div className={styles.queueCard}>
+                  <div className={styles.queueSwitchRow}>
+                    <div className={styles.queueSwitchInfo}>
+                      <Label htmlFor="send-to-queue">
+                        Enviar automaticamente para a Fila de Atendimento
+                      </Label>
+                      <p className={styles.uploadHint}>
+                        {sendToQueue
+                          ? "O paciente entrará em Aguardando na Fila de Atendimento sem precisar cadastrar novamente."
+                          : "O exame será registrado apenas em Exames e Laudos, sem abrir chamada na fila."}
+                      </p>
+                    </div>
+                    <Switch
+                      id="send-to-queue"
+                      checked={sendToQueue}
+                      onCheckedChange={setSendToQueue}
+                    />
+                  </div>
+                  {sendToQueue && (
+                    <div className={styles.queuePriorityRow}>
+                      <Label htmlFor="queue-priority" className={styles.queuePriorityLabel}>
+                        Prioridade na Fila
+                      </Label>
+                      <Select
+                        value={queuePriority}
+                        onValueChange={(v) => setQueuePriority(v as QueuePriority)}
+                      >
+                        <SelectTrigger id="queue-priority" className={styles.queuePrioritySelect}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="normal">Normal</SelectItem>
+                          <SelectItem value="prioritario">Prioritário</SelectItem>
+                          <SelectItem value="urgente">Urgente</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
                 </div>
               )}
 

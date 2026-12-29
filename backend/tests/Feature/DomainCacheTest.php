@@ -66,7 +66,7 @@ class DomainCacheTest extends TestCase
         $patient = Patient::create(['full_name' => 'Maria Silva', 'cpf' => '333.333.333-33']);
         $exam = ExamCatalog::create([
             'name' => 'Ultrassom Abdominal',
-            'financial_category' => 'Imagem',
+            'financial_category' => 'Ultrassonografia',
             'price_cash' => 180.00,
             'price_card' => 200.00,
             'active' => true,

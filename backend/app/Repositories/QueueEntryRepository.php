@@ -20,9 +20,10 @@ class QueueEntryRepository extends EloquentBaseRepository implements QueueEntryR
     {
         $query->with([
             'patient:id,full_name,cpf',
-            'doctor:id,full_name,specialty',
+            'doctor:id,full_name,specialty,crm',
             'creator:id,name',
             'clinicalVisit:id,queue_entry_id',
+            'examResult:id,title,category,status,file_path',
         ]);
 
         if (! empty($filters['date'])) {
@@ -64,7 +65,11 @@ class QueueEntryRepository extends EloquentBaseRepository implements QueueEntryR
     public function findNextWaiting(?string $doctorId = null, ?string $date = null): ?QueueEntry
     {
         $query = $this->newQuery()
-            ->with(['patient:id,full_name,cpf', 'doctor:id,full_name,specialty'])
+            ->with([
+                'patient:id,full_name,cpf',
+                'doctor:id,full_name,specialty,crm',
+                'examResult:id,title,category,status,file_path',
+            ])
             ->where('status', 'aguardando');
 
         if ($doctorId) {

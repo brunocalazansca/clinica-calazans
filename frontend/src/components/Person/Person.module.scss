@@ -3,6 +3,7 @@
 @layer components {
   .person {
     display: flex;
+    min-width: 0;
     align-items: center;
     gap: 0.625rem;
   }

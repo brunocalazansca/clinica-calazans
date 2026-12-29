@@ -12,15 +12,26 @@ export type QueuePriority = "normal" | "prioritario" | "urgente";
 
 export type QueueStatus = "aguardando" | "chamado" | "em_atendimento" | "finalizado" | "ausente";
 
+export interface QueueLinkedExamSummary {
+  id: string;
+  title: string;
+  category: string;
+  status: string;
+  has_file: boolean;
+}
+
 export interface QueueEntryItem {
   id: string;
   patient_id: string;
   patient_name: string | null;
   patient_cpf?: string | null;
-  doctor_id: string;
+  doctor_id: string | null;
   doctor_name: string | null;
   doctor_specialty?: string | null;
+  doctor_crm?: string | null;
   appointment_id: string | null;
+  exam_result_id?: string | null;
+  exam_result?: QueueLinkedExamSummary | null;
   visit_id?: string | null;
   service_type: QueueServiceType;
   priority: QueuePriority;
@@ -32,18 +43,6 @@ export interface QueueEntryItem {
   created_by: number | null;
   created_by_name?: string | null;
   created_at: string;
-}
-
-export interface CreateQueueEntryPayload {
-  patient_id: string;
-  doctor_id: string;
-  appointment_id?: string | null;
-  service_type: QueueServiceType;
-  priority?: QueuePriority;
-  notes?: string | null;
-  patient_name?: string;
-  doctor_name?: string;
-  doctor_specialty?: string;
 }
 
 const PRIORITY_RANK: Record<QueuePriority, number> = {
@@ -80,43 +79,6 @@ export const queueService = {
     }
 
     const { data } = await api.get<ApiEnvelope<QueueEntryItem[]>>("/queue", { params });
-    return data.data;
-  },
-
-  async enqueue(payload: CreateQueueEntryPayload): Promise<QueueEntryItem> {
-    if (isDemoSession()) {
-      const created: QueueEntryItem = {
-        id: `q-${Date.now()}`,
-        patient_id: payload.patient_id,
-        patient_name: payload.patient_name ?? "Paciente",
-        doctor_id: payload.doctor_id,
-        doctor_name: payload.doctor_name ?? "Médico",
-        doctor_specialty: payload.doctor_specialty ?? null,
-        appointment_id: payload.appointment_id ?? null,
-        visit_id: null,
-        service_type: payload.service_type,
-        priority: payload.priority ?? "normal",
-        status: "aguardando",
-        called_at: null,
-        started_at: null,
-        finished_at: null,
-        notes: payload.notes ?? null,
-        created_by: 1,
-        created_by_name: "Recepção",
-        created_at: new Date().toISOString(),
-      };
-      clinicalDemoStore.queue.unshift(created);
-      return created;
-    }
-
-    const { data } = await api.post<ApiEnvelope<QueueEntryItem>>("/queue", {
-      patient_id: payload.patient_id,
-      doctor_id: payload.doctor_id,
-      appointment_id: payload.appointment_id ?? null,
-      service_type: payload.service_type,
-      priority: payload.priority ?? "normal",
-      notes: payload.notes ?? null,
-    });
     return data.data;
   },
 

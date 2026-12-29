@@ -209,7 +209,7 @@ export function demoData(): ClinicData {
     {
       id: "c3",
       name: "Ultrassom abdominal",
-      financial_category: "Imagem",
+      financial_category: "Ultrassonografia",
       price_cash: 180,
       price_card: 200,
       active: true,
@@ -217,7 +217,7 @@ export function demoData(): ClinicData {
     {
       id: "c4",
       name: "Endoscopia digestiva",
-      financial_category: "Imagem",
+      financial_category: "Ultrassonografia",
       price_cash: 450,
       price_card: 480,
       active: true,
@@ -227,7 +227,9 @@ export function demoData(): ClinicData {
     id: `t${i}`,
     patient_id: `p${(i % 5) + 1}`,
     exam_catalog_id: `c${(i % 4) + 1}`,
-    financial_category: ["Laboratorial", "Clínico", "Imagem", "Imagem"][i % 4] ?? "Imagem",
+    financial_category:
+      ["Laboratorial", "Clínico", "Ultrassonografia", "Ultrassonografia"][i % 4] ??
+      "Ultrassonografia",
     payment_method: i % 3 === 0 ? "Dinheiro" : "Cartão",
     amount: [65, 320, 200, 480][i % 4] ?? 0,
     transaction_date: d,

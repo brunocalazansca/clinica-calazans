@@ -16,6 +16,8 @@ export type DataColumn<T> = {
   key: string;
   label: string;
   align?: "left" | "right";
+  headerClassName?: string | undefined;
+  cellClassName?: string | undefined;
   render: (row: T) => ReactNode;
 };
 
@@ -32,30 +34,37 @@ function DataTableRowInner<T extends { id: string }>({
   row,
   columns,
   hasActions,
-  primaryAction,
+  stickyActions,
+  inline,
   menuActions,
 }: {
   row: T;
   columns: DataColumn<T>[];
   hasActions: boolean;
-  primaryAction?: ((row: T) => ReactNode) | undefined;
+  stickyActions: boolean;
+  inline: ReactNode;
   menuActions?: ((row: T) => RowMenuAction<T>[]) | undefined;
 }) {
   const items = menuActions ? menuActions(row) : [];
-  const inline = primaryAction ? primaryAction(row) : null;
 
   return (
     <tr className={styles.row}>
       {columns.map((col) => (
         <td
           key={col.key}
-          className={cn(styles.td, col.align === "right" && styles.alignRight)}
+          className={cn(styles.td, col.align === "right" && styles.alignRight, col.cellClassName)}
         >
           {col.render(row)}
         </td>
       ))}
       {hasActions && (
-        <td className={cn(styles.td, styles.alignRight)}>
+        <td
+          className={cn(
+            styles.td,
+            styles.alignRight,
+            stickyActions && styles.stickyActionsCell,
+          )}
+        >
           <div className={styles.actionsWrap}>
             {inline}
             {items.length > 0 && (
@@ -110,6 +119,7 @@ function DataTableInner<T extends { id: string }>({
   menuActions,
   empty,
   footer,
+  tableClassName,
 }: {
   rows: T[];
   columns: DataColumn<T>[];
@@ -118,6 +128,7 @@ function DataTableInner<T extends { id: string }>({
   menuActions?: (row: T) => RowMenuAction<T>[];
   empty: ReactNode;
   footer?: ReactNode;
+  tableClassName?: string | undefined;
 }) {
   if (loading) {
     return <LoadingSkeleton variant="table" />;
@@ -128,32 +139,49 @@ function DataTableInner<T extends { id: string }>({
   }
 
   const hasActions = Boolean(primaryAction || menuActions);
+  const inlineNodes = primaryAction ? rows.map((row) => primaryAction(row)) : [];
+  const stickyActions = hasActions && inlineNodes.every((node) => !node);
 
   return (
     <div>
       <div className={styles.scrollWrap}>
-        <table className={styles.table}>
+        <table className={cn(styles.table, tableClassName)}>
           <thead>
             <tr className={styles.headRow}>
               {columns.map((col) => (
                 <th
                   key={col.key}
-                  className={cn(styles.th, col.align === "right" && styles.alignRight)}
+                  className={cn(
+                    styles.th,
+                    col.align === "right" && styles.alignRight,
+                    col.headerClassName,
+                  )}
                 >
                   {col.label}
                 </th>
               ))}
-              {hasActions && <th className={cn(styles.th, styles.alignRight)}>Ações</th>}
+              {hasActions && (
+                <th
+                  className={cn(
+                    styles.th,
+                    styles.alignRight,
+                    stickyActions && styles.stickyActionsHead,
+                  )}
+                >
+                  Ações
+                </th>
+              )}
             </tr>
           </thead>
           <tbody className={styles.body}>
-            {rows.map((row) => (
+            {rows.map((row, idx) => (
               <DataTableRow
                 key={row.id}
                 row={row}
                 columns={columns}
                 hasActions={hasActions}
-                primaryAction={primaryAction}
+                stickyActions={stickyActions}
+                inline={inlineNodes[idx] ?? null}
                 menuActions={menuActions}
               />
             ))}

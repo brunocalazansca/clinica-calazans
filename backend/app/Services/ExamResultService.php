@@ -3,13 +3,17 @@
 namespace App\Services;
 
 use App\Models\ExamResult;
+use App\Models\QueueEntry;
 use App\Models\User;
 use App\Repositories\Contracts\DoctorRepositoryInterface;
 use App\Repositories\Contracts\ExamResultRepositoryInterface;
 use App\Repositories\Contracts\PatientRepositoryInterface;
+use App\Repositories\Contracts\QueueEntryRepositoryInterface;
+use App\Support\DomainCache;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -23,6 +27,8 @@ class ExamResultService
         private readonly PatientRepositoryInterface $patients,
         private readonly DoctorRepositoryInterface $doctors,
         private readonly PatientCredentialService $patientCredentials,
+        private readonly QueueEntryRepositoryInterface $queueEntries,
+        private readonly DomainCache $cache,
     ) {}
 
     /**
@@ -54,6 +60,15 @@ class ExamResultService
     public function create(User $user, array $data, ?UploadedFile $file = null): ExamResult
     {
         $uploadedPath = null;
+        $sendToQueue = array_key_exists('send_to_queue', $data) && $data['send_to_queue'] !== null
+            ? filter_var($data['send_to_queue'], FILTER_VALIDATE_BOOLEAN)
+            : ($file === null);
+        $queuePriority = ! empty($data['queue_priority']) && in_array($data['queue_priority'], QueueEntry::PRIORITIES, true)
+            ? (string) $data['queue_priority']
+            : 'normal';
+
+        unset($data['send_to_queue'], $data['queue_priority']);
+
         $data['exam_date'] = ! empty($data['exam_date']) ? $data['exam_date'] : now()->toDateString();
 
         if ($file !== null) {
@@ -87,11 +102,35 @@ class ExamResultService
         }
 
         try {
-            $created = $this->examResults->create($data);
-            $patient = $this->patients->findOrFail((string) $created->patient_id);
-            $this->patientCredentials->ensureExamProtocolCredentials($patient);
+            $created = DB::transaction(function () use ($data, $sendToQueue, $queuePriority, $user): ExamResult {
+                /** @var ExamResult $exam */
+                $exam = $this->examResults->create($data);
+                $patient = $this->patients->findOrFail((string) $exam->patient_id);
+                $this->patientCredentials->ensureExamProtocolCredentials($patient);
 
-            return $created->load(['patient.user', 'doctor']);
+                if ($sendToQueue) {
+                    $this->queueEntries->create([
+                        'patient_id' => $exam->patient_id,
+                        'doctor_id' => $exam->doctor_id,
+                        'exam_result_id' => $exam->id,
+                        'service_type' => $this->mapCategoryToServiceType((string) $exam->category),
+                        'priority' => $queuePriority,
+                        'status' => 'aguardando',
+                        'notes' => $exam->notes,
+                        'created_by' => $user->id,
+                    ]);
+                }
+
+                return $exam;
+            });
+
+            $this->cache->bumpMany([
+                DomainCache::DOMAIN_EXAMS,
+                DomainCache::DOMAIN_QUEUE,
+                DomainCache::DOMAIN_DASHBOARD,
+            ]);
+
+            return $created->load(['patient.user', 'doctor', 'queueEntry']);
         } catch (\Throwable $e) {
             if ($uploadedPath !== null) {
                 Storage::disk(self::DISK)->delete($uploadedPath);
@@ -99,6 +138,17 @@ class ExamResultService
 
             throw $e;
         }
+    }
+
+    private function mapCategoryToServiceType(string $category): string
+    {
+        return match ($category) {
+            'Laboratorial' => 'laboratorial',
+            'Ultrassom', 'Ultrassonografia' => 'ultrassom',
+            'Endoscopia' => 'endoscopia',
+            'Colonoscopia' => 'colonoscopia',
+            default => 'laboratorial',
+        };
     }
 
     /**

@@ -338,8 +338,22 @@ function endpointForTable(table: Table): string | null {
 
 async function safeList(path: string): Promise<Row[]> {
   try {
-    const res = await apiFetch<ApiEnvelope<Row[]>>(`${path}${path.includes("?") ? "&" : "?"}per_page=100`);
-    return Array.isArray(res.data) ? res.data : [];
+    const sep = path.includes("?") ? "&" : "?";
+    const first = await apiFetch<ApiEnvelope<Row[]>>(`${path}${sep}per_page=100&page=1`);
+    const rows = Array.isArray(first.data) ? [...first.data] : [];
+    const lastPage = first.meta?.last_page ?? 1;
+    if (lastPage > 1) {
+      const restPages = Array.from({ length: lastPage - 1 }, (_, i) => i + 2);
+      const responses = await Promise.all(
+        restPages.map((p) => apiFetch<ApiEnvelope<Row[]>>(`${path}${sep}per_page=100&page=${p}`)),
+      );
+      for (const res of responses) {
+        if (Array.isArray(res.data)) {
+          rows.push(...res.data);
+        }
+      }
+    }
+    return rows;
   } catch {
     return [];
   }
@@ -566,7 +580,7 @@ export async function saveClinicRecord(params: {
     const formData = new FormData();
     for (const [k, v] of Object.entries(params.values)) {
       if (v !== null && v !== undefined && v !== "") {
-        formData.append(k, String(v));
+        formData.append(k, typeof v === "boolean" ? (v ? "1" : "0") : String(v));
       }
     }
     formData.append("file", params.file);

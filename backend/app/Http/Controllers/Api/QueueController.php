@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Queue\StoreQueueEntryRequest;
 use App\Http\Requests\Queue\UpdateQueueStatusRequest;
 use App\Http\Resources\QueueEntryResource;
 use App\Services\QueueService;
@@ -22,7 +21,7 @@ class QueueController extends Controller
     public function index(Request $request): JsonResponse
     {
         return $this->cache->rememberApiResponse(
-            [DomainCache::DOMAIN_QUEUE, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
+            [DomainCache::DOMAIN_QUEUE, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS, DomainCache::DOMAIN_EXAMS],
             'queue.index',
             array_merge(
                 DomainCache::requestScope($request, ['date', 'all_dates', 'status', 'doctor_id', 'service_type', 'priority', 'q']),
@@ -47,16 +46,14 @@ class QueueController extends Controller
         );
     }
 
-    public function store(StoreQueueEntryRequest $request): JsonResponse
-    {
-        $entry = $this->queue->enqueue($request->validated(), $request->user());
-
-        return ApiResponse::created(new QueueEntryResource($entry), 'Paciente adicionado à fila.');
-    }
-
     public function updateStatus(UpdateQueueStatusRequest $request, string $entry): JsonResponse
     {
-        $updated = $this->queue->updateStatus($entry, $request->validated());
+        $updated = $this->queue->updateStatus(
+            $entry,
+            $request->safe()->except(['file']),
+            $request->user(),
+            $request->file('file'),
+        );
 
         return ApiResponse::success(new QueueEntryResource($updated), 'Status da fila atualizado.');
     }

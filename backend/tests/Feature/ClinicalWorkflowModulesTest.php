@@ -50,19 +50,34 @@ class ClinicalWorkflowModulesTest extends TestCase
 
         Sanctum::actingAs($reception);
 
+        // Manual queue creation endpoint must not exist (queue is populated from registered exams)
         $this->postJson('/api/queue', [
             'patient_id' => $patientNormal->id,
             'doctor_id' => $doctor->id,
             'service_type' => 'consulta',
             'priority' => 'normal',
+        ])->assertStatus(405);
+
+        $this->postJson('/api/exams', [
+            'patient_id' => $patientNormal->id,
+            'doctor_id' => $doctor->id,
+            'category' => 'Laboratorial',
+            'title' => 'Hemograma Completo',
+            'send_to_queue' => true,
+            'queue_priority' => 'normal',
         ])->assertCreated();
 
-        $urgent = $this->postJson('/api/queue', [
+        $urgentExam = $this->postJson('/api/exams', [
             'patient_id' => $patientUrgent->id,
             'doctor_id' => $doctor->id,
-            'service_type' => 'ultrassom',
-            'priority' => 'urgente',
+            'category' => 'Ultrassom',
+            'title' => 'Ultrassonografia Abdominal',
+            'send_to_queue' => true,
+            'queue_priority' => 'urgente',
         ])->assertCreated();
+
+        $urgentQueueId = (string) $urgentExam->json('data.queue_entry_id');
+        $this->assertNotEmpty($urgentQueueId);
 
         // Call next must pick urgent patient first
         $called = $this->postJson('/api/queue/call-next', [
@@ -71,17 +86,17 @@ class ClinicalWorkflowModulesTest extends TestCase
 
         $called
             ->assertOk()
-            ->assertJsonPath('data.id', $urgent->json('data.id'))
+            ->assertJsonPath('data.id', $urgentQueueId)
             ->assertJsonPath('data.status', 'chamado');
 
         $this->assertNotNull($called->json('data.called_at'));
 
         // Transition status to em_atendimento and finalizado
-        $this->patchJson("/api/queue/{$urgent->json('data.id')}/status", [
+        $this->patchJson("/api/queue/{$urgentQueueId}/status", [
             'status' => 'em_atendimento',
         ])->assertOk()->assertJsonPath('data.status', 'em_atendimento');
 
-        $this->patchJson("/api/queue/{$urgent->json('data.id')}/status", [
+        $this->patchJson("/api/queue/{$urgentQueueId}/status", [
             'status' => 'finalizado',
         ])->assertOk()->assertJsonPath('data.status', 'finalizado');
     }

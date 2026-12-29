@@ -74,6 +74,7 @@
 
   .patientChip {
     display: inline-flex;
+    max-width: 100%;
     align-items: center;
     gap: $space-2;
     border-radius: $radius-md;
@@ -307,8 +308,13 @@
   }
 
   .releaseBtn {
+    width: 100%;
     flex-shrink: 0;
-    min-width: 11rem;
+
+    @media (min-width: 768px) {
+      width: auto;
+      min-width: 10.5rem;
+    }
   }
 
   .emptyCard {

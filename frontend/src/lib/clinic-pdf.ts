@@ -41,8 +41,12 @@ export async function cashPdf(closing: Row, transactions: Row[], demo: boolean) 
   );
   if (demo) doc.text("DEMONSTRAÇÃO — DADOS FICTÍCIOS", 14, 44);
   let y = demo ? 51 : 44;
-  for (const category of ["Laboratorial", "Clínico", "Imagem"]) {
-    const items = transactions.filter((r) => r["financial_category"] === category);
+  for (const category of ["Laboratorial", "Clínico", "Ultrassonografia"]) {
+    const items = transactions.filter((r) =>
+      category === "Ultrassonografia"
+        ? r["financial_category"] === "Ultrassonografia" || r["financial_category"] === "Imagem"
+        : r["financial_category"] === category,
+    );
     autoTable(doc, {
       startY: y,
       head: [[category, "Paciente", "Procedimento", "Pagamento", "Valor"]],
@@ -83,11 +87,16 @@ export async function cashPdf(closing: Row, transactions: Row[], demo: boolean) 
         money(Number(closing["declared_cash"]) + Number(closing["declared_card"])),
         "",
       ],
-      ...["Laboratorial", "Clínico", "Imagem"].map((c) => [
+      ...["Laboratorial", "Clínico", "Ultrassonografia"].map((c) => [
         c,
         money(
           transactions
-            .filter((r) => r["financial_category"] === c)
+            .filter((r) =>
+              c === "Ultrassonografia"
+                ? r["financial_category"] === "Ultrassonografia" ||
+                  r["financial_category"] === "Imagem"
+                : r["financial_category"] === c,
+            )
             .reduce((n, r) => n + Number(r["amount"]), 0),
         ),
         "",

@@ -84,6 +84,27 @@ export function useLookupTable(table: Table, enabled = true): Row[] {
 }
 
 /**
+ * Optimistically inserts or updates a saved row inside the `["lookup", table]` cache
+ * (if already cached) so newly created catalog items, patients, doctors or employees
+ * are immediately selectable in other forms even before background revalidation completes.
+ */
+export function upsertLookupTableRow(queryClient: QueryClient, table: Table, row: Row) {
+  queryClient.setQueryData<Row[]>(["lookup", table], (current) => {
+    if (!current) return current;
+    const exists = current.some((item) => item.id === row.id);
+    const next = exists
+      ? current.map((item) => (item.id === row.id ? { ...item, ...row } : item))
+      : [...current, row];
+    if (table === "exam_catalog") {
+      return [...next].sort((a, b) =>
+        String(a["name"] ?? "").localeCompare(String(b["name"] ?? ""), "pt-BR"),
+      );
+    }
+    return next;
+  });
+}
+
+/**
  * Targeted cache invalidation: invalidates ONLY the query keys affected by a mutation on `table`.
  * Never invalidates `["clinic"]` (session) or unrelated modules.
  */
@@ -105,6 +126,9 @@ export function invalidateClinicTable(queryClient: QueryClient, table: Table) {
       void queryClient.invalidateQueries({ queryKey: ["metrics", "finance"] });
       break;
     case "exam_results":
+      void queryClient.invalidateQueries({ queryKey: ["exams"] });
+      void queryClient.invalidateQueries({ queryKey: ["queue"] });
+      void queryClient.invalidateQueries({ queryKey: ["clinical-queue"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       break;
     case "appointments":

@@ -22,6 +22,8 @@ class UpdateQueueStatusRequest extends FormRequest
             'status' => ['required', Rule::in(QueueEntry::STATUSES)],
             'priority' => ['sometimes', Rule::in(QueueEntry::PRIORITIES)],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+            'exam_notes' => ['nullable', 'string', 'max:2000'],
         ];
     }
 }

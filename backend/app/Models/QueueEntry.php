@@ -37,6 +37,7 @@ class QueueEntry extends Model
         'patient_id',
         'doctor_id',
         'appointment_id',
+        'exam_result_id',
         'service_type',
         'priority',
         'status',
@@ -72,6 +73,11 @@ class QueueEntry extends Model
     public function appointment(): BelongsTo
     {
         return $this->belongsTo(Appointment::class);
+    }
+
+    public function examResult(): BelongsTo
+    {
+        return $this->belongsTo(ExamResult::class, 'exam_result_id');
     }
 
     public function creator(): BelongsTo

@@ -3,17 +3,26 @@
 @layer components {
   .list {
     display: inline-flex;
-    height: 2.375rem;
+    min-height: 2.375rem;
+    max-width: 100%;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
     border-radius: $radius-md;
     background-color: $color-surface-muted;
     padding: 0.25rem;
     color: $color-text-muted;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
 
   .trigger {
     display: inline-flex;
+    flex-shrink: 0;
     align-items: center;
     justify-content: center;
     white-space: nowrap;

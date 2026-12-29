@@ -27,6 +27,7 @@ class ExamResultResource extends JsonResource
             ),
             'doctor_id' => $this->doctor_id,
             'doctor_name' => $this->whenLoaded('doctor', fn () => $this->doctor?->full_name),
+            'queue_entry_id' => $this->whenLoaded('queueEntry', fn () => $this->queueEntry?->id),
             'uploaded_by' => $this->uploaded_by,
             'category' => $this->category,
             'title' => $this->title,

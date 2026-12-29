@@ -25,10 +25,10 @@ class ExamCatalogController extends Controller
         return $this->cache->rememberApiResponse(
             DomainCache::DOMAIN_FINANCE,
             'finance.catalog.index',
-            DomainCache::requestScope($request, ['q', 'category', 'active']),
+            DomainCache::requestScope($request, ['q', 'category', 'financial_category', 'active']),
             function () use ($request): array {
                 $paginator = $this->catalog->list(
-                    $request->only(['q', 'category', 'active']),
+                    $request->only(['q', 'category', 'financial_category', 'active']),
                     (int) $request->integer('per_page', 25),
                 );
 

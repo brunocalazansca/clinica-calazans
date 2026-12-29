@@ -15,7 +15,7 @@ class ExamCatalog extends Model
     public const FINANCIAL_CATEGORIES = [
         'Laboratorial',
         'Clínico',
-        'Imagem',
+        'Ultrassonografia',
     ];
 
     protected $fillable = [

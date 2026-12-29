@@ -10,7 +10,6 @@ export const getRouter = () => {
         gcTime: 1000 * 60 * 15,
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,
-        refetchOnMount: false,
         retry: 1,
       },
       mutations: {

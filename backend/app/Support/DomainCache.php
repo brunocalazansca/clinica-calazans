@@ -100,7 +100,11 @@ final class DomainCache
             self::DOMAIN_DASHBOARD,
         ],
         self::DOMAIN_EXAMS => [
+            self::DOMAIN_QUEUE,
             self::DOMAIN_VISITS,
+            self::DOMAIN_DASHBOARD,
+        ],
+        self::DOMAIN_QUEUE => [
             self::DOMAIN_DASHBOARD,
         ],
         self::DOMAIN_FINANCE => [

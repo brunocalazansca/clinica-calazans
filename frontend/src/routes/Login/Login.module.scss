@@ -108,8 +108,12 @@
     width: 100%;
     max-width: 27rem;
     border-radius: $radius-xl;
-    padding: $space-8;
+    padding: 1.5rem;
     box-shadow: $shadow-sm;
+
+    @media (min-width: 640px) {
+      padding: $space-8;
+    }
   }
 
   .header {

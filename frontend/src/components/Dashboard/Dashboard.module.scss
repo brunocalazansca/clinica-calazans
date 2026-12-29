@@ -3,8 +3,13 @@
 @layer components {
   .container {
     display: flex;
+    min-width: 0;
     flex-direction: column;
-    gap: 1.5rem;
+    gap: 1.25rem;
+
+    @media (min-width: 1024px) {
+      gap: 1.5rem;
+    }
   }
 
   .kpiGrid {
@@ -24,8 +29,13 @@
   .kpiCard {
     @include card;
     display: flex;
+    min-width: 0;
     flex-direction: column;
-    padding: $space-5;
+    padding: 1rem;
+
+    @media (min-width: 1440px) {
+      padding: $space-5;
+    }
   }
 
   .kpiCardPrimary {
@@ -75,11 +85,12 @@
   .kpiValue {
     @include tabular-nums;
     margin-top: $space-3;
-    font-size: 1.75rem;
+    font-size: clamp(1.25rem, 1.55vw, 1.75rem);
     line-height: 1.15;
     font-weight: 600;
     letter-spacing: -0.02em;
     color: $color-text;
+    overflow-wrap: anywhere;
   }
 
   .kpiSuffix {
@@ -93,6 +104,7 @@
     @include tabular-nums;
     margin-top: $space-4;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: $space-2;
@@ -144,7 +156,9 @@
   .panel {
     @include card;
     display: flex;
+    min-width: 0;
     flex-direction: column;
+    overflow: hidden;
   }
 
   .panelHeader {
@@ -154,7 +168,11 @@
     justify-content: space-between;
     gap: 0.75rem;
     border-bottom: 1px solid $color-border-light;
-    padding: 1.5rem;
+    padding: 1rem 1.25rem;
+
+    @media (min-width: 1280px) {
+      padding: 1.25rem 1.5rem;
+    }
   }
 
   .panelTitle {
@@ -211,10 +229,17 @@
 
   .chartBody {
     display: flex;
-    height: 15.5rem;
+    height: 14.5rem;
+    min-width: 0;
     align-items: flex-end;
-    gap: $space-3;
-    padding: $space-5 $space-6;
+    gap: $space-2;
+    padding: 1rem;
+
+    @media (min-width: 640px) {
+      height: 15.5rem;
+      gap: $space-3;
+      padding: $space-5 $space-6;
+    }
   }
 
   .chartAxis {
@@ -311,12 +336,18 @@
   .panelFooter {
     margin-top: auto;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: 0.5rem;
     border-top: 1px solid $color-border-light;
-    padding: 0.875rem 1.5rem;
+    padding: 0.875rem 1.25rem;
     font-size: 0.75rem;
     color: $color-text-muted;
+
+    @media (min-width: 1280px) {
+      padding: 0.875rem 1.5rem;
+    }
   }
 
   .quickList {
@@ -500,7 +531,12 @@
 
   .hoursCard {
     @include card;
-    padding: $space-5 $space-6;
+    min-width: 0;
+    padding: 1rem 1.25rem;
+
+    @media (min-width: 1280px) {
+      padding: $space-5 $space-6;
+    }
   }
 
   .hoursGrid {
@@ -514,6 +550,10 @@
     }
 
     @media (min-width: 1024px) {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    @media (min-width: 1280px) {
       grid-template-columns: repeat(4, 1fr);
     }
   }

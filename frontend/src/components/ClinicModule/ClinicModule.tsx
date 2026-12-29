@@ -962,8 +962,15 @@ export function ClinicModule({
           </div>
 
           <div className={styles.categoryStrip}>
-            {["Laboratorial", "Clínico", "Imagem"].map((cat) => {
-              const t = totals(daily.filter((r) => r["financial_category"] === cat));
+            {["Laboratorial", "Clínico", "Ultrassonografia"].map((cat) => {
+              const t = totals(
+                daily.filter((r) =>
+                  cat === "Ultrassonografia"
+                    ? r["financial_category"] === "Ultrassonografia" ||
+                      r["financial_category"] === "Imagem"
+                    : r["financial_category"] === cat,
+                ),
+              );
               return (
                 <div key={cat} className={styles.categoryTile}>
                   <div>
@@ -1166,7 +1173,7 @@ export function ClinicModule({
                       value={filters.category ?? ""}
                       options={
                         slug === "financeiro"
-                          ? ["Laboratorial", "Clínico", "Imagem"]
+                          ? ["Laboratorial", "Clínico", "Ultrassonografia"]
                           : ["Laboratorial", "Ultrassonografia"]
                       }
                       onChange={(v) => onFilter({ category: v, page: 1 })}

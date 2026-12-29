@@ -54,7 +54,7 @@ class CashClosingService
             $systemCard = round((float) $daily->where('payment_method', 'Cartão')->sum('amount'), 2);
             $totalLab = round((float) $daily->where('financial_category', 'Laboratorial')->sum('amount'), 2);
             $totalClinico = round((float) $daily->where('financial_category', 'Clínico')->sum('amount'), 2);
-            $totalImagem = round((float) $daily->where('financial_category', 'Imagem')->sum('amount'), 2);
+            $totalImagem = round((float) $daily->whereIn('financial_category', ['Ultrassonografia', 'Imagem'])->sum('amount'), 2);
 
             return $this->cashClosings->create([
                 'closing_date' => $closingDate,
@@ -84,8 +84,10 @@ class CashClosingService
         $daily = $this->transactions->getForDate($date);
 
         $grouped = [];
-        foreach (['Laboratorial', 'Clínico', 'Imagem'] as $category) {
-            $items = $daily->where('financial_category', $category)->values();
+        foreach (['Laboratorial', 'Clínico', 'Ultrassonografia'] as $category) {
+            $items = $category === 'Ultrassonografia'
+                ? $daily->whereIn('financial_category', ['Ultrassonografia', 'Imagem'])->values()
+                : $daily->where('financial_category', $category)->values();
             $grouped[$category] = [
                 'category' => $category,
                 'total_cash' => round((float) $items->where('payment_method', 'Dinheiro')->sum('amount'), 2),
@@ -132,7 +134,7 @@ class CashClosingService
                 'by_category' => [
                     'Laboratorial' => (float) $closing->total_laboratorial,
                     'Clínico' => (float) $closing->total_clinico,
-                    'Imagem' => (float) $closing->total_imagem,
+                    'Ultrassonografia' => (float) $closing->total_imagem,
                 ],
             ],
             'categories' => array_values($grouped),

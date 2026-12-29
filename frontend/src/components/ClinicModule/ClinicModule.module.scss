@@ -3,8 +3,13 @@
 @layer components {
   .container {
     display: flex;
+    min-width: 0;
     flex-direction: column;
-    gap: 1.5rem;
+    gap: 1.25rem;
+
+    @media (min-width: 1024px) {
+      gap: 1.5rem;
+    }
   }
 
   .portalContainer {
@@ -173,13 +178,22 @@
     gap: 1rem;
 
     @media (min-width: 640px) {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    @media (min-width: 1024px) {
       grid-template-columns: repeat(3, 1fr);
     }
   }
 
   .kpiCard {
     @include card;
-    padding: $space-5;
+    min-width: 0;
+    padding: 1rem 1.25rem;
+
+    @media (min-width: 1280px) {
+      padding: $space-5;
+    }
   }
 
   .kpiLabel {
@@ -192,10 +206,11 @@
     @include tabular-nums;
     margin-top: $space-2;
     display: block;
-    font-size: 1.5rem;
+    font-size: clamp(1.25rem, 1.5vw, 1.5rem);
     font-weight: 600;
     letter-spacing: -0.02em;
     color: $color-text;
+    overflow-wrap: anywhere;
   }
 
   .kpiValuePrimary {
@@ -208,6 +223,10 @@
     gap: $space-3;
 
     @media (min-width: 640px) {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    @media (min-width: 1024px) {
       grid-template-columns: repeat(3, 1fr);
     }
   }
@@ -299,6 +318,7 @@
 
   .tablePanel {
     @include card;
+    min-width: 0;
     overflow: hidden;
   }
 
@@ -306,15 +326,26 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.625rem;
     border-bottom: 1px solid $color-border;
-    padding: 1rem 1.25rem;
+    padding: 0.875rem 1rem;
+
+    @media (min-width: 640px) {
+      gap: 0.75rem;
+      padding: 1rem 1.25rem;
+    }
   }
 
   .filterSearch {
     position: relative;
-    min-width: 12.5rem;
-    flex: 1;
+    width: 100%;
+    min-width: 0;
+
+    @media (min-width: 640px) {
+      width: auto;
+      min-width: 12.5rem;
+      flex: 1;
+    }
   }
 
   .filterSearchInput {
@@ -330,8 +361,12 @@
 
   .dateInput {
     height: 2.25rem;
-    width: auto;
+    width: 100%;
     font-size: 0.75rem;
+
+    @media (min-width: 640px) {
+      width: auto;
+    }
   }
 
   .filterBadge {
@@ -400,7 +435,9 @@
   }
 
   .tabsList {
-    height: 2.5rem;
+    min-height: 2.5rem;
+    height: auto;
+    max-width: 100%;
     background-color: rgba(226, 232, 240, 0.6);
     padding: 0.25rem;
   }
@@ -442,7 +479,7 @@
   }
 
   .popoverPanel {
-    width: 18rem;
+    width: min(90vw, 18rem);
     padding: 1rem;
   }
 
@@ -494,6 +531,7 @@
 
   .pagination {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
   }
@@ -608,13 +646,19 @@
   .calendarCard {
     @include card;
     display: flex;
+    min-width: 0;
     flex-direction: column;
     gap: $space-4;
-    padding: $space-6;
+    padding: 1rem;
+
+    @media (min-width: 640px) {
+      padding: $space-6;
+    }
   }
 
   .calendarLegend {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: $space-3;
     font-size: 0.75rem;

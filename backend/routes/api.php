@@ -232,12 +232,11 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::delete('/{user}/role', [UserManagementController::class, 'destroyRole']);
         });
 
-    // Fila de Atendimento (/api/queue) — admin, recepção e médico
+    // Fila de Atendimento (/api/queue) — populada automaticamente pelo cadastro de exames (admin, recepção e médico)
     Route::prefix('queue')
         ->middleware('role:admin|recepcao|medico')
         ->group(function (): void {
             Route::get('/', [QueueController::class, 'index']);
-            Route::post('/', [QueueController::class, 'store']);
             Route::patch('/{entry}/status', [QueueController::class, 'updateStatus']);
             Route::post('/call-next', [QueueController::class, 'callNext']);
         });
