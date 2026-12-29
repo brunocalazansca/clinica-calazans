@@ -39,24 +39,28 @@ class EmployeeService
     public function create(array $data): Employee
     {
         return DB::transaction(function () use ($data): Employee {
+            $phone = isset($data['phone']) ? trim((string) $data['phone']) : '';
+            $quickPin = isset($data['quick_pin']) ? trim((string) $data['quick_pin']) : '';
+            $password = isset($data['password']) && trim((string) $data['password']) !== ''
+                ? (string) $data['password']
+                : null;
             $role = isset($data['role']) && trim((string) $data['role']) !== ''
                 ? trim((string) $data['role'])
                 : 'recepcao';
-            unset($data['role']);
 
-            $activationUrl = null;
-            $activationExpiresAt = null;
+            unset($data['phone'], $data['quick_pin'], $data['password'], $data['role']);
 
             if (empty($data['user_id']) && ! empty($data['email'])) {
-                $invite = $this->onboarding->preRegisterProfessional(
+                $user = $this->onboarding->registerProfessional(
                     name: (string) $data['full_name'],
                     email: (string) $data['email'],
                     role: $role,
-                    cpf: isset($data['cpf']) ? (string) $data['cpf'] : null,
+                    cpf: (string) ($data['cpf'] ?? ''),
+                    phone: $phone,
+                    quickPin: $quickPin,
+                    password: $password,
                 );
-                $data['user_id'] = $invite['user']->id;
-                $activationUrl = $invite['activation_url'];
-                $activationExpiresAt = $invite['expires_at'];
+                $data['user_id'] = $user->id;
             }
 
             $payload = array_merge([
@@ -68,14 +72,7 @@ class EmployeeService
                 'active' => true,
             ], $data);
 
-            $employee = $this->employees->create($payload)->load('user.roles');
-
-            if ($activationUrl !== null) {
-                $employee->setAttribute('activation_url', $activationUrl);
-                $employee->setAttribute('activation_expires_at', $activationExpiresAt);
-            }
-
-            return $employee;
+            return $this->employees->create($payload)->load('user.roles');
         });
     }
 

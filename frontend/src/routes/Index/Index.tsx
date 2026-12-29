@@ -19,9 +19,6 @@ export const Route = createFileRoute("/")({
   beforeLoad: requireAuth,
   loader: async ({ context }) => {
     const data = await context.queryClient.ensureQueryData(clinicQuery);
-    if (data.needsOnboarding) {
-      throw redirect({ to: "/complete-registration", replace: true });
-    }
     if (!hasCapability(data.role, "canAccessDashboard")) {
       throw redirect({
         ...getDefaultRouteTarget(data.role),

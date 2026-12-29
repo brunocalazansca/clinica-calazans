@@ -18,7 +18,6 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 class AuthService
 {
     public function __construct(
-        private readonly UserOnboardingService $onboarding,
         private readonly PatientCredentialService $patientCredentials,
         private readonly DefaultAdminService $defaultAdmin,
     ) {}
@@ -85,7 +84,7 @@ class AuthService
     /**
      * Authenticates a user by email, CPF (with or without mask), or username (`primeiro.ultimo`).
      *
-     * @return array{user: User, token?: string, first_access_required?: bool, activation_token?: string}
+     * @return array{user: User, token: string}
      */
     public function login(string $identifier, string $password): array
     {
@@ -106,13 +105,9 @@ class AuthService
         }
 
         if ($user->password === null || $user->password === '') {
-            $invite = $this->onboarding->issueActivationLink($user);
-
-            return [
-                'user' => $user,
-                'first_access_required' => true,
-                'activation_token' => $invite['activation_token'],
-            ];
+            throw ValidationException::withMessages([
+                'identifier' => ['Esta conta utiliza login com Google. Clique em "Continuar com Google" ou use "Esqueci minha senha".'],
+            ]);
         }
 
         if (! Hash::check($password, $user->password)) {
@@ -244,6 +239,9 @@ class AuthService
             if (! $user->email_verified_at) {
                 $updates['email_verified_at'] = now();
             }
+            if (! $user->onboarding_completed_at) {
+                $updates['onboarding_completed_at'] = now();
+            }
             if ($updates !== []) {
                 $user->update($updates);
                 CacheKeys::forgetAuthUser($user->id);
@@ -261,7 +259,7 @@ class AuthService
         return [
             'user' => $user,
             'token' => $token,
-            'needs_onboarding' => $user->needsOnboarding(),
+            'needs_onboarding' => false,
         ];
     }
 

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Auth\CompleteRegistrationRequest;
 use App\Http\Requests\Auth\ForgotPasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
@@ -12,7 +11,6 @@ use App\Http\Requests\Auth\SetupPinRequest;
 use App\Http\Requests\Auth\VerifyPinRequest;
 use App\Http\Resources\UserResource;
 use App\Services\AuthService;
-use App\Services\UserOnboardingService;
 use App\Support\ApiResponse;
 use App\Support\CacheKeys;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -25,7 +23,6 @@ class AuthController extends Controller
 {
     public function __construct(
         private readonly AuthService $authService,
-        private readonly UserOnboardingService $onboardingService,
     ) {}
 
     public function register(RegisterRequest $request): JsonResponse
@@ -43,14 +40,6 @@ class AuthController extends Controller
     {
         $validated = $request->validated();
         $result = $this->authService->login($request->loginIdentifier(), $validated['password']);
-
-        if (! empty($result['first_access_required'])) {
-            return ApiResponse::success([
-                'user' => new UserResource($result['user']),
-                'first_access_required' => true,
-                'activation_token' => $result['activation_token'],
-            ], 'Finalize seu cadastro para iniciar o acesso.');
-        }
 
         return ApiResponse::success([
             'user' => new UserResource($result['user']),
@@ -100,14 +89,13 @@ class AuthController extends Controller
                 'user' => new UserResource($result['user']),
                 'token' => $result['token'],
                 'token_type' => 'Bearer',
-                'needs_onboarding' => $result['needs_onboarding'],
+                'needs_onboarding' => false,
             ], 'Autenticação via Google realizada com sucesso.');
         }
 
         $token = urlencode($result['token']);
-        $extra = $result['needs_onboarding'] ? '&needs_onboarding=1' : '';
 
-        return redirect()->away("{$frontend}/login#token={$token}{$extra}");
+        return redirect()->away("{$frontend}/login#token={$token}");
     }
 
     public function me(Request $request): JsonResponse
@@ -176,30 +164,5 @@ class AuthController extends Controller
         );
 
         return ApiResponse::success(null, 'Senha redefinida com sucesso.');
-    }
-
-    public function completeRegistration(CompleteRegistrationRequest $request): JsonResponse
-    {
-        $hasToken = $request->filled('token');
-        $authUser = $hasToken ? null : $request->user('sanctum');
-
-        if ($authUser !== null) {
-            $updated = $this->onboardingService->completeForAuthenticatedUser(
-                $authUser,
-                $request->validated(),
-            );
-
-            return ApiResponse::success([
-                'user' => new UserResource($updated),
-            ], 'Cadastro finalizado com sucesso.');
-        }
-
-        $result = $this->onboardingService->completeViaActivationLink($request->validated());
-
-        return ApiResponse::success([
-            'user' => new UserResource($result['user']),
-            'token' => $result['token'],
-            'token_type' => 'Bearer',
-        ], 'Cadastro ativado com sucesso.');
     }
 }

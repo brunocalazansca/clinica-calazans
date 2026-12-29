@@ -27,10 +27,7 @@ class UserManagementController extends Controller
 
         $items = collect($paginator->items())->map(function (User $user): array {
             $active = $user->isActive();
-            $needsOnboarding = $user->needsOnboarding();
-            $statusLabel = ! $active
-                ? 'Desativado'
-                : ($needsOnboarding ? 'Pendente de ativação' : 'Ativo');
+            $statusLabel = $active ? 'Ativo' : 'Desativado';
 
             $linkedType = null;
             $linkedId = null;
@@ -55,7 +52,7 @@ class UserManagementController extends Controller
                 'roles' => $user->getRoleNames()->values()->all(),
                 'active' => $active,
                 'onboarding_completed_at' => $user->onboarding_completed_at?->toIso8601String(),
-                'needs_onboarding' => $needsOnboarding,
+                'needs_onboarding' => false,
                 'status' => $statusLabel,
                 'linked_type' => $linkedType,
                 'linked_id' => $linkedId,
@@ -111,16 +108,6 @@ class UserManagementController extends Controller
         return ApiResponse::success(
             new UserResource($updated),
             $active ? 'Acesso do usuário reativado com sucesso.' : 'Acesso do usuário desativado com sucesso.',
-        );
-    }
-
-    public function resendActivation(int $user): JsonResponse
-    {
-        $result = $this->users->resendActivation($user);
-
-        return ApiResponse::success(
-            $result,
-            'Novo link de ativação gerado com validade de 48 horas.',
         );
     }
 

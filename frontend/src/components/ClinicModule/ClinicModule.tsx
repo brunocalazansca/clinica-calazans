@@ -8,13 +8,11 @@ import {
   Check,
   CheckCircle2,
   Clock3,
-  Copy,
   Download,
   Eye,
   FileText,
   Filter,
   KeyRound,
-  Link2,
   Loader2,
   Pencil,
   Plus,
@@ -100,7 +98,6 @@ import {
   getLeaveCalendar,
   getModuleRecords,
   punchClock,
-  resendUserActivation,
   resetPatientPortalPassword,
   saveClinicRecord,
   updateUserStatus,
@@ -186,11 +183,6 @@ export function ClinicModule({
   const [deleting, setDeleting] = useState<Row | null>(null);
   const [rejecting, setRejecting] = useState<Row | null>(null);
   const [togglingUser, setTogglingUser] = useState<Row | null>(null);
-  const [userActivationModal, setUserActivationModal] = useState<{
-    name: string;
-    email: string;
-    url: string;
-  } | null>(null);
   const [portalCredentials, setPortalCredentials] =
     useState<PatientPortalCredentialsInfo | null>(null);
   const [examProtocolModal, setExamProtocolModal] =
@@ -1454,36 +1446,6 @@ export function ClinicModule({
 
               if (slug === "usuarios" && data.role === "admin") {
                 const isUserActive = r["active"] !== false;
-                const isPendingActivation =
-                  isUserActive &&
-                  (Boolean(r["needs_onboarding"]) || r["status"] === "Pendente de ativação");
-
-                if (isPendingActivation) {
-                  actions.push({
-                    label: "Gerar / copiar link de ativação",
-                    icon: Link2,
-                    disabled: busyRowId === r.id,
-                    onClick: async (row) => {
-                      setBusyRowId(row.id);
-                      try {
-                        const res = await resendUserActivation(row.id);
-                        setUserActivationModal({
-                          name: String(row["full_name"] ?? row["name"] ?? "Profissional"),
-                          email: res.email,
-                          url: res.activation_url,
-                        });
-                      } catch (e) {
-                        toast.error(
-                          e instanceof Error
-                            ? e.message
-                            : "Não foi possível gerar o link de ativação.",
-                        );
-                      } finally {
-                        setBusyRowId(null);
-                      }
-                    },
-                  });
-                }
 
                 actions.push({
                   label: isUserActive ? "Desativar acesso" : "Reativar acesso",
@@ -1808,57 +1770,6 @@ export function ClinicModule({
           }
         }}
       />
-
-      {/* Resend Activation Link Modal */}
-      <Dialog
-        open={Boolean(userActivationModal)}
-        onOpenChange={(open) => !open && setUserActivationModal(null)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Link2 className="h-4 w-4 text-primary" />
-              Link de ativação (48h)
-            </DialogTitle>
-            <DialogDescription>
-              Envie este link para <strong>{userActivationModal?.name}</strong> finalizar o cadastro
-              com senha, ou oriente o acesso direto com Google usando{" "}
-              <strong>{userActivationModal?.email}</strong>.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-3 pt-2">
-            <Input
-              readOnly
-              value={userActivationModal?.url ?? ""}
-              onFocus={(e) => e.target.select()}
-            />
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setUserActivationModal(null)}
-              >
-                Fechar
-              </Button>
-              <Button
-                type="button"
-                onClick={async () => {
-                  if (!userActivationModal?.url) return;
-                  try {
-                    await navigator.clipboard.writeText(userActivationModal.url);
-                    toast.success("Link de ativação copiado!");
-                  } catch {
-                    toast.info("Selecione e copie o link manualmente.");
-                  }
-                }}
-              >
-                <Copy className="h-4 w-4" />
-                Copiar link
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
     </motion.div>
   );
 }
@@ -1893,17 +1804,7 @@ function buildColumns(
         {
           key: "active",
           label: "Status",
-          render: (r) => (
-            <StatusBadge
-              value={
-                !r["active"]
-                  ? "Inativo"
-                  : r["needs_onboarding"]
-                    ? "Finalizar cadastro"
-                    : "Ativo"
-              }
-            />
-          ),
+          render: (r) => <StatusBadge value={r["active"] ? "Ativo" : "Inativo"} />,
         },
       ];
     case "agenda":
@@ -2141,17 +2042,7 @@ function buildColumns(
         {
           key: "active",
           label: "Status",
-          render: (r) => (
-            <StatusBadge
-              value={
-                !r["active"]
-                  ? "Inativo"
-                  : r["needs_onboarding"]
-                    ? "Finalizar cadastro"
-                    : "Ativo"
-              }
-            />
-          ),
+          render: (r) => <StatusBadge value={r["active"] ? "Ativo" : "Inativo"} />,
         },
       ];
     case "ponto":
@@ -2284,16 +2175,7 @@ function buildColumns(
           key: "status",
           label: "Status",
           render: (r) => (
-            <StatusBadge
-              value={
-                r["status"] ??
-                (r["active"] === false
-                  ? "Desativado"
-                  : r["needs_onboarding"]
-                    ? "Pendente de ativação"
-                    : "Ativo")
-              }
-            />
+            <StatusBadge value={r["active"] === false ? "Desativado" : "Ativo"} />
           ),
         },
       ];

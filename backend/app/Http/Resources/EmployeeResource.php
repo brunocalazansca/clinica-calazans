@@ -21,6 +21,7 @@ class EmployeeResource extends JsonResource
             'full_name' => $this->full_name,
             'cpf' => $this->cpf,
             'email' => $this->email,
+            'phone' => $this->whenLoaded('user', fn () => $this->user?->phone),
             'job_title' => $this->job_title,
             'department' => $this->department,
             'base_salary' => (float) $this->base_salary,
@@ -29,20 +30,10 @@ class EmployeeResource extends JsonResource
             'expected_clock_out' => $this->expected_clock_out,
             'hire_date' => $this->hire_date?->toDateString(),
             'active' => (bool) $this->active,
-            'needs_onboarding' => $this->relationLoaded('user') && $this->user !== null
-                ? $this->user->needsOnboarding()
-                : false,
+            'needs_onboarding' => false,
             'onboarding_completed_at' => $this->relationLoaded('user')
                 ? $this->user?->onboarding_completed_at?->toIso8601String()
                 : null,
-            'activation_url' => $this->when(
-                $this->getAttribute('activation_url') !== null,
-                fn () => $this->getAttribute('activation_url'),
-            ),
-            'activation_expires_at' => $this->when(
-                $this->getAttribute('activation_expires_at') !== null,
-                fn () => $this->getAttribute('activation_expires_at'),
-            ),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

@@ -5,12 +5,10 @@ namespace Tests\Feature;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as SocialiteUser;
-use Mockery;
 use Tests\TestCase;
 
 class ProfessionalOnboardingTest extends TestCase
@@ -25,22 +23,27 @@ class ProfessionalOnboardingTest extends TestCase
 
     private function createUserWithRole(string $role, array $overrides = []): User
     {
-        $user = User::factory()->create($overrides);
+        $user = User::factory()->create(array_merge([
+            'active' => true,
+            'onboarding_completed_at' => now(),
+        ], $overrides));
         $user->assignRole($role);
 
         return $user;
     }
 
-    public function test_admin_pre_registers_employee_and_doctor_with_activation_link_and_rejects_admin_role(): void
+    public function test_admin_registers_employees_and_doctors_completely_and_rejects_admin_role_or_missing_fields(): void
     {
         $admin = $this->createUserWithRole('admin');
         Sanctum::actingAs($admin);
 
-        // Reject `admin` role on employee pre-registration
+        // Reject `admin` role on employee creation
         $this->postJson('/api/employees', [
             'full_name' => 'Tentativa Admin',
             'cpf' => '111.111.111-00',
+            'phone' => '(61) 99999-0001',
             'email' => 'admin.tentativa@calazans.med.br',
+            'quick_pin' => '1234',
             'role' => 'admin',
             'base_salary' => 3000,
             'expected_lunch_out' => '12:00',
@@ -48,20 +51,32 @@ class ProfessionalOnboardingTest extends TestCase
             'hire_date' => '2026-12-26',
         ])->assertUnprocessable()->assertJsonValidationErrors(['role']);
 
-        // Reject `admin` role on doctor pre-registration
+        // Reject doctor creation without required registration fields (email, cpf, phone, quick_pin)
+        $this->postJson('/api/schedules/doctors', [
+            'full_name' => 'Dr. Incompleto',
+            'crm' => 'CRM-DF 88888',
+            'specialty' => 'Cardiologia',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['email', 'cpf', 'phone', 'quick_pin']);
+
+        // Reject `admin` role on doctor creation
         $this->postJson('/api/schedules/doctors', [
             'full_name' => 'Dr. Tentativa',
             'crm' => 'CRM-DF 99999',
             'specialty' => 'Cardiologia',
+            'cpf' => '111.111.111-99',
+            'phone' => '(61) 99999-0002',
             'email' => 'dr.tentativa@calazans.med.br',
+            'quick_pin' => '1234',
             'role' => 'admin',
         ])->assertUnprocessable()->assertJsonValidationErrors(['role']);
 
-        // Valid employee pre-registration (`recepcao`)
+        // Complete employee registration by admin (no password needed -> ready for Google login)
         $empRes = $this->postJson('/api/employees', [
             'full_name' => 'Camila Recepção',
             'cpf' => '222.222.222-22',
-            'email' => 'camila@calazans.med.br',
+            'phone' => '(61) 98888-1111',
+            'email' => 'camila@gmail.com',
+            'quick_pin' => '2580',
             'role' => 'recepcao',
             'base_salary' => 2600,
             'expected_lunch_out' => '12:00',
@@ -70,201 +85,155 @@ class ProfessionalOnboardingTest extends TestCase
         ])->assertCreated();
 
         $this->assertNotNull($empRes->json('data.user_id'));
-        $this->assertStringContainsString('/complete-registration?token=', (string) $empRes->json('data.activation_url'));
+        $this->assertFalse($empRes->json('data.needs_onboarding'));
+        $this->assertNull($empRes->json('data.activation_url'));
 
         $empUser = User::findOrFail($empRes->json('data.user_id'));
         $this->assertNull($empUser->password);
         $this->assertTrue($empUser->hasRole('recepcao'));
-        $this->assertNull($empUser->onboarding_completed_at);
+        $this->assertNotNull($empUser->onboarding_completed_at);
+        $this->assertSame('222.222.222-22', $empUser->cpf);
+        $this->assertSame('(61) 98888-1111', $empUser->phone);
+        $this->assertTrue(Hash::check('2580', (string) $empUser->quick_pin_hash));
 
-        // Valid doctor pre-registration (`medico`)
+        // Complete doctor registration by admin (ready for Google login)
         $docRes = $this->postJson('/api/schedules/doctors', [
             'full_name' => 'Dra. Beatriz Silva',
             'crm' => 'CRM-DF 54321',
             'specialty' => 'Ultrassonografia',
-            'email' => 'beatriz@calazans.med.br',
+            'cpf' => '333.333.333-33',
+            'phone' => '(61) 97777-2222',
+            'email' => 'beatriz@gmail.com',
+            'quick_pin' => '4321',
             'role' => 'medico',
         ])->assertCreated();
 
         $this->assertNotNull($docRes->json('data.user_id'));
-        $this->assertStringContainsString('/complete-registration?token=', (string) $docRes->json('data.activation_url'));
+        $this->assertFalse($docRes->json('data.needs_onboarding'));
+        $this->assertNull($docRes->json('data.activation_url'));
 
         $docUser = User::findOrFail($docRes->json('data.user_id'));
         $this->assertNull($docUser->password);
         $this->assertTrue($docUser->hasRole('medico'));
+        $this->assertNotNull($docUser->onboarding_completed_at);
+        $this->assertSame('333.333.333-33', $docUser->cpf);
+        $this->assertSame('(61) 97777-2222', $docUser->phone);
+        $this->assertTrue(Hash::check('4321', (string) $docUser->quick_pin_hash));
     }
 
-    public function test_pre_registered_user_cannot_login_with_password_before_activation_and_activates_via_link(): void
-    {
-        $admin = $this->createUserWithRole('admin');
-        Sanctum::actingAs($admin);
-
-        $empRes = $this->postJson('/api/employees', [
-            'full_name' => 'Fernanda Nova',
-            'cpf' => '333.333.333-33',
-            'email' => 'fernanda@calazans.med.br',
-            'role' => 'recepcao',
-            'base_salary' => 2500,
-            'expected_lunch_out' => '12:00',
-            'expected_clock_out' => '18:00',
-            'hire_date' => '2026-12-26',
-        ])->assertCreated();
-
-        $activationUrl = (string) $empRes->json('data.activation_url');
-        parse_str((string) parse_url($activationUrl, PHP_URL_QUERY), $query);
-        $token = (string) ($query['token'] ?? '');
-        $this->assertNotEmpty($token);
-
-        // First login attempt for pre-registered user redirects to complete-registration with an activation token
-        $firstAttempt = $this->postJson('/api/auth/login', [
-            'email' => 'fernanda@calazans.med.br',
-            'password' => 'qualquersenha',
-        ])->assertOk()
-            ->assertJsonPath('data.first_access_required', true)
-            ->assertJsonPath('data.user.role', 'recepcao');
-
-        $token = (string) $firstAttempt->json('data.activation_token');
-        $this->assertNotEmpty($token);
-
-        // Complete registration via activation token
-        $complete = $this->postJson('/api/auth/complete-registration', [
-            'email' => 'fernanda@calazans.med.br',
-            'token' => $token,
-            'password' => 'MinhaSenha123',
-            'password_confirmation' => 'MinhaSenha123',
-            'cpf' => '333.333.333-33',
-            'phone' => '(61) 99999-1234',
-            'quick_pin' => '4829',
-        ])->assertOk();
-
-        $complete
-            ->assertJsonPath('data.user.role', 'recepcao')
-            ->assertJsonPath('data.user.needs_onboarding', false)
-            ->assertJsonPath('data.user.has_quick_pin', true);
-        $this->assertNotEmpty($complete->json('data.token'));
-
-        // Reusing the same token must fail
-        $this->postJson('/api/auth/complete-registration', [
-            'email' => 'fernanda@calazans.med.br',
-            'token' => $token,
-            'password' => 'OutraSenha123',
-            'password_confirmation' => 'OutraSenha123',
-            'cpf' => '333.333.333-33',
-            'phone' => '(61) 99999-1234',
-            'quick_pin' => '4829',
-        ])->assertUnprocessable();
-
-        // After onboarding, wrong password must fail with 422
-        $this->postJson('/api/auth/login', [
-            'email' => 'fernanda@calazans.med.br',
-            'password' => 'SenhaErrada',
-        ])->assertUnprocessable();
-
-        // Standard password login now works
-        $this->postJson('/api/auth/login', [
-            'email' => 'fernanda@calazans.med.br',
-            'password' => 'MinhaSenha123',
-        ])->assertOk()
-            ->assertJsonPath('data.user.needs_onboarding', false);
-    }
-
-    public function test_google_oauth_links_pre_registered_doctor_preserves_role_and_completes_onboarding(): void
+    public function test_admin_registered_doctor_and_employee_can_login_directly_via_google_without_onboarding_screen(): void
     {
         $admin = $this->createUserWithRole('admin');
         Sanctum::actingAs($admin);
 
         $docRes = $this->postJson('/api/schedules/doctors', [
             'full_name' => 'Dr. Gabriel Google',
-            'crm' => 'CRM-DF 77112',
+            'crm' => 'CRM-DF 77777',
             'specialty' => 'Clínica Médica',
-            'email' => 'gabriel.doc@gmail.com',
-            'role' => 'medico',
+            'cpf' => '444.444.444-44',
+            'phone' => '(61) 96666-3333',
+            'email' => 'gabriel.med@gmail.com',
+            'quick_pin' => '9876',
         ])->assertCreated();
 
+        $docUserId = (int) $docRes->json('data.user_id');
+
+        // Password login without password set guides user to Google login
+        $this->postJson('/api/auth/login', [
+            'identifier' => 'gabriel.med@gmail.com',
+            'password' => 'qualquer123',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['identifier']);
+
+        // Simulate Google OAuth callback matching admin-registered doctor email
         $socialUser = new SocialiteUser;
-        $socialUser->id = 'google-uid-987654';
+        $socialUser->id = 'google-doc-12345';
         $socialUser->name = 'Dr. Gabriel Google';
-        $socialUser->email = 'gabriel.doc@gmail.com';
+        $socialUser->email = 'gabriel.med@gmail.com';
 
-        $providerMock = Mockery::mock();
-        $providerMock->shouldReceive('stateless')->andReturnSelf();
-        $providerMock->shouldReceive('user')->andReturn($socialUser);
-        Socialite::shouldReceive('driver')->with('google')->andReturn($providerMock);
+        $provider = \Mockery::mock(\Laravel\Socialite\Two\AbstractProvider::class);
+        $provider->shouldReceive('stateless')->andReturnSelf();
+        $provider->shouldReceive('user')->andReturn($socialUser);
+        Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
 
-        // Google callback must link google_id, PRESERVE `medico` role, and return needs_onboarding = true
-        $oauth = $this->getJson('/api/auth/google/callback')->assertOk();
-        $oauth
+        $oauthRes = $this->getJson('/api/auth/google/callback')
+            ->assertOk()
+            ->assertJsonPath('data.needs_onboarding', false)
             ->assertJsonPath('data.user.role', 'medico')
-            ->assertJsonPath('data.needs_onboarding', true)
-            ->assertJsonPath('data.user.needs_onboarding', true);
+            ->assertJsonPath('data.user.has_quick_pin', true)
+            ->assertJsonPath('data.user.id', $docUserId);
 
-        $sanctumToken = (string) $oauth->json('data.token');
-        $this->assertNotEmpty($sanctumToken);
+        $token = (string) $oauthRes->json('data.token');
+        $this->assertNotEmpty($token);
 
-        $docUser = User::findOrFail($docRes->json('data.user_id'));
-        $this->assertSame('google-uid-987654', $docUser->google_id);
+        // Quick PIN configured by admin already works immediately after Google login
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/auth/pin/verify', ['pin' => '9876'])
+            ->assertOk()
+            ->assertJsonPath('data.verified', true);
 
-        // Clear admin actingAs guard so Sanctum authenticates the real Bearer token returned by Google OAuth
-        $this->app->make('auth')->forgetGuards();
-
-        // Post-Google onboarding (authenticated, no password/token required)
-        $this->withToken($sanctumToken)
-            ->postJson('/api/auth/complete-registration', [
-                'cpf' => '444.555.666-77',
-                'phone' => '(61) 98888-7777',
-                'quick_pin' => '9182',
-            ])->assertOk()
-            ->assertJsonPath('data.user.role', 'medico')
-            ->assertJsonPath('data.user.needs_onboarding', false)
-            ->assertJsonPath('data.user.has_quick_pin', true);
-
-        $this->assertTrue(Hash::check('9182', (string) $docUser->fresh()->quick_pin_hash));
-        $this->assertNotNull($docUser->fresh()->onboarding_completed_at);
+        // Removed complete-registration route must return 404
+        $this->postJson('/api/auth/complete-registration', [])->assertNotFound();
     }
 
-    public function test_admin_can_promote_resend_activation_and_deactivate_revoking_tokens_and_logins(): void
+    public function test_admin_can_also_set_optional_password_and_deactivate_account_blocking_access(): void
     {
-        $admin = $this->createUserWithRole('admin', ['name' => 'Gerente Principal']);
-        $staff = $this->createUserWithRole('recepcao', [
-            'name' => 'Juliana Equipe',
-            'email' => 'juliana@calazans.med.br',
-            'password' => 'SenhaForte123',
-            'active' => true,
-            'onboarding_completed_at' => now(),
-        ]);
-
-        // Issue a live Sanctum token for staff
-        $staffToken = $staff->createToken('spa-auth')->plainTextToken;
-        $this->assertSame(1, DB::table('personal_access_tokens')->where('tokenable_id', $staff->id)->count());
-
+        $admin = $this->createUserWithRole('admin');
         Sanctum::actingAs($admin);
 
-        // Promote staff to admin via PATCH /api/users/{user}/role
-        $this->patchJson("/api/users/{$staff->id}/role", ['role' => 'admin'])
-            ->assertOk()
-            ->assertJsonPath('data.role', 'admin');
-
-        // Resend activation link
-        $this->postJson("/api/users/{$staff->id}/resend-activation")
-            ->assertOk()
-            ->assertJsonPath('data.email', 'juliana@calazans.med.br');
-
-        // Deactivate staff -> revokes Sanctum tokens immediately
-        $this->patchJson("/api/users/{$staff->id}/status", ['active' => false])
-            ->assertOk()
-            ->assertJsonPath('data.active', false);
-
-        $this->assertSame(0, DB::table('personal_access_tokens')->where('tokenable_id', $staff->id)->count());
-
-        // Deactivated user cannot log in via password -> 403
-        $this->postJson('/api/auth/login', [
-            'email' => 'juliana@calazans.med.br',
+        $empRes = $this->postJson('/api/employees', [
+            'full_name' => 'Fernanda Senha',
+            'cpf' => '555.555.555-55',
+            'phone' => '(61) 95555-4444',
+            'email' => 'fernanda@gmail.com',
+            'quick_pin' => '1357',
             'password' => 'SenhaForte123',
-        ])->assertForbidden();
+            'base_salary' => 2500,
+            'expected_lunch_out' => '12:00',
+            'expected_clock_out' => '18:00',
+            'hire_date' => '2026-12-26',
+        ])->assertCreated();
 
-        // Now admin is the sole ACTIVE admin -> cannot deactivate self -> 422
+        $staffId = (int) $empRes->json('data.user_id');
+
+        // Login with optional password works directly
+        $loginRes = $this->postJson('/api/auth/login', [
+            'identifier' => 'fernanda@gmail.com',
+            'password' => 'SenhaForte123',
+        ])->assertOk()
+            ->assertJsonPath('data.user.role', 'recepcao')
+            ->assertJsonPath('data.user.needs_onboarding', false);
+
+        $this->assertNotEmpty($loginRes->json('data.token'));
+
+        // Old resend-activation route no longer exists
+        $this->postJson("/api/users/{$staffId}/resend-activation")->assertNotFound();
+
+        // Admin cannot deactivate the sole active admin
         $this->patchJson("/api/users/{$admin->id}/status", ['active' => false])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['active']);
+
+        // Admin deactivates staff -> revokes tokens & blocks login
+        $this->patchJson("/api/users/{$staffId}/status", ['active' => false])
+            ->assertOk()
+            ->assertJsonPath('data.active', false);
+
+        $this->assertSame(0, User::findOrFail($staffId)->tokens()->count());
+
+        $this->postJson('/api/auth/login', [
+            'identifier' => 'fernanda@gmail.com',
+            'password' => 'SenhaForte123',
+        ])->assertForbidden();
+
+        // Reactivate staff -> login works again
+        $this->patchJson("/api/users/{$staffId}/status", ['active' => true])
+            ->assertOk()
+            ->assertJsonPath('data.active', true);
+
+        $this->postJson('/api/auth/login', [
+            'identifier' => 'fernanda@gmail.com',
+            'password' => 'SenhaForte123',
+        ])->assertOk();
     }
 }

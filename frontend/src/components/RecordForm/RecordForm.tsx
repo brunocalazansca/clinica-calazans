@@ -77,7 +77,7 @@ type Field = {
   section?: string;
   placeholder?: string;
   type?: string;
-  mask?: "cpf" | "phone" | "currency";
+  mask?: "cpf" | "phone" | "currency" | "pin";
   options?: string[];
   ref?: Table;
   required?: boolean;
@@ -164,13 +164,45 @@ export const fieldMap: Record<string, Field[]> = {
       required: true,
     },
     {
-      key: "email",
-      label: "E-mail de acesso",
-      section: "Pré-cadastro de acesso",
-      placeholder: "medico@calazans.med.br",
-      type: "email",
+      key: "cpf",
+      label: "CPF",
+      section: "Dados pessoais e acesso",
+      placeholder: "000.000.000-00",
+      mask: "cpf",
+      required: true,
     },
-    { key: "active", label: "Médico ativo", section: "Acesso", type: "switch" },
+    {
+      key: "phone",
+      label: "Telefone / WhatsApp",
+      section: "Dados pessoais e acesso",
+      placeholder: "(61) 99999-0000",
+      mask: "phone",
+      required: true,
+    },
+    {
+      key: "email",
+      label: "E-mail de acesso (Google)",
+      section: "Dados pessoais e acesso",
+      placeholder: "medico@gmail.com",
+      type: "email",
+      required: true,
+    },
+    {
+      key: "quick_pin",
+      label: "PIN rápido (4 a 6 dígitos)",
+      section: "Dados pessoais e acesso",
+      placeholder: "••••",
+      mask: "pin",
+      required: true,
+    },
+    {
+      key: "password",
+      label: "Senha (opcional)",
+      section: "Dados pessoais e acesso",
+      placeholder: "Opcional se entrar via Google",
+      type: "password",
+    },
+    { key: "active", label: "Médico ativo", section: "Disponibilidade", type: "switch" },
   ],
   agenda: [
     patient,
@@ -358,11 +390,35 @@ export const fieldMap: Record<string, Field[]> = {
       required: true,
     },
     {
+      key: "phone",
+      label: "Telefone / WhatsApp",
+      section: "Dados pessoais",
+      placeholder: "(61) 99999-0000",
+      mask: "phone",
+      required: true,
+    },
+    {
       key: "email",
-      label: "E-mail de acesso",
-      section: "Pré-cadastro de acesso",
-      placeholder: "colaborador@calazans.med.br",
+      label: "E-mail de acesso (Google)",
+      section: "Acesso ao sistema",
+      placeholder: "colaborador@gmail.com",
       type: "email",
+      required: true,
+    },
+    {
+      key: "quick_pin",
+      label: "PIN rápido (4 a 6 dígitos)",
+      section: "Acesso ao sistema",
+      placeholder: "••••",
+      mask: "pin",
+      required: true,
+    },
+    {
+      key: "password",
+      label: "Senha (opcional)",
+      section: "Acesso ao sistema",
+      placeholder: "Opcional se entrar via Google",
+      type: "password",
     },
     {
       key: "base_salary",
@@ -578,8 +634,8 @@ export function RecordForm({
       !(slug === "agenda" && data.role === "paciente" && f.key === "status") &&
       !(slug === "resultados" && !record && (f.key === "status" || f.key === "title")) &&
       !((slug === "folgas" || slug === "vales") && !canManageEmployees && f.key === "employee_id") &&
-      !((slug === "funcionarios" || slug === "medicos") && Boolean(record) && f.key === "role") &&
-      !(slug === "medicos" && Boolean(record) && f.key === "email"),
+      !((slug === "funcionarios" || slug === "medicos") && Boolean(record) && ["role", "phone", "quick_pin", "password"].includes(f.key)) &&
+      !(slug === "medicos" && Boolean(record) && ["email", "cpf"].includes(f.key)),
   );
 
   useEffect(() => {
@@ -715,11 +771,38 @@ export function RecordForm({
         payload["job_title"] = String(record?.["job_title"] ?? "Recepcionista");
         payload["department"] = "Recepção";
         payload["daily_hours_target"] = 8;
-        if (!record && payload["email"]) {
+        if (!record) {
+          if (!String(payload["email"] ?? "").trim()) {
+            throw new Error("Informe o e-mail de acesso do funcionário.");
+          }
+          if (!String(payload["phone"] ?? "").trim()) {
+            throw new Error("Informe o telefone / WhatsApp do funcionário.");
+          }
+          if (!/^\d{4,6}$/.test(String(payload["quick_pin"] ?? "").trim())) {
+            throw new Error("O PIN rápido deve conter de 4 a 6 dígitos numéricos.");
+          }
+          if (payload["password"] && String(payload["password"]).length < 6) {
+            throw new Error("A senha deve ter pelo menos 6 caracteres.");
+          }
           payload["role"] = "recepcao";
         }
       }
-      if (slug === "medicos" && !record && payload["email"]) {
+      if (slug === "medicos" && !record) {
+        if (!String(payload["email"] ?? "").trim()) {
+          throw new Error("Informe o e-mail de acesso do médico.");
+        }
+        if (!String(payload["cpf"] ?? "").trim()) {
+          throw new Error("Informe o CPF do médico.");
+        }
+        if (!String(payload["phone"] ?? "").trim()) {
+          throw new Error("Informe o telefone / WhatsApp do médico.");
+        }
+        if (!/^\d{4,6}$/.test(String(payload["quick_pin"] ?? "").trim())) {
+          throw new Error("O PIN rápido deve conter de 4 a 6 dígitos numéricos.");
+        }
+        if (payload["password"] && String(payload["password"]).length < 6) {
+          throw new Error("A senha deve ter pelo menos 6 caracteres.");
+        }
         payload["role"] = "medico";
       }
       if (slug === "folgas" && ultrasoundBlocked) {
@@ -1406,7 +1489,29 @@ export function RecordForm({
                             ) : (
                               <Input
                                 id={f.key}
-                                type={f.mask ? "text" : (f.type ?? "text")}
+                                type={
+                                  f.mask === "pin"
+                                    ? "password"
+                                    : f.mask
+                                      ? "text"
+                                      : (f.type ?? "text")
+                                }
+                                inputMode={
+                                  f.mask === "pin" || f.mask === "cpf"
+                                    ? "numeric"
+                                    : f.mask === "phone"
+                                      ? "tel"
+                                      : undefined
+                                }
+                                maxLength={f.mask === "pin" ? 6 : undefined}
+                                minLength={f.type === "password" ? 6 : undefined}
+                                autoComplete={
+                                  f.mask === "pin"
+                                    ? "off"
+                                    : f.type === "password"
+                                      ? "new-password"
+                                      : undefined
+                                }
                                 placeholder={f.placeholder}
                                 required={f.required ?? false}
                                 min={f.type === "number" ? 0 : undefined}
@@ -1419,9 +1524,11 @@ export function RecordForm({
                                       ? maskCpf(raw)
                                       : f.mask === "phone"
                                         ? maskPhone(raw)
-                                        : f.type === "number"
-                                          ? Number(raw)
-                                          : raw;
+                                        : f.mask === "pin"
+                                          ? raw.replace(/\D/g, "").slice(0, 6)
+                                          : f.type === "number"
+                                            ? Number(raw)
+                                            : raw;
                                   setValues({ ...values, [f.key]: next });
                                 }}
                               />
@@ -1837,6 +1944,17 @@ export function RecordForm({
                     Responsável: <strong>{data.name}</strong>. Após fechar, não será possível lançar
                     novos recebimentos nesta data.
                   </p>
+                </div>
+              )}
+
+              {(slug === "medicos" || slug === "funcionarios") && !record && (
+                <div className={styles.hintBox}>
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
+                  <span>
+                    O cadastro é concluído imediatamente: após salvar, o profissional já pode entrar
+                    clicando em <strong>Continuar com Google</strong> com o e-mail informado (ou com
+                    senha, se definida).
+                  </span>
                 </div>
               )}
 

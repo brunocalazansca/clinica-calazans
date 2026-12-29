@@ -15,7 +15,7 @@ describe("App routing", () => {
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
 
-  it("matches all clinical workflow and onboarding routes", () => {
+  it("matches all clinical workflow routes and does not expose removed complete-registration route", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
 
     for (const path of [
@@ -25,10 +25,12 @@ describe("App routing", () => {
       "/protocols",
       "/reviews",
       "/medications",
-      "/complete-registration",
     ]) {
       const matches = router.matchRoutes(path);
       expect(matches.at(-1)?.routeId).toBe(path);
     }
+
+    const removed = router.matchRoutes("/complete-registration");
+    expect(removed.at(-1)?.routeId).not.toBe("/complete-registration");
   });
 });

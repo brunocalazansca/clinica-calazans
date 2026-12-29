@@ -10,24 +10,9 @@ import {
 import { useEffect } from "react";
 
 import { onAuthStateChange } from "@/lib/api";
-import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { AuthProvider } from "@/contexts/AuthContext";
 import { Toaster } from "@/components/Toaster/Toaster";
 import styles from "./Root.module.scss";
-
-function OnboardingGuard() {
-  const { user } = useAuth();
-  const router = useRouter();
-
-  useEffect(() => {
-    if (!user?.needs_onboarding) return;
-    const pathname = router.state.location.pathname;
-    if (pathname !== "/complete-registration" && pathname !== "/login") {
-      void router.navigate({ to: "/complete-registration", replace: true });
-    }
-  }, [user, router]);
-
-  return null;
-}
 
 function NotFoundComponent() {
   return (
@@ -127,7 +112,6 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <OnboardingGuard />
         <HeadContent />
         <Outlet />
         <Toaster richColors position="top-right" />

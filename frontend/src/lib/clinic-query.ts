@@ -30,9 +30,6 @@ export async function enforceModuleAccess(
   moduleSlug: string,
 ): Promise<ClinicData> {
   const data = await queryClient.ensureQueryData(clinicQuery);
-  if (data.needsOnboarding) {
-    throw redirect({ to: "/complete-registration", replace: true });
-  }
   if (!canAccessModule(moduleSlug, data.role)) {
     if (typeof window !== "undefined") {
       toast.warning("Acesso restrito para o seu perfil.");

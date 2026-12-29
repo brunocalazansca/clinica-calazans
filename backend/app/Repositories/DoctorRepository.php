@@ -18,7 +18,7 @@ class DoctorRepository extends EloquentBaseRepository implements DoctorRepositor
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with(['user:id,name,email,active,onboarding_completed_at', 'user.roles:id,name']);
+        $query->with(['user:id,name,email,cpf,phone,active,onboarding_completed_at', 'user.roles:id,name']);
 
         if (! empty($filters['q'])) {
             $term = '%'.strtolower((string) $filters['q']).'%';

@@ -44,34 +44,32 @@ class DoctorService
             $email = isset($data['email']) && trim((string) $data['email']) !== ''
                 ? trim((string) $data['email'])
                 : null;
+            $cpf = isset($data['cpf']) ? trim((string) $data['cpf']) : '';
+            $phone = isset($data['phone']) ? trim((string) $data['phone']) : '';
+            $quickPin = isset($data['quick_pin']) ? trim((string) $data['quick_pin']) : '';
+            $password = isset($data['password']) && trim((string) $data['password']) !== ''
+                ? (string) $data['password']
+                : null;
             $role = isset($data['role']) && trim((string) $data['role']) !== ''
                 ? trim((string) $data['role'])
                 : 'medico';
 
-            unset($data['email'], $data['role']);
-
-            $activationUrl = null;
-            $activationExpiresAt = null;
+            unset($data['email'], $data['cpf'], $data['phone'], $data['quick_pin'], $data['password'], $data['role']);
 
             if (empty($data['user_id']) && $email !== null) {
-                $invite = $this->onboarding->preRegisterProfessional(
+                $user = $this->onboarding->registerProfessional(
                     name: (string) $data['full_name'],
                     email: $email,
                     role: $role,
+                    cpf: $cpf,
+                    phone: $phone,
+                    quickPin: $quickPin,
+                    password: $password,
                 );
-                $data['user_id'] = $invite['user']->id;
-                $activationUrl = $invite['activation_url'];
-                $activationExpiresAt = $invite['expires_at'];
+                $data['user_id'] = $user->id;
             }
 
-            $doctor = $this->doctors->create($data)->load('user.roles');
-
-            if ($activationUrl !== null) {
-                $doctor->setAttribute('activation_url', $activationUrl);
-                $doctor->setAttribute('activation_expires_at', $activationExpiresAt);
-            }
-
-            return $doctor;
+            return $this->doctors->create($data)->load('user.roles');
         });
     }
 

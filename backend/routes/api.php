@@ -37,7 +37,6 @@ Route::prefix('auth')->group(function (): void {
     Route::post('/login', [AuthController::class, 'login']);
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
     Route::post('/reset-password', [AuthController::class, 'resetPassword']);
-    Route::post('/complete-registration', [AuthController::class, 'completeRegistration']);
     Route::get('/google', [AuthController::class, 'googleRedirect']);
     Route::get('/google/callback', [AuthController::class, 'googleCallback']);
 
@@ -228,7 +227,6 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::put('/{user}/role', [UserManagementController::class, 'updateRole']);
             Route::patch('/{user}/role', [UserManagementController::class, 'updateRole']);
             Route::patch('/{user}/status', [UserManagementController::class, 'updateStatus']);
-            Route::post('/{user}/resend-activation', [UserManagementController::class, 'resendActivation']);
             Route::delete('/{user}/role', [UserManagementController::class, 'destroyRole']);
         });
 

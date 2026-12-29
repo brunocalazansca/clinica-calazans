@@ -107,14 +107,6 @@ class User extends Authenticatable
 
     public function needsOnboarding(): bool
     {
-        if ($this->onboarding_completed_at !== null) {
-            return false;
-        }
-
-        if (! $this->hasAnyRole(['recepcao', 'medico'])) {
-            return false;
-        }
-
-        return empty($this->cpf) || empty($this->phone) || empty($this->quick_pin_hash);
+        return false;
     }
 }

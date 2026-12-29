@@ -12,10 +12,6 @@ use Spatie\Permission\Models\Role;
 
 class UserManagementService
 {
-    public function __construct(
-        private readonly UserOnboardingService $onboarding,
-    ) {}
-
     /**
      * @param  array<string, mixed>  $filters
      * @return LengthAwarePaginator<int, User>
@@ -42,9 +38,6 @@ class UserManagementService
             $status = (string) $filters['status'];
             if ($status === 'Desativado') {
                 $query->where('active', false);
-            } elseif ($status === 'Pendente de ativação') {
-                $query->where('active', true)->whereNull('onboarding_completed_at')
-                    ->whereHas('roles', fn (Builder $r) => $r->whereIn('name', ['recepcao', 'medico']));
             } elseif ($status === 'Ativo') {
                 $query->where('active', true);
             }
@@ -117,24 +110,5 @@ class UserManagementService
 
             return $user->refresh()->load(['roles.permissions', 'permissions']);
         });
-    }
-
-    /**
-     * Issues a new 48h activation link for a pre-registered / pending user.
-     *
-     * @return array{user_id: int, email: string, activation_url: string, expires_at: string}
-     */
-    public function resendActivation(int $userId): array
-    {
-        /** @var User $user */
-        $user = User::with('roles')->findOrFail($userId);
-        $invite = $this->onboarding->issueActivationLink($user);
-
-        return [
-            'user_id' => $user->id,
-            'email' => $user->email,
-            'activation_url' => $invite['activation_url'],
-            'expires_at' => $invite['expires_at'],
-        ];
     }
 }
