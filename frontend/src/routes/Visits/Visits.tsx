@@ -24,6 +24,7 @@ import { LoadingSkeleton } from "@/components/LoadingSkeleton/LoadingSkeleton";
 import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
 import { Button } from "@/components/Button/Button";
 import { Input } from "@/components/Input/Input";
+import { DateInput } from "@/components/DateInput/DateInput";
 import { Label } from "@/components/Label/Label";
 import { Textarea } from "@/components/Textarea/Textarea";
 import {
@@ -43,6 +44,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/Tabs/Tabs
 import { getExamFileUrl } from "@/lib/api";
 import { clinicHead } from "@/lib/clinic-head";
 import { today } from "@/lib/clinic";
+import { formatDateBr } from "@/lib/date";
 import { clinicalDocumentPdf, clinicalVisitPdf } from "@/lib/clinic-pdf";
 import {
   enforceModuleAccess,
@@ -478,12 +480,11 @@ function VisitsPage() {
 
                   <div className={styles.field}>
                     <Label htmlFor="visit-date">Data</Label>
-                    <Input
+                    <DateInput
                       id="visit-date"
-                      type="date"
                       value={visitDate}
                       disabled={isLocked}
-                      onChange={(e) => setVisitDate(e.target.value)}
+                      onChange={setVisitDate}
                     />
                   </div>
                 </div>
@@ -643,7 +644,9 @@ function VisitsPage() {
                     <div className={styles.readOnlyMetaGrid}>
                       <div className={styles.readOnlyField}>
                         <span className={styles.readOnlyLabel}>Data</span>
-                        <strong className={styles.readOnlyValue}>{viewingVisit.visit_date}</strong>
+                        <strong className={styles.readOnlyValue}>
+                          {formatDateBr(viewingVisit.visit_date)}
+                        </strong>
                       </div>
                       <div className={styles.readOnlyField}>
                         <span className={styles.readOnlyLabel}>Médico responsável</span>
@@ -761,7 +764,9 @@ function VisitsPage() {
                       history?.visits.map((v) => (
                         <article key={v.id} className={styles.historyItem}>
                           <div className={styles.historyTop}>
-                            <strong className={styles.historyTitle}>{v.visit_date}</strong>
+                            <strong className={styles.historyTitle}>
+                              {formatDateBr(v.visit_date)}
+                            </strong>
                             <StatusBadge value={VISIT_STATUS_LABEL[v.status] ?? v.status} />
                           </div>
                           <p className={styles.historyMeta}>{v.doctor_name ?? "Médico"}</p>
@@ -825,7 +830,7 @@ function VisitsPage() {
                             <StatusBadge value={ex.status} />
                           </div>
                           <p className={styles.historyMeta}>
-                            {ex.category} · {ex.exam_date}
+                            {ex.category} · {formatDateBr(ex.exam_date)}
                             {ex.doctor_name ? ` · ${ex.doctor_name}` : ""}
                           </p>
                           {ex.has_file && (
@@ -879,10 +884,7 @@ function VisitsPage() {
                             />
                           </div>
                           <p className={styles.historyMeta}>
-                            {doc.doctor_name ?? "Médico"} ·{" "}
-                            {doc.issued_at
-                              ? new Date(doc.issued_at).toLocaleDateString("pt-BR")
-                              : "—"}
+                            {doc.doctor_name ?? "Médico"} · {formatDateBr(doc.issued_at)}
                           </p>
                           <div className={styles.historyActions}>
                             <Button

@@ -18,6 +18,7 @@ import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
 import { uploadExamResultFile } from "@/lib/api";
 import type { ClinicData, Row } from "@/lib/clinic";
 import { invalidateClinicTable, resolveName, useClinic } from "@/lib/clinic-query";
+import { formatDateBr } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import styles from "./ExamPendingReleasePanel.module.scss";
 
@@ -289,7 +290,7 @@ export function ExamPendingReleasePanel({
                       <p className={styles.examNotes}>Obs.: {String(exam["notes"])}</p>
                     )}
                   </div>
-                  <span className={styles.examDate}>{String(exam["exam_date"] ?? "—")}</span>
+                  <span className={styles.examDate}>{formatDateBr(exam["exam_date"])}</span>
                 </div>
 
                 <div className={styles.uploadRow}>

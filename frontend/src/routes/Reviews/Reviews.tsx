@@ -48,6 +48,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/Tabs/Tabs
 import { PinConfirmDialog } from "@/components/PinConfirmDialog/PinConfirmDialog";
 import { clinicHead } from "@/lib/clinic-head";
 import { enforceModuleAccess, requireAuth, useClinic } from "@/lib/clinic-query";
+import { formatDateBr, formatDateTimeBr, formatEmbeddedIsoDates } from "@/lib/date";
 import { useDebounce } from "@/hooks/useDebounce";
 import {
   reviewsService,
@@ -225,7 +226,7 @@ function ReviewsPage() {
     {
       key: "reviewable_label",
       label: "Registro Clínico",
-      render: (r) => r.reviewable_label ?? r.reviewable_id,
+      render: (r) => formatEmbeddedIsoDates(r.reviewable_label ?? r.reviewable_id),
     },
     {
       key: "reviewable_type",
@@ -248,7 +249,7 @@ function ReviewsPage() {
     {
       key: "correctable_label",
       label: "Registro Retificado",
-      render: (c) => c.correctable_label ?? c.correctable_id,
+      render: (c) => formatEmbeddedIsoDates(c.correctable_label ?? c.correctable_id),
     },
     {
       key: "correctable_type",
@@ -451,7 +452,7 @@ function ReviewsPage() {
           <DialogContent className={styles.diffDialog}>
             <DialogTitle>Comparativo da Retificação (Antes vs. Depois)</DialogTitle>
             <DialogDescription>
-              {diffItem?.correctable_label ?? "Registro clínico"} · Auditoria imutável de snapshots
+              {formatEmbeddedIsoDates(diffItem?.correctable_label ?? "Registro clínico")} · Auditoria imutável de snapshots
             </DialogDescription>
 
             {diffItem && (
@@ -460,31 +461,35 @@ function ReviewsPage() {
                   <strong>Motivo:</strong> {diffItem.reason}
                   <br />
                   <strong>Responsável:</strong> {diffItem.applied_by_name ?? diffItem.requested_by_name ?? "Equipe"}{" "}
-                  ·{" "}
-                  {diffItem.applied_at
-                    ? new Date(diffItem.applied_at).toLocaleString("pt-BR")
-                    : "Pendente"}
+                  · {diffItem.applied_at ? formatDateTimeBr(diffItem.applied_at) : "Pendente"}
                 </div>
 
                 <div className={styles.diffList}>
                   {diffKeys.length === 0 ? (
                     <p className={styles.diffMeta}>Nenhuma diferença textual detectada entre snapshots.</p>
                   ) : (
-                    diffKeys.map((key) => (
-                      <div key={key} className={styles.diffFieldCard}>
-                        <p className={styles.diffFieldLabel}>{FIELD_LABELS[key] ?? key}</p>
-                        <div className={styles.diffColumns}>
-                          <div className={styles.diffBefore}>
-                            <span className={styles.diffBadgeLabel}>Antes</span>
-                            {String(diffItem.previous_snapshot?.[key] ?? "—")}
-                          </div>
-                          <div className={styles.diffAfter}>
-                            <span className={styles.diffBadgeLabel}>Depois</span>
-                            {String(diffItem.new_snapshot?.[key] ?? "—")}
+                    diffKeys.map((key) => {
+                      const fmtSnap = (val: unknown) => {
+                        if (val === null || val === undefined || val === "") return "—";
+                        if (key.endsWith("_date")) return formatDateBr(val);
+                        return formatEmbeddedIsoDates(String(val));
+                      };
+                      return (
+                        <div key={key} className={styles.diffFieldCard}>
+                          <p className={styles.diffFieldLabel}>{FIELD_LABELS[key] ?? key}</p>
+                          <div className={styles.diffColumns}>
+                            <div className={styles.diffBefore}>
+                              <span className={styles.diffBadgeLabel}>Antes</span>
+                              {fmtSnap(diffItem.previous_snapshot?.[key])}
+                            </div>
+                            <div className={styles.diffAfter}>
+                              <span className={styles.diffBadgeLabel}>Depois</span>
+                              {fmtSnap(diffItem.new_snapshot?.[key])}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </>
@@ -545,7 +550,7 @@ function ReviewsPage() {
                     {targetType === "visit"
                       ? (visitsQuery.data ?? []).map((v) => (
                           <SelectItem key={v.id} value={v.id}>
-                            {v.visit_date} · {v.patient_name ?? "Paciente"}
+                            {formatDateBr(v.visit_date)} · {v.patient_name ?? "Paciente"}
                           </SelectItem>
                         ))
                       : (docsQuery.data ?? []).map((d) => (

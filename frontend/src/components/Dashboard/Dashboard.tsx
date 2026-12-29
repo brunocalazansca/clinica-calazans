@@ -28,6 +28,7 @@ import { PageHeader } from "@/components/PageHeader/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
 import { dashboardQuery, resolveName, useClinic } from "@/lib/clinic-query";
 import { hours, leaveCoverage, money, today, totals } from "@/lib/clinic";
+import { formatDateBr } from "@/lib/date";
 import styles from "./Dashboard.module.scss";
 
 const RecordForm = lazy(() =>
@@ -531,7 +532,7 @@ export function Dashboard() {
             <div className={styles.coverageHead}>
               <h3 className={styles.quickTitle}>
                 {coverage.ultrasound
-                  ? `Próximo ultrassom · ${coverage.day}`
+                  ? `Próximo ultrassom · ${formatDateBr(coverage.day)}`
                   : "Cobertura de ultrassom"}
               </h3>
               {isUltrasoundAlert && <StatusBadge value="Folgas bloqueadas" tone="danger" />}

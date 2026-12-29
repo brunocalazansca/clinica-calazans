@@ -32,6 +32,7 @@ import { LoadingSkeleton } from "@/components/LoadingSkeleton/LoadingSkeleton";
 import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
 import { Button } from "@/components/Button/Button";
 import { Input } from "@/components/Input/Input";
+import { DateInput, DateTimeInput } from "@/components/DateInput/DateInput";
 import { Label } from "@/components/Label/Label";
 import { Switch } from "@/components/Switch/Switch";
 import { Textarea } from "@/components/Textarea/Textarea";
@@ -52,6 +53,7 @@ import {
 } from "@/components/Sheet/Sheet";
 import { clinicHead } from "@/lib/clinic-head";
 import { money } from "@/lib/clinic";
+import { formatDateBr, formatDateTimeBr } from "@/lib/date";
 import {
   enforceModuleAccess,
   requireAuth,
@@ -106,16 +108,7 @@ function currentDateTimeLocal(): string {
 }
 
 function formatDateTimePtBr(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatDateTimeBr(value);
 }
 
 function stockStatusBadge(status: MedicationItem["stock_status"]) {
@@ -857,24 +850,22 @@ function MedicationsPage() {
                   </SelectContent>
                 </Select>
 
-                <Input
-                  type="date"
+                <DateInput
                   aria-label="Data inicial"
                   className={styles.dateInput}
                   value={movStartDate}
-                  onChange={(e) => {
-                    setMovStartDate(e.target.value);
+                  onChange={(nextDate) => {
+                    setMovStartDate(nextDate);
                     setMovPage(1);
                   }}
                 />
 
-                <Input
-                  type="date"
+                <DateInput
                   aria-label="Data final"
                   className={styles.dateInput}
                   value={movEndDate}
-                  onChange={(e) => {
-                    setMovEndDate(e.target.value);
+                  onChange={(nextDate) => {
+                    setMovEndDate(nextDate);
                     setMovPage(1);
                   }}
                 />
@@ -1284,12 +1275,11 @@ function MedicationsPage() {
 
                 <div className={styles.field}>
                   <Label htmlFor="mov-datetime">Data e Hora *</Label>
-                  <Input
+                  <DateTimeInput
                     id="mov-datetime"
-                    type="datetime-local"
                     required
                     value={movDateTime}
-                    onChange={(e) => setMovDateTime(e.target.value)}
+                    onChange={setMovDateTime}
                   />
                 </div>
 
@@ -1306,11 +1296,10 @@ function MedicationsPage() {
                     </div>
                     <div className={styles.field}>
                       <Label htmlFor="mov-exp">Validade (opcional)</Label>
-                      <Input
+                      <DateInput
                         id="mov-exp"
-                        type="date"
                         value={movExpiration}
-                        onChange={(e) => setMovExpiration(e.target.value)}
+                        onChange={setMovExpiration}
                       />
                     </div>
                   </div>
@@ -1508,7 +1497,7 @@ function MedicationsPage() {
                     : []),
                   { label: "Responsável", value: detailMovement.user_name ?? "—" },
                   { label: "Lote", value: detailMovement.batch_number ?? "—" },
-                  { label: "Validade", value: detailMovement.expiration_date ?? "—" },
+                  { label: "Validade", value: formatDateBr(detailMovement.expiration_date) },
                   { label: "Paciente vinculado", value: detailMovement.patient_name ?? "—" },
                   { label: "Motivo / Observação", value: detailMovement.reason ?? "Sem observações" },
                 ]

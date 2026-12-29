@@ -24,12 +24,14 @@ import {
   SelectValue,
 } from "@/components/Select/Select";
 import { Input } from "@/components/Input/Input";
+import { DateInput } from "@/components/DateInput/DateInput";
 import { Button } from "@/components/Button/Button";
 import { Label } from "@/components/Label/Label";
 import { Textarea } from "@/components/Textarea/Textarea";
 import { Switch } from "@/components/Switch/Switch";
 import { ClockDisplay } from "@/components/ClockDisplay/ClockDisplay";
 import { ConfirmDialog } from "@/components/ConfirmDialog/ConfirmDialog";
+import { formatDateBr } from "@/lib/date";
 import type { PatientPortalCredentialsInfo } from "@/components/PatientPortalCredentialsDialog/PatientPortalCredentialsDialog";
 import type { ExamRequestProtocolInput } from "@/lib/clinic-pdf";
 import {
@@ -1394,6 +1396,13 @@ export function RecordForm({
                                   }
                                 />
                               </div>
+                            ) : f.type === "date" ? (
+                              <DateInput
+                                id={f.key}
+                                required={f.required ?? false}
+                                value={String(values[f.key] ?? "")}
+                                onChange={(isoDate) => setValues({ ...values, [f.key]: isoDate })}
+                              />
                             ) : (
                               <Input
                                 id={f.key}
@@ -1906,7 +1915,7 @@ export function RecordForm({
         open={confirmCashClose}
         onOpenChange={setConfirmCashClose}
         title="Confirmar fechamento de caixa?"
-        description={`Você está encerrando o caixa de ${String(values["closing_date"] ?? "")} com ${money(values["declared_cash"])} em dinheiro e ${money(values["declared_card"])} em cartão. Esta ação bloqueia novos lançamentos nesta data.`}
+        description={`Você está encerrando o caixa de ${formatDateBr(values["closing_date"])} com ${money(values["declared_cash"])} em dinheiro e ${money(values["declared_card"])} em cartão. Esta ação bloqueia novos lançamentos nesta data.`}
         confirmLabel="Confirmar fechamento"
         loading={mutation.isPending}
         onConfirm={() => mutation.mutate()}

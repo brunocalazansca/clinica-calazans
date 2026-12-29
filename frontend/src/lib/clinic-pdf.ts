@@ -1,4 +1,5 @@
 import { money, type Row } from "./clinic";
+import { formatDateBr, formatDateTimeBr } from "./date";
 async function loadLogoDataUrl(): Promise<string | null> {
   try {
     const response = await fetch("/calazans-logo.png");
@@ -31,11 +32,11 @@ export async function cashPdf(closing: Row, transactions: Row[], demo: boolean) 
   doc.text("Calazans Medicina e Diagnóstico", logo ? 40 : 14, 15);
   doc.setFontSize(9);
   doc.setTextColor(229, 188, 116);
-  doc.text(`Fechamento de caixa · ${String(closing["closing_date"])}`, logo ? 40 : 14, 22);
+  doc.text(`Fechamento de caixa · ${formatDateBr(closing["closing_date"])}`, logo ? 40 : 14, 22);
   doc.setTextColor(30, 41, 59);
   doc.setFontSize(10);
   doc.text(
-    `Registrado em: ${String(closing["created_at"] ?? new Date().toLocaleString("pt-BR"))}`,
+    `Registrado em: ${closing["created_at"] ? formatDateTimeBr(closing["created_at"]) : formatDateTimeBr(new Date())}`,
     14,
     37,
   );
@@ -311,7 +312,7 @@ export async function patientPortalProtocolPdf(input: PatientPortalProtocolInput
   doc.text("EMITIDO EM:", 140, 62);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(15, 23, 42);
-  doc.text(new Date().toLocaleDateString("pt-BR"), 166, 62);
+  doc.text(formatDateBr(new Date()), 166, 62);
 
   if (input.patientCpf) {
     doc.setFont("helvetica", "bold");
@@ -433,15 +434,13 @@ export async function examRequestProtocolPdf(input: ExamRequestProtocolInput) {
   doc.setFillColor(248, 250, 252);
   doc.roundedRect(14, boxY, 182, 34, 2, 2, "FD");
 
-  const formattedDate = input.examDate.includes("-")
-    ? input.examDate.split("-").reverse().join("/")
-    : input.examDate;
+  const formattedDate = formatDateBr(input.examDate);
 
   const leftRows: Array<[string, string]> = [
     ["PACIENTE:", input.patientName],
     ["CPF:", input.patientCpf || "—"],
     ["MÉDICO:", input.doctorName || "Não informado"],
-    ["EMITIDO EM:", new Date().toLocaleString("pt-BR")],
+    ["EMITIDO EM:", formatDateTimeBr(new Date())],
   ];
 
   const rightRows: Array<[string, string]> = [

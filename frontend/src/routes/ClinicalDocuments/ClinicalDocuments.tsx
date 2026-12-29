@@ -32,6 +32,7 @@ import { Person } from "@/components/Person/Person";
 import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
 import { Button } from "@/components/Button/Button";
 import { Input } from "@/components/Input/Input";
+import { DateInput } from "@/components/DateInput/DateInput";
 import { Label } from "@/components/Label/Label";
 import { Switch } from "@/components/Switch/Switch";
 import { Textarea } from "@/components/Textarea/Textarea";
@@ -51,6 +52,7 @@ import {
 } from "@/components/Select/Select";
 import { ClinicalDocumentPreview } from "@/components/ClinicalDocumentPreview/ClinicalDocumentPreview";
 import { clinicHead } from "@/lib/clinic-head";
+import { formatDateBr } from "@/lib/date";
 import {
   CLINIC_IDENTITY,
   composeStructuredCertificateText,
@@ -706,7 +708,7 @@ function ClinicalDocumentsPage() {
     {
       key: "issued_at",
       label: "Emissão",
-      render: (r) => (r.issued_at ? new Date(r.issued_at).toLocaleDateString("pt-BR") : "—"),
+      render: (r) => formatDateBr(r.issued_at),
     },
     {
       key: "document_actions",
@@ -1046,11 +1048,10 @@ function ClinicalDocumentsPage() {
                     <div className={styles.twoCols}>
                       <div className={styles.field}>
                         <Label htmlFor="att-date">Data do atendimento</Label>
-                        <Input
+                        <DateInput
                           id="att-date"
-                          type="date"
                           value={attendanceDate}
-                          onChange={(e) => setAttendanceDate(e.target.value)}
+                          onChange={setAttendanceDate}
                         />
                       </div>
                       <div className={styles.field}>
@@ -1153,11 +1154,10 @@ function ClinicalDocumentsPage() {
                     <div className={styles.twoCols}>
                       <div className={styles.field}>
                         <Label htmlFor="comp-date">Data da consulta</Label>
-                        <Input
+                        <DateInput
                           id="comp-date"
-                          type="date"
                           value={attendanceDate}
-                          onChange={(e) => setAttendanceDate(e.target.value)}
+                          onChange={setAttendanceDate}
                         />
                       </div>
                       <div className={styles.field}>

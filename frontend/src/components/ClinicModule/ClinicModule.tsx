@@ -38,6 +38,7 @@ import {
   DialogTitle,
 } from "@/components/Dialog/Dialog";
 import { Input } from "@/components/Input/Input";
+import { DateInput } from "@/components/DateInput/DateInput";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/Popover/Popover";
 import {
   Select,
@@ -77,6 +78,7 @@ import {
   useClinic,
   useLookupTable,
 } from "@/lib/clinic-query";
+import { formatDateBr, formatDateTimeBr, formatMonthBr } from "@/lib/date";
 import { useDebounce } from "@/hooks/useDebounce";
 import { getRoleLabel, hasCapability } from "@/lib/permissions";
 import {
@@ -746,7 +748,7 @@ export function ClinicModule({
                     <div>
                       <div className={styles.examCardTop}>
                         <StatusBadge value={r["status"]} />
-                        <span className={styles.examDate}>{String(r["exam_date"])}</span>
+                        <span className={styles.examDate}>{formatDateBr(r["exam_date"])}</span>
                       </div>
                       <h3 className={styles.examTitle}>{String(r["title"])}</h3>
                       <p className={styles.examMeta}>
@@ -973,7 +975,7 @@ export function ClinicModule({
             {[
               { label: "Dinheiro ou PIX", value: summary.cash },
               { label: "Cartão", value: summary.card },
-              { label: `Total · ${date}`, value: summary.all, highlight: true },
+              { label: `Total · ${formatDateBr(date)}`, value: summary.all, highlight: true },
             ].map((item) => (
               <div key={item.label} className={styles.kpiCard}>
                 <span className={styles.kpiLabel}>{item.label}</span>
@@ -1050,7 +1052,7 @@ export function ClinicModule({
             {(["Pendente", "Aprovado", "Descontado na Folha"] as const).map((status) => (
               <div key={status} className={styles.kpiCard}>
                 <div className={styles.valesHead}>
-                  <span className={styles.kpiLabel}>{month}</span>
+                  <span className={styles.kpiLabel}>{formatMonthBr(month)}</span>
                   <StatusBadge value={status} />
                 </div>
                 <strong className={styles.valesKpiValue}>
@@ -1136,12 +1138,11 @@ export function ClinicModule({
           </div>
 
           {["agenda", "resultados", "financeiro", "caixa", "folgas"].includes(slug) && (
-            <Input
-              type="date"
+            <DateInput
               aria-label="Filtrar por data"
               className={styles.dateInput}
               value={date}
-              onChange={(e) => onFilter({ date: e.target.value, page: 1 })}
+              onChange={(nextDate) => onFilter({ date: nextDate, page: 1 })}
             />
           )}
 
@@ -1883,7 +1884,7 @@ function buildColumns(
         },
         { key: "cpf", label: "CPF", render: (r) => maskCpfPreview(r["cpf"]) },
         { key: "phone", label: "WhatsApp", render: (r) => String(r["phone"] ?? "—") },
-        { key: "birth_date", label: "Nascimento", render: (r) => String(r["birth_date"] ?? "—") },
+        { key: "birth_date", label: "Nascimento", render: (r) => formatDateBr(r["birth_date"]) },
       ];
     case "medicos":
       return [
@@ -1913,7 +1914,7 @@ function buildColumns(
           label: "Data / Hora",
           render: (r) => (
             <div>
-              <strong className={styles.cellStrong}>{String(r["scheduled_date"])}</strong>
+              <strong className={styles.cellStrong}>{formatDateBr(r["scheduled_date"])}</strong>
               <small className={styles.cellSub}>{String(r["scheduled_time"]).slice(0, 5)}</small>
             </div>
           ),
@@ -1948,7 +1949,7 @@ function buildColumns(
             </div>
           ),
         },
-        { key: "exam_date", label: "Data", render: (r) => String(r["exam_date"] ?? "—") },
+        { key: "exam_date", label: "Data", render: (r) => formatDateBr(r["exam_date"]) },
         { key: "status", label: "Status", render: (r) => <StatusBadge value={r["status"]} /> },
         {
           key: "document",
@@ -2033,7 +2034,7 @@ function buildColumns(
         {
           key: "transaction_date",
           label: "Data",
-          render: (r) => String(r["transaction_date"] ?? "—"),
+          render: (r) => formatDateBr(r["transaction_date"]),
         },
         {
           key: "patient_name",
@@ -2084,7 +2085,7 @@ function buildColumns(
       ];
     case "caixa":
       return [
-        { key: "closing_date", label: "Data", render: (r) => String(r["closing_date"] ?? "—") },
+        { key: "closing_date", label: "Data", render: (r) => formatDateBr(r["closing_date"]) },
         {
           key: "closed_by_name",
           label: "Responsável",
@@ -2162,7 +2163,7 @@ function buildColumns(
           label: "Funcionário",
           render: (r) => <Person name={r["employee_name"]} />,
         },
-        { key: "entry_date", label: "Data", render: (r) => String(r["entry_date"] ?? "—") },
+        { key: "entry_date", label: "Data", render: (r) => formatDateBr(r["entry_date"]) },
         {
           key: "clock_in",
           label: "Entrada / Almoço",
@@ -2193,7 +2194,7 @@ function buildColumns(
           label: "Funcionário",
           render: (r) => <Person name={r["employee_name"]} />,
         },
-        { key: "off_date", label: "Data", render: (r) => String(r["off_date"] ?? "—") },
+        { key: "off_date", label: "Data", render: (r) => formatDateBr(r["off_date"]) },
         {
           key: "hours_deducted",
           label: "Banco de horas",
@@ -2213,7 +2214,7 @@ function buildColumns(
           label: "Funcionário",
           render: (r) => <Person name={r["employee_name"]} />,
         },
-        { key: "request_date", label: "Data", render: (r) => String(r["request_date"] ?? "—") },
+        { key: "request_date", label: "Data", render: (r) => formatDateBr(r["request_date"]) },
         {
           key: "amount",
           label: "Valor",
@@ -2230,7 +2231,7 @@ function buildColumns(
           label: "Dia / Data",
           render: (r) =>
             r["specific_date"]
-              ? String(r["specific_date"])
+              ? formatDateBr(r["specific_date"])
               : r["day_of_week"] !== null && r["day_of_week"] !== undefined
                 ? (WEEKDAYS[Number(r["day_of_week"])] ?? "—")
                 : "—",
@@ -2305,13 +2306,8 @@ function buildDetailItems(
   row: Row,
   data: ReturnType<typeof useClinic>,
 ): Array<{ label: string; value: ReactNode }> {
-  const formatDateTime = (v: unknown) => (v ? new Date(String(v)).toLocaleString("pt-BR") : "—");
-  const formatDate = (v: unknown) => {
-    if (!v) return "—";
-    const s = String(v);
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-    return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
-  };
+  const formatDateTime = (v: unknown) => formatDateTimeBr(v);
+  const formatDate = (v: unknown) => formatDateBr(v);
 
   switch (slug) {
     case "financeiro":
@@ -2361,7 +2357,7 @@ function buildDetailItems(
           value: row["username"] ? String(row["username"]) : "Não gerado",
         },
         { label: "CPF completo", value: String(row["cpf"] ?? "—") },
-        { label: "Data de nascimento", value: String(row["birth_date"] ?? "—") },
+        { label: "Data de nascimento", value: formatDate(row["birth_date"]) },
         { label: "Telefone / WhatsApp", value: String(row["phone"] ?? "—") },
         { label: "E-mail", value: String(row["email"] ?? "—") },
       ];
@@ -2379,7 +2375,7 @@ function buildDetailItems(
         { label: "Paciente", value: String(row["patient_name"] ?? "—") },
         { label: "Médico", value: String(row["doctor_name"] ?? "—") },
         { label: "Exame", value: `${String(row["title"])} (${String(row["category"])})` },
-        { label: "Data do exame", value: String(row["exam_date"] ?? "—") },
+        { label: "Data do exame", value: formatDate(row["exam_date"]) },
         { label: "Status", value: <StatusBadge value={row["status"]} /> },
         ...(canSeeFinance
           ? [
@@ -2398,7 +2394,7 @@ function buildDetailItems(
     }
     case "caixa":
       return [
-        { label: "Data do fechamento", value: String(row["closing_date"] ?? "—") },
+        { label: "Data do fechamento", value: formatDate(row["closing_date"]) },
         { label: "Responsável", value: String(row["closed_by_name"] ?? "—") },
         { label: "Dinheiro ou PIX (Sistema)", value: money(row["system_total_cash"]) },
         { label: "Dinheiro ou PIX (Conferido)", value: money(row["declared_cash"]) },
@@ -2414,7 +2410,7 @@ function buildDetailItems(
         { label: "E-mail", value: String(row["email"] ?? "—") },
         { label: "Cargo / Departamento", value: `${String(row["job_title"] ?? "—")} · ${String(row["department"] ?? "Recepção")}` },
         { label: "Salário base", value: money(row["base_salary"]) },
-        { label: "Admissão", value: String(row["hire_date"] ?? "—") },
+        { label: "Admissão", value: formatDate(row["hire_date"]) },
         {
           label: "Jornada padrão",
           value: `8h · Almoço ${String(row["expected_lunch_out"] ?? "12:00")} · Saída ${String(row["expected_clock_out"] ?? "18:00")}`,
@@ -2434,6 +2430,10 @@ function buildDetailItems(
               "—"
             ) : typeof v === "boolean" ? (
               v ? "Sim" : "Não"
+            ) : k.endsWith("_date") ? (
+              formatDate(v)
+            ) : k.endsWith("_at") ? (
+              formatDateTime(v)
             ) : (
               String(v)
             ),
@@ -2563,7 +2563,9 @@ function CoverageCalendar({
     <section className={styles.calendarCard}>
       <div className={styles.sectionHeader}>
         <div>
-          <h2 className={styles.calendarTitle}>Calendário de cobertura · {selected}</h2>
+          <h2 className={styles.calendarTitle}>
+            Calendário de cobertura · {formatMonthBr(selected)}
+          </h2>
           <p className={styles.calendarSub}>
             Clique em um dia disponível para solicitar folga ou filtrar registros.
           </p>
@@ -2587,7 +2589,7 @@ function CoverageCalendar({
           <div>
             <strong className={styles.warningStrong}>
               {selectedBlockedDay
-                ? `Folga bloqueada em ${selectedBlockedDay}: `
+                ? `Folga bloqueada em ${formatDateBr(selectedBlockedDay)}: `
                 : `${blockedUltrasoundDays.length} dia(s) com bloqueio de Ultrassom neste mês: `}
             </strong>
             Não é possível liberar folga nos dias destacados em vermelho pois há Ultrassom agendado
@@ -2724,12 +2726,11 @@ function AvailableAgenda({
           </Select>
         </div>
 
-        <Input
+        <DateInput
           aria-label="Dia dos horários livres"
-          type="date"
           className={styles.dateInput}
           value={day}
-          onChange={(e) => setDay(e.target.value)}
+          onChange={setDay}
         />
 
         {canWrite("agenda", data.role) && (

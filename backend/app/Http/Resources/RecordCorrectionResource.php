@@ -32,7 +32,7 @@ class RecordCorrectionResource extends JsonResource
                     return $this->correctable->title;
                 }
                 if ($this->correctable instanceof ClinicalVisit) {
-                    return 'Prontuário · '.$this->correctable->visit_date?->toDateString();
+                    return 'Prontuário · '.$this->correctable->visit_date?->format('d/m/Y');
                 }
 
                 return null;

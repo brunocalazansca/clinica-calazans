@@ -32,7 +32,7 @@ class DocumentReviewResource extends JsonResource
                     return $this->reviewable->title;
                 }
                 if ($this->reviewable instanceof ClinicalVisit) {
-                    return 'Prontuário · '.$this->reviewable->visit_date?->toDateString();
+                    return 'Prontuário · '.$this->reviewable->visit_date?->format('d/m/Y');
                 }
 
                 return null;

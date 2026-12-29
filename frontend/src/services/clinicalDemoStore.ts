@@ -1,5 +1,6 @@
 import { today } from "@/lib/clinic";
 import { demoData } from "@/lib/clinic-demo";
+import { formatDateBr } from "@/lib/date";
 import type { QueueEntryItem } from "./queueService";
 import type { ClinicalVisitItem } from "./visitsService";
 import type { ClinicalProtocolItem } from "./protocolsService";
@@ -218,7 +219,7 @@ function createInitialStore() {
       id: "rev-1",
       reviewable_type: "visit",
       reviewable_id: "vis-2",
-      reviewable_label: `Prontuário · ${d}`,
+      reviewable_label: `Prontuário · ${formatDateBr(d)}`,
       reviewer_id: 1,
       reviewer_name: "Dr. Rafael Calazans",
       status: "pendente",
@@ -233,7 +234,7 @@ function createInitialStore() {
       id: "cor-1",
       correctable_type: "visit",
       correctable_id: "vis-2",
-      correctable_label: `Prontuário · ${d}`,
+      correctable_label: `Prontuário · ${formatDateBr(d)}`,
       requested_by: 1,
       requested_by_name: "Dr. Rafael Calazans",
       reason: "Complementação do exame físico com valor da frequência cardíaca.",
