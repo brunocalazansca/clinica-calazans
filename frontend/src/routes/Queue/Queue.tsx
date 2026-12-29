@@ -510,6 +510,29 @@ function QueuePage() {
         const examTooltip = r.exam_result
           ? `${r.exam_result.category} · ${r.exam_result.title} (${r.exam_result.status})`
           : "Exame vinculado";
+        const ultrasoundExamTitle =
+          r.service_type === "ultrassom" && r.exam_result_id ? r.exam_result?.title?.trim() : "";
+
+        if (ultrasoundExamTitle) {
+          return (
+            <div className={cn(styles.serviceCell, styles.serviceCellFull)}>
+              <InfoTooltip content={examTooltip}>
+                <span
+                  className={cn(
+                    styles.examPill,
+                    styles.examPillFull,
+                    r.exam_result?.has_file && styles.examPillReleased,
+                  )}
+                  title={examTooltip}
+                >
+                  <FileText className="h-3 w-3 shrink-0 mt-0.5" />
+                  <span className={styles.examPillTextFull}>{ultrasoundExamTitle}</span>
+                </span>
+              </InfoTooltip>
+            </div>
+          );
+        }
+
         return (
           <div className={styles.serviceCell}>
             <span className={styles.serviceTag}>{SERVICE_LABELS[r.service_type]}</span>
