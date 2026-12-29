@@ -146,7 +146,10 @@ function ClinicalDocumentsPage() {
   const [deletingDoc, setDeletingDoc] = useState<ClinicalDocumentItem | null>(null);
   const [viewingDoc, setViewingDoc] = useState<ClinicalDocumentItem | null>(null);
 
-  const composedContent = composeDocumentContent(medications, content);
+  const composedContent = composeDocumentContent(
+    docType === "receituario" ? medications : [],
+    content,
+  );
   const resolvedTitle = title.trim() || (docType ? DOC_TYPE_LABELS[docType] : "");
 
   function addMedication() {
@@ -268,7 +271,10 @@ function ClinicalDocumentsPage() {
     setTitle(protocol.title);
     setContent(protocol.content_template);
     if (protocol.category === "receituario") setDocType("receituario");
-    if (protocol.category === "atestado") setDocType("atestado");
+    if (protocol.category === "atestado") {
+      setDocType("atestado");
+      setMedications([]);
+    }
     toast.info(`Modelo "${protocol.title}" carregado no editor.`);
   }
 
@@ -483,7 +489,9 @@ function ClinicalDocumentsPage() {
                   <Select
                     value={docType}
                     onValueChange={(v) => {
-                      setDocType(v as ClinicalDocumentType);
+                      const nextType = v as ClinicalDocumentType;
+                      setDocType(nextType);
+                      if (nextType !== "receituario") setMedications([]);
                       if (!protocolId || protocolId === "none") setTitle("");
                     }}
                   >
@@ -518,65 +526,67 @@ function ClinicalDocumentsPage() {
                 </div>
               </div>
 
-              <div className={styles.medicationsSection}>
-                <div className={styles.medicationsBar}>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={addMedication}
-                  >
-                    <Plus className="h-4 w-4" />
-                    Adicionar medicamento
-                  </Button>
-                </div>
-
-                {medications.length > 0 && (
-                  <div className={styles.medicationsList}>
-                    {medications.map((med, idx) => (
-                      <div key={med.id} className={styles.medicationRow}>
-                        <div className={styles.field}>
-                          <Label htmlFor={`med-name-${med.id}`}>Nome</Label>
-                          <Input
-                            id={`med-name-${med.id}`}
-                            placeholder="Ex.: Dipirona 500mg"
-                            value={med.name}
-                            onChange={(e) => updateMedication(med.id, "name", e.target.value)}
-                          />
-                        </div>
-                        <div className={styles.field}>
-                          <Label htmlFor={`med-dosage-${med.id}`}>Dosagem</Label>
-                          <Input
-                            id={`med-dosage-${med.id}`}
-                            placeholder="Ex.: 1 comp. 6/6h"
-                            value={med.dosage}
-                            onChange={(e) => updateMedication(med.id, "dosage", e.target.value)}
-                          />
-                        </div>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          aria-label={`Remover medicamento ${idx + 1}`}
-                          className={styles.removeMedBtn}
-                          onClick={() => removeMedication(med.id)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                        <div className={styles.medicationPeriodField}>
-                          <Label htmlFor={`med-period-${med.id}`}>Período</Label>
-                          <Input
-                            id={`med-period-${med.id}`}
-                            placeholder="Ex.: Por 5 dias"
-                            value={med.period}
-                            onChange={(e) => updateMedication(med.id, "period", e.target.value)}
-                          />
-                        </div>
-                      </div>
-                    ))}
+              {docType === "receituario" && (
+                <div className={styles.medicationsSection}>
+                  <div className={styles.medicationsBar}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={addMedication}
+                    >
+                      <Plus className="h-4 w-4" />
+                      Adicionar medicamento
+                    </Button>
                   </div>
-                )}
-              </div>
+
+                  {medications.length > 0 && (
+                    <div className={styles.medicationsList}>
+                      {medications.map((med, idx) => (
+                        <div key={med.id} className={styles.medicationRow}>
+                          <div className={styles.field}>
+                            <Label htmlFor={`med-name-${med.id}`}>Nome</Label>
+                            <Input
+                              id={`med-name-${med.id}`}
+                              placeholder="Ex.: Dipirona 500mg"
+                              value={med.name}
+                              onChange={(e) => updateMedication(med.id, "name", e.target.value)}
+                            />
+                          </div>
+                          <div className={styles.field}>
+                            <Label htmlFor={`med-dosage-${med.id}`}>Dosagem</Label>
+                            <Input
+                              id={`med-dosage-${med.id}`}
+                              placeholder="Ex.: 1 comp. 6/6h"
+                              value={med.dosage}
+                              onChange={(e) => updateMedication(med.id, "dosage", e.target.value)}
+                            />
+                          </div>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Remover medicamento ${idx + 1}`}
+                            className={styles.removeMedBtn}
+                            onClick={() => removeMedication(med.id)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                          <div className={styles.medicationPeriodField}>
+                            <Label htmlFor={`med-period-${med.id}`}>Período</Label>
+                            <Input
+                              id={`med-period-${med.id}`}
+                              placeholder="Ex.: Por 5 dias"
+                              value={med.period}
+                              onChange={(e) => updateMedication(med.id, "period", e.target.value)}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className={styles.field}>
                 <Label htmlFor="doc-content">Conteúdo / Prescrição</Label>
