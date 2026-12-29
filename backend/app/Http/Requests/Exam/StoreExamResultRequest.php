@@ -22,6 +22,10 @@ class StoreExamResultRequest extends FormRequest
                 $this->merge(['send_to_queue' => $parsed]);
             }
         }
+
+        if ($this->input('category') === 'Clínico' && trim((string) $this->input('title', '')) === '') {
+            $this->merge(['title' => 'Exame Clínico']);
+        }
     }
 
     /**

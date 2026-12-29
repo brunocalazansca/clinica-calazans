@@ -144,6 +144,7 @@ class ExamResultService
     {
         return match ($category) {
             'Laboratorial' => 'laboratorial',
+            'Clínico' => 'clinico',
             'Ultrassom', 'Ultrassonografia' => 'ultrassom',
             'Endoscopia' => 'endoscopia',
             'Colonoscopia' => 'colonoscopia',

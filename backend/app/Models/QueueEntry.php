@@ -13,6 +13,7 @@ class QueueEntry extends Model
 
     public const SERVICE_TYPES = [
         'consulta',
+        'clinico',
         'ultrassom',
         'endoscopia',
         'colonoscopia',

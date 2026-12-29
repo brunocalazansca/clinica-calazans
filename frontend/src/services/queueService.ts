@@ -3,6 +3,7 @@ import { clinicalDemoStore } from "./clinicalDemoStore";
 
 export type QueueServiceType =
   | "consulta"
+  | "clinico"
   | "ultrassom"
   | "endoscopia"
   | "colonoscopia"

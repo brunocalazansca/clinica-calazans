@@ -92,6 +92,7 @@ export const Route = createFileRoute("/queue")({
 
 const SERVICE_LABELS: Record<QueueServiceType, string> = {
   consulta: "Consulta",
+  clinico: "Clínico",
   ultrassom: "Ultrassom",
   endoscopia: "Endoscopia",
   colonoscopia: "Colonoscopia",
@@ -378,7 +379,20 @@ function QueuePage() {
       return;
     }
 
-    // 3. Linked exam that already has a report file attached -> finish directly
+    // 3. Linked exam without report file (e.g. Clínico) -> finish directly
+    if (entry.exam_result_id && !entry.exam_result?.has_file) {
+      statusMutation.mutate({
+        id: entry.id,
+        status: "finalizado",
+        successMessage:
+          entry.service_type === "clinico"
+            ? "Atendimento clínico finalizado com sucesso."
+            : 'Atendimento finalizado. O exame permanece em "Em análise" na aba Lançar Resultados.',
+      });
+      return;
+    }
+
+    // 4. Linked exam that already has a report file attached -> finish directly
     if (entry.exam_result_id) {
       statusMutation.mutate({
         id: entry.id,
@@ -389,7 +403,7 @@ function QueuePage() {
       return;
     }
 
-    // 4. Standard consultation without exam_result_id -> keep existing PIN flow unchanged
+    // 5. Standard consultation without exam_result_id -> keep existing PIN flow unchanged
     setPinAction({
       label: `Finalizar atendimento de ${entry.patient_name ?? "paciente"}`,
       run: () => statusMutation.mutate({ id: entry.id, status: "finalizado" }),

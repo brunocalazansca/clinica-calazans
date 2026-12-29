@@ -103,6 +103,9 @@ const employee: Field = {
   required: true,
 };
 
+export const CLINICAL_EXAM_FIXED_PRICE = 150;
+export const CLINICAL_EXAM_DEFAULT_TITLE = "Exame Clínico";
+
 export const fieldMap: Record<string, Field[]> = {
   pacientes: [
     {
@@ -211,7 +214,7 @@ export const fieldMap: Record<string, Field[]> = {
       key: "category",
       label: "Categoria",
       section: "Dados do laudo",
-      options: ["Laboratorial", "Ultrassonografia"],
+      options: ["Laboratorial", "Ultrassonografia", "Clínico"],
       required: true,
     },
     { key: "exam_date", label: "Data do exame", section: "Dados do laudo", type: "date", required: true },
@@ -734,10 +737,14 @@ export function RecordForm({
         if (!payload["category"]) {
           throw new Error("Selecione a categoria do exame.");
         }
-        if (selectedCatalogExams.length === 0) {
-          throw new Error("Selecione ao menos um exame na lista.");
+        if (payload["category"] === "Clínico") {
+          payload["title"] = CLINICAL_EXAM_DEFAULT_TITLE;
+        } else {
+          if (selectedCatalogExams.length === 0) {
+            throw new Error("Selecione ao menos um exame na lista.");
+          }
+          payload["title"] = selectedCatalogExams.join(" · ");
         }
-        payload["title"] = selectedCatalogExams.join(" · ");
         if (hasReportInHand) {
           if (!file) {
             throw new Error("Selecione o arquivo do laudo antes de salvar.");
@@ -773,13 +780,15 @@ export function RecordForm({
           if (sendToQueue) {
             const cat = String(payload["category"] ?? "Laboratorial");
             const mappedService: QueueServiceType =
-              cat === "Ultrassonografia" || cat === "Ultrassom"
-                ? "ultrassom"
-                : cat === "Endoscopia"
-                  ? "endoscopia"
-                  : cat === "Colonoscopia"
-                    ? "colonoscopia"
-                    : "laboratorial";
+              cat === "Clínico"
+                ? "clinico"
+                : cat === "Ultrassonografia" || cat === "Ultrassom"
+                  ? "ultrassom"
+                  : cat === "Endoscopia"
+                    ? "endoscopia"
+                    : cat === "Colonoscopia"
+                      ? "colonoscopia"
+                      : "laboratorial";
             const pat = data.rows.patients.find((p) => p.id === String(payload["patient_id"] ?? ""));
             const doc = data.rows.doctors.find((d) => d.id === String(payload["doctor_id"] ?? ""));
             clinicalDemoStore.queue.unshift({
@@ -1231,6 +1240,11 @@ export function RecordForm({
                                   if (slug === "resultados" && f.key === "category") {
                                     setSelectedCatalogExams([]);
                                     setCatalogSearch("");
+                                    if (v === "Clínico") {
+                                      setHasReportInHand(false);
+                                      setFile(null);
+                                      setSendToQueue(true);
+                                    }
                                   }
                                 }}
                                 required={f.required ?? false}
@@ -1308,7 +1322,25 @@ export function RecordForm({
                   {slug === "resultados" &&
                     !record &&
                     group.title === "Dados do laudo" &&
-                    selectedExamCategory && (
+                    selectedExamCategory &&
+                    (selectedExamCategory === "Clínico" ? (
+                      <div className={styles.catalogChecklistBox}>
+                        <div className={styles.catalogChecklistHead}>
+                          <span className={styles.catalogChecklistTitle}>
+                            {CLINICAL_EXAM_DEFAULT_TITLE}
+                          </span>
+                          <span className={styles.catalogChecklistCount}>Preço único</span>
+                        </div>
+                        <p className={styles.catalogChecklistEmpty}>
+                          Categoria clínica com valor fixo. Ao cadastrar, o paciente entra
+                          automaticamente na Fila de Atendimento.
+                        </p>
+                        <div className={styles.catalogTotalBar}>
+                          <span>Valor único</span>
+                          <strong>{money(CLINICAL_EXAM_FIXED_PRICE)}</strong>
+                        </div>
+                      </div>
+                    ) : (
                       <div className={styles.catalogChecklistBox}>
                         <div className={styles.catalogChecklistHead}>
                           <span className={styles.catalogChecklistTitle}>
@@ -1391,7 +1423,7 @@ export function RecordForm({
                           </div>
                         )}
                       </div>
-                    )}
+                    ))}
                   {slug === "financeiro" && group.title === "Vínculo" && (
                     <div className={styles.catalogChecklistBox}>
                       <div className={styles.catalogChecklistHead}>

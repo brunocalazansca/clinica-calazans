@@ -1171,11 +1171,7 @@ export function ClinicModule({
                     <Choice
                       label="Categoria"
                       value={filters.category ?? ""}
-                      options={
-                        slug === "financeiro"
-                          ? ["Laboratorial", "Clínico", "Ultrassonografia"]
-                          : ["Laboratorial", "Ultrassonografia"]
-                      }
+                      options={["Laboratorial", "Clínico", "Ultrassonografia"]}
                       onChange={(v) => onFilter({ category: v, page: 1 })}
                     />
                   )}

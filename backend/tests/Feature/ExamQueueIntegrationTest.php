@@ -56,6 +56,7 @@ class ExamQueueIntegrationTest extends TestCase
 
         $mappings = [
             ['category' => 'Laboratorial', 'title' => 'Hemograma Completo', 'expected_service' => 'laboratorial', 'priority' => 'normal'],
+            ['category' => 'Clínico', 'title' => 'Exame Clínico', 'expected_service' => 'clinico', 'priority' => 'normal'],
             ['category' => 'Ultrassonografia', 'title' => 'USG Abdominal Total', 'expected_service' => 'ultrassom', 'priority' => 'prioritario'],
             ['category' => 'Ultrassom', 'title' => 'USG Tireoide', 'expected_service' => 'ultrassom', 'priority' => 'urgente'],
             ['category' => 'Endoscopia', 'title' => 'Endoscopia Digestiva Alta', 'expected_service' => 'endoscopia', 'priority' => 'normal'],
@@ -85,9 +86,9 @@ class ExamQueueIntegrationTest extends TestCase
             $this->assertSame($queueEntry->id, $res->json('data.queue_entry_id'));
         }
 
-        // Queue API must expose all 5 entries (cache invalidated) with lightweight exam_result summary
+        // Queue API must expose all 6 entries (cache invalidated) with lightweight exam_result summary
         $queueResponse = $this->getJson('/api/queue')->assertOk();
-        $queueResponse->assertJsonCount(5, 'data');
+        $queueResponse->assertJsonCount(6, 'data');
         $first = $queueResponse->json('data.0');
         $this->assertSame('urgente', $first['priority']);
         $this->assertNotNull($first['exam_result_id']);
@@ -95,6 +96,46 @@ class ExamQueueIntegrationTest extends TestCase
         $this->assertSame('Ultrassom', $first['exam_result']['category']);
         $this->assertSame('Em análise', $first['exam_result']['status']);
         $this->assertFalse($first['exam_result']['has_file']);
+    }
+
+    public function test_clinical_exam_defaults_title_and_automatically_enters_queue(): void
+    {
+        Storage::fake(ExamResultService::DISK);
+
+        $recepcao = $this->createUserWithRole('recepcao');
+        $patient = Patient::create([
+            'full_name' => 'Marcos Oliveira',
+            'cpf' => '222.333.444-55',
+        ]);
+        $doctor = Doctor::create([
+            'full_name' => 'Dr. Henrique Silva',
+            'crm' => 'CRM-DF 88112',
+            'specialty' => 'Clínica Médica',
+            'active' => true,
+        ]);
+
+        Sanctum::actingAs($recepcao);
+
+        $res = $this->postJson('/api/exams', [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'category' => 'Clínico',
+        ])->assertCreated()
+            ->assertJsonPath('data.category', 'Clínico')
+            ->assertJsonPath('data.title', 'Exame Clínico')
+            ->assertJsonPath('data.status', 'Em análise');
+
+        $queueId = (string) $res->json('data.queue_entry_id');
+        $this->assertNotEmpty($queueId);
+
+        $this->getJson('/api/queue')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $queueId)
+            ->assertJsonPath('data.0.service_type', 'clinico')
+            ->assertJsonPath('data.0.status', 'aguardando')
+            ->assertJsonPath('data.0.exam_result.category', 'Clínico')
+            ->assertJsonPath('data.0.exam_result.title', 'Exame Clínico');
     }
 
     public function test_exam_created_with_send_to_queue_false_or_with_file_by_default_does_not_create_queue_entry(): void
