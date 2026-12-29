@@ -5,6 +5,7 @@ import {
   CLINIC_IDENTITY,
   PRESCRIPTION_COPIES,
   composeStructuredCertificateText,
+  formatDoctorCrm,
   numberToPortugueseWords,
   resolveDocumentTemplate,
   resolvePrescriptionCopies,
@@ -18,6 +19,20 @@ function getPageText(doc: { internal: { pages: unknown[] } }, pageNumber: number
 }
 
 describe("Utilitários de documentos clínicos em papel timbrado", () => {
+  it("padroniza o CRM nos documentos emitidos no formato CRM-UF NÚMERO (ex.: CRM-GO 12345)", () => {
+    expect(formatDoctorCrm("CRM-GO 12345")).toBe("CRM-GO 12345");
+    expect(formatDoctorCrm("CRM - GO 12345")).toBe("CRM-GO 12345");
+    expect(formatDoctorCrm("CRM: GO 12345")).toBe("CRM-GO 12345");
+    expect(formatDoctorCrm("CRM/GO 12345")).toBe("CRM-GO 12345");
+    expect(formatDoctorCrm("12345-GO")).toBe("CRM-GO 12345");
+    expect(formatDoctorCrm("GO 12345")).toBe("CRM-GO 12345");
+    expect(formatDoctorCrm("12345")).toBe("CRM-GO 12345");
+    expect(formatDoctorCrm("CRM 12345")).toBe("CRM-GO 12345");
+    expect(formatDoctorCrm("CRM-DF 44556")).toBe("CRM-DF 44556");
+    expect(formatDoctorCrm("")).toBe("");
+    expect(formatDoctorCrm(null)).toBe("");
+  });
+
   it("converte dias de repouso para extenso em português", () => {
     expect(numberToPortugueseWords(1)).toBe("um");
     expect(numberToPortugueseWords(3)).toBe("três");

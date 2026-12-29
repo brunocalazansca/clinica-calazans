@@ -153,7 +153,7 @@ export const fieldMap: Record<string, Field[]> = {
       key: "crm",
       label: "CRM",
       section: "Dados do profissional",
-      placeholder: "CRM-DF 12345",
+      placeholder: "CRM-GO 12345",
       required: true,
     },
     {

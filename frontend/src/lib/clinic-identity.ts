@@ -113,13 +113,43 @@ export function resolvePrescriptionCopies(
   return isPrescriptionType(type) ? PRESCRIPTION_COPIES : [];
 }
 
-export function formatDoctorCrm(crm?: string | null): string {
+export function formatDoctorCrm(crm?: string | null, defaultUf = "GO"): string {
   const raw = String(crm ?? "").trim();
   if (!raw) return "";
-  if (/^crm\s*[-:]/i.test(raw)) {
-    return raw.replace(/^crm\s*:\s*/i, "CRM - ");
+
+  const cleaned = raw.replace(/\s+/g, " ");
+
+  // "CRM-GO 12345", "CRM/GO 12345", "CRM: GO 12345", "CRM - GO 12345", "CRM GO 12345"
+  const prefixUfFirst = /^crm\s*[-:/\s]*([a-z]{2})\s*[-:/\s]*(\d[\d.]*)$/i.exec(cleaned);
+  if (prefixUfFirst) {
+    return `CRM-${prefixUfFirst[1]!.toUpperCase()} ${prefixUfFirst[2]}`;
   }
-  return `CRM - ${raw}`;
+
+  // "CRM 12345-GO", "CRM-12345/GO", "CRM: 12345 GO"
+  const prefixNumFirst = /^crm\s*[-:/\s]*(\d[\d.]*)\s*[-:/\s]+([a-z]{2})$/i.exec(cleaned);
+  if (prefixNumFirst) {
+    return `CRM-${prefixNumFirst[2]!.toUpperCase()} ${prefixNumFirst[1]}`;
+  }
+
+  // "12345-GO", "12345/GO", "12345 GO"
+  const numThenUf = /^(\d[\d.]*)\s*[-:/\s]+([a-z]{2})$/i.exec(cleaned);
+  if (numThenUf) {
+    return `CRM-${numThenUf[2]!.toUpperCase()} ${numThenUf[1]}`;
+  }
+
+  // "GO 12345", "GO-12345", "GO/12345"
+  const ufThenNum = /^([a-z]{2})\s*[-:/\s]*(\d[\d.]*)$/i.exec(cleaned);
+  if (ufThenNum) {
+    return `CRM-${ufThenNum[1]!.toUpperCase()} ${ufThenNum[2]}`;
+  }
+
+  // "12345" or "CRM 12345" or "CRM-12345" (number without UF -> default UF)
+  const numOnly = /^(?:crm\s*[-:/\s]*)?(\d[\d.]*)$/i.exec(cleaned);
+  if (numOnly) {
+    return `CRM-${defaultUf.toUpperCase()} ${numOnly[1]}`;
+  }
+
+  return cleaned;
 }
 
 export function getTodayIsoDate(): string {

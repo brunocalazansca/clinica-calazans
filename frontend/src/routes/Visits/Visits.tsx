@@ -45,6 +45,7 @@ import { getExamFileUrl } from "@/lib/api";
 import { clinicHead } from "@/lib/clinic-head";
 import { today } from "@/lib/clinic";
 import { formatDateBr } from "@/lib/date";
+import { formatDoctorCrm } from "@/lib/clinic-identity";
 import { clinicalDocumentPdf, clinicalVisitPdf } from "@/lib/clinic-pdf";
 import {
   enforceModuleAccess,
@@ -657,7 +658,7 @@ function VisitsPage() {
                       <div className={styles.readOnlyField}>
                         <span className={styles.readOnlyLabel}>CRM</span>
                         <strong className={styles.readOnlyValue}>
-                          {viewingVisit.doctor_crm ?? "—"}
+                          {formatDoctorCrm(viewingVisit.doctor_crm) || "—"}
                         </strong>
                       </div>
                     </div>

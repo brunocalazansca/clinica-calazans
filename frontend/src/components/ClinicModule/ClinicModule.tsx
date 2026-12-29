@@ -1889,7 +1889,6 @@ function buildColumns(
     case "medicos":
       return [
         { key: "full_name", label: "Médico", render: (r) => <Person name={r["full_name"]} /> },
-        { key: "crm", label: "CRM", render: (r) => String(r["crm"] ?? "—") },
         { key: "specialty", label: "Especialidade", render: (r) => String(r["specialty"] ?? "—") },
         {
           key: "active",

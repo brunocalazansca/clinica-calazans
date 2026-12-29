@@ -59,6 +59,7 @@ import {
   PRESCRIPTION_COPIES,
   composeStructuredCertificateText,
   DOC_TYPE_LABELS,
+  formatDoctorCrm,
   getCurrentTimeHHMM,
   getTodayIsoDate,
   isPrescriptionType,
@@ -727,7 +728,7 @@ function ClinicalDocumentsPage() {
     {
       key: "doctor",
       label: "Médico",
-      render: (r) => `${r.doctor_name ?? "—"}${r.doctor_crm ? ` (${r.doctor_crm})` : ""}`,
+      render: (r) => r.doctor_name ?? "—",
     },
     {
       key: "issued_at",
@@ -897,7 +898,8 @@ function ClinicalDocumentsPage() {
                       <SelectContent>
                         {doctors.map((d) => (
                           <SelectItem key={d.id} value={d.id}>
-                            {String(d["full_name"])} · {String(d["crm"])}
+                            {String(d["full_name"])}
+                            {d["crm"] ? ` · ${formatDoctorCrm(String(d["crm"]))}` : ""}
                           </SelectItem>
                         ))}
                       </SelectContent>
