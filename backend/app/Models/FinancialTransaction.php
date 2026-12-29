@@ -19,6 +19,7 @@ class FinancialTransaction extends Model
         'patient_id',
         'exam_catalog_id',
         'medication_movement_id',
+        'exam_result_id',
         'item_label',
         'financial_category',
         'payment_method',
@@ -52,6 +53,11 @@ class FinancialTransaction extends Model
     public function medicationMovement(): BelongsTo
     {
         return $this->belongsTo(MedicationMovement::class);
+    }
+
+    public function examResult(): BelongsTo
+    {
+        return $this->belongsTo(ExamResult::class, 'exam_result_id');
     }
 
     public function recorder(): BelongsTo

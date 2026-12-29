@@ -560,7 +560,9 @@ export function RecordForm({
   const [hasReportInHand, setHasReportInHand] = useState(false);
   const [sendToQueue, setSendToQueue] = useState(true);
   const [queuePriority, setQueuePriority] = useState<QueuePriority>("normal");
-  const [selectedCatalogExams, setSelectedCatalogExams] = useState<string[]>([]);
+  const [registerInCash, setRegisterInCash] = useState(true);
+  const [examPaymentMethod, setExamPaymentMethod] = useState<"Dinheiro" | "Cartão">("Dinheiro");
+  const [selectedCatalogExamIds, setSelectedCatalogExamIds] = useState<string[]>([]);
   const [selectedFinanceCatalogIds, setSelectedFinanceCatalogIds] = useState<string[]>([]);
   const [catalogSearch, setCatalogSearch] = useState("");
   const [confirmCashClose, setConfirmCashClose] = useState(false);
@@ -631,7 +633,9 @@ export function RecordForm({
     setHasReportInHand(false);
     setSendToQueue(true);
     setQueuePriority("normal");
-    setSelectedCatalogExams([]);
+    setRegisterInCash(true);
+    setExamPaymentMethod("Dinheiro");
+    setSelectedCatalogExamIds([]);
     setSelectedFinanceCatalogIds(
       slug === "financeiro" && record?.["exam_catalog_id"]
         ? [String(record["exam_catalog_id"])]
@@ -675,7 +679,7 @@ export function RecordForm({
     mutationFn: async () => {
       const module = modules.find((m) => m.slug === slug);
       if (!module) throw new Error("Módulo não encontrado.");
-      const payload = Object.fromEntries(
+      const payload: Record<string, string | number | boolean | string[] | null> = Object.fromEntries(
         fields.map((f) => [
           f.key,
           values[f.key] === "" || values[f.key] === "none" ? null : (values[f.key] ?? null),
@@ -740,10 +744,14 @@ export function RecordForm({
         if (payload["category"] === "Clínico") {
           payload["title"] = CLINICAL_EXAM_DEFAULT_TITLE;
         } else {
-          if (selectedCatalogExams.length === 0) {
+          if (selectedCatalogExamIds.length === 0) {
             throw new Error("Selecione ao menos um exame na lista.");
           }
-          payload["title"] = selectedCatalogExams.join(" · ");
+          payload["title"] = selectedExamCatalogRows
+            .map((item) => String(item["name"] ?? ""))
+            .filter(Boolean)
+            .join(" · ");
+          payload["exam_catalog_ids"] = [...selectedCatalogExamIds];
         }
         if (hasReportInHand) {
           if (!file) {
@@ -757,6 +765,11 @@ export function RecordForm({
         if (sendToQueue) {
           payload["queue_priority"] = queuePriority;
         }
+        payload["register_in_cash"] = registerInCash;
+        if (registerInCash) {
+          payload["payment_method"] = examPaymentMethod;
+          payload["transaction_date"] = today();
+        }
       }
       if (slug === "resultados" && record && !String(payload["title"] ?? "").trim()) {
         throw new Error("Informe o nome do exame.");
@@ -765,17 +778,76 @@ export function RecordForm({
       if (data.demo) {
         const row = { ...payload, id: record?.id ?? crypto.randomUUID() } as Row;
         let demoCreds: { username: string; password: string } | undefined;
+        let demoCreatedFinancialTransactions: Row[] = [];
         if (slug === "pacientes" && !record) {
           demoCreds = generateDemoPatientCredentials(String(payload["full_name"] ?? "Paciente"));
           row["username"] = demoCreds.username;
         }
         if (slug === "resultados" && !record) {
+          const txDate = today();
+          if (
+            registerInCash &&
+            data.rows.cash_closings.some((c) => c["closing_date"] === txDate)
+          ) {
+            throw new Error("Caixa já fechado para esta data.");
+          }
+
           const uploadFile = hasReportInHand ? file : null;
           row["status"] = uploadFile ? "Disponível" : "Em análise";
           row["has_file"] = Boolean(uploadFile);
           row["file_name"] = uploadFile ? uploadFile.name : null;
           row["file_path"] = uploadFile ? `demo/${uploadFile.name}` : null;
           if (uploadFile) row["released_at"] = new Date().toISOString();
+
+          if (registerInCash) {
+            if (payload["category"] === "Clínico" && selectedExamCatalogRows.length === 0) {
+              demoCreatedFinancialTransactions = [
+                {
+                  id: crypto.randomUUID(),
+                  patient_id: String(payload["patient_id"] ?? ""),
+                  exam_catalog_id: null,
+                  exam_result_id: row.id,
+                  procedure_name: CLINICAL_EXAM_DEFAULT_TITLE,
+                  item_label: CLINICAL_EXAM_DEFAULT_TITLE,
+                  financial_category: "Clínico",
+                  payment_method: examPaymentMethod,
+                  amount: CLINICAL_EXAM_FIXED_PRICE,
+                  transaction_date: txDate,
+                  notes: payload["notes"]
+                    ? `Lançamento automático de exame: ${String(payload["notes"])}`
+                    : "Lançamento automático via cadastro de exames",
+                },
+              ];
+            } else {
+              demoCreatedFinancialTransactions = selectedExamCatalogRows.map((c) => ({
+                id: crypto.randomUUID(),
+                patient_id: String(payload["patient_id"] ?? ""),
+                exam_catalog_id: c.id,
+                exam_result_id: row.id,
+                procedure_name: String(c["name"] ?? "Exame"),
+                financial_category: String(c["financial_category"] ?? "Laboratorial"),
+                payment_method: examPaymentMethod,
+                amount: effectiveCatalogPrice(c, examPaymentMethod, selectedExamCatalogRows.length),
+                transaction_date: txDate,
+                notes: payload["notes"]
+                  ? `Lançamento automático de exame: ${String(payload["notes"])}`
+                  : "Lançamento automático via cadastro de exames",
+              }));
+            }
+
+            row["registered_in_cash"] = true;
+            row["payment_method"] = examPaymentMethod;
+            row["financial_total"] = demoCreatedFinancialTransactions.reduce(
+              (sum, tx) => sum + Number(tx["amount"] ?? 0),
+              0,
+            );
+            row["transaction_date"] = txDate;
+          } else {
+            row["registered_in_cash"] = false;
+            row["payment_method"] = null;
+            row["financial_total"] = 0;
+            row["transaction_date"] = null;
+          }
 
           if (sendToQueue) {
             const cat = String(payload["category"] ?? "Laboratorial");
@@ -891,6 +963,14 @@ export function RecordForm({
                   [module.table]: record
                     ? old.rows[module.table].map((r) => (r.id === record.id ? row : r))
                     : [row, ...old.rows[module.table]],
+                  ...(demoCreatedFinancialTransactions.length > 0
+                    ? {
+                        financial_transactions: [
+                          ...demoCreatedFinancialTransactions,
+                          ...old.rows.financial_transactions,
+                        ],
+                      }
+                    : {}),
                 },
               }
             : old,
@@ -944,13 +1024,22 @@ export function RecordForm({
           void query.invalidateQueries({ queryKey: ["clinic"] });
         }
       }
-      toast.success(
-        data.demo
-          ? "Registro atualizado na visualização."
-          : slug === "caixa"
-            ? "Fechamento de caixa concluído com sucesso."
-            : slug === "resultados" && !record && sendToQueue
+      const paymentLabel = examPaymentMethod === "Dinheiro" ? "Dinheiro ou PIX" : "Cartão";
+      const examSuccessToast =
+        registerInCash && sendToQueue
+          ? `Exame cadastrado, lançado no caixa em ${paymentLabel} e enviado para a Fila de Atendimento.`
+          : registerInCash
+            ? `Exame cadastrado e lançado no caixa em ${paymentLabel}.`
+            : sendToQueue
               ? "Exame cadastrado e paciente enviado para a Fila de Atendimento."
+              : "Exame cadastrado com sucesso.";
+      toast.success(
+        slug === "caixa"
+          ? "Fechamento de caixa concluído com sucesso."
+          : slug === "resultados" && !record
+            ? examSuccessToast
+            : data.demo
+              ? "Registro atualizado na visualização."
               : "Registro salvo com sucesso.",
       );
       if (slug === "pacientes" && !record && saved?.portalCredentials) {
@@ -969,6 +1058,9 @@ export function RecordForm({
         const savedPatientId = String(saved.row["patient_id"] ?? values["patient_id"] ?? "");
         const savedDoctorId = String(saved.row["doctor_id"] ?? values["doctor_id"] ?? "");
         const cachedPatient = data.rows.patients.find((p) => p.id === savedPatientId);
+        const selectedNames = selectedExamCatalogRows
+          .map((item) => String(item["name"] ?? ""))
+          .filter(Boolean);
         onExamCreated?.({
           patientName: String(
             saved.row["patient_name"] ??
@@ -989,7 +1081,7 @@ export function RecordForm({
             ? String(saved.row["patient_portal_password"])
             : null,
           examTitle: String(saved.row["title"] ?? values["title"] ?? "Exame"),
-          ...(selectedCatalogExams.length > 0 ? { examTitles: [...selectedCatalogExams] } : {}),
+          ...(selectedNames.length > 0 ? { examTitles: selectedNames } : {}),
           category: String(saved.row["category"] ?? values["category"] ?? "Laboratorial"),
           examDate: String(saved.row["exam_date"] ?? values["exam_date"] ?? today()),
           doctorName: saved.row["doctor_name"]
@@ -1045,13 +1137,24 @@ export function RecordForm({
     }
     return false;
   }).length;
-  const selectedExamCatalogRows = selectedCatalogExams
-    .map((name) => examCatalog.find((c) => String(c["name"] ?? "") === name))
+  const selectedExamCatalogRows = selectedCatalogExamIds
+    .map((id) => examCatalog.find((c) => c.id === id))
     .filter((row): row is Row => Boolean(row));
-  const selectedExamEstimatedTotal = selectedExamCatalogRows.reduce(
-    (sum, item) => sum + effectiveCatalogPrice(item, "Dinheiro", selectedCatalogExams.length),
-    0,
-  );
+  const selectedExamEstimatedTotal =
+    selectedExamCategory === "Clínico" && selectedExamCatalogRows.length === 0
+      ? CLINICAL_EXAM_FIXED_PRICE
+      : selectedExamCatalogRows.reduce(
+          (sum, item) =>
+            sum + effectiveCatalogPrice(item, examPaymentMethod, selectedExamCatalogRows.length),
+          0,
+        );
+  const hasExamBundleDiscount =
+    selectedExamCatalogRows.length >= 2 &&
+    selectedExamCatalogRows.some((item) => {
+      const single = effectiveCatalogPrice(item, examPaymentMethod, 1);
+      const bundle = effectiveCatalogPrice(item, examPaymentMethod, selectedExamCatalogRows.length);
+      return bundle < single;
+    });
 
   const activeFinanceCatalog = examCatalog.filter((c) => {
     if (c["active"] === false) return false;
@@ -1238,7 +1341,7 @@ export function RecordForm({
                                 onValueChange={(v) => {
                                   setValues({ ...values, [f.key]: v });
                                   if (slug === "resultados" && f.key === "category") {
-                                    setSelectedCatalogExams([]);
+                                    setSelectedCatalogExamIds([]);
                                     setCatalogSearch("");
                                     if (v === "Clínico") {
                                       setHasReportInHand(false);
@@ -1346,9 +1449,9 @@ export function RecordForm({
                           <span className={styles.catalogChecklistTitle}>
                             Exames de {selectedExamCategory} cadastrados
                           </span>
-                          {selectedCatalogExams.length > 0 && (
+                          {selectedCatalogExamIds.length > 0 && (
                             <span className={styles.catalogChecklistCount}>
-                              {selectedCatalogExams.length} selecionado(s)
+                              {selectedCatalogExamIds.length} selecionado(s)
                             </span>
                           )}
                         </div>
@@ -1378,11 +1481,11 @@ export function RecordForm({
                           <div className={styles.catalogChecklistGrid}>
                             {categoryCatalogExams.map((item) => {
                               const examName = String(item["name"] ?? "");
-                              const checked = selectedCatalogExams.includes(examName);
-                              const effectiveCount = Math.max(1, selectedCatalogExams.length);
+                              const checked = selectedCatalogExamIds.includes(item.id);
+                              const effectiveCount = Math.max(1, selectedCatalogExamIds.length);
                               const unitPrice = effectiveCatalogPrice(
                                 item,
-                                "Dinheiro",
+                                examPaymentMethod,
                                 effectiveCount,
                               );
                               return (
@@ -1398,10 +1501,10 @@ export function RecordForm({
                                     className={styles.catalogCheckInput}
                                     checked={checked}
                                     onChange={(e) => {
-                                      setSelectedCatalogExams((prev) =>
+                                      setSelectedCatalogExamIds((prev) =>
                                         e.target.checked
-                                          ? [...prev, examName]
-                                          : prev.filter((name) => name !== examName),
+                                          ? [...prev, item.id]
+                                          : prev.filter((id) => id !== item.id),
                                       );
                                     }}
                                   />
@@ -1412,12 +1515,14 @@ export function RecordForm({
                             })}
                           </div>
                         )}
-                        {selectedCatalogExams.length > 0 && (
+                        {selectedCatalogExamIds.length > 0 && (
                           <div className={styles.catalogTotalBar}>
                             <span>
-                              {selectedCatalogExams.length === 1
+                              {selectedCatalogExamIds.length === 1
                                 ? "1 exame (valor individual)"
-                                : `${selectedCatalogExams.length} exames (menor valor p/ 2+ exames)`}
+                                : hasExamBundleDiscount
+                                  ? `${selectedCatalogExamIds.length} exames · Preço de combo/pacote aplicado`
+                                  : `${selectedCatalogExamIds.length} exames selecionados`}
                             </span>
                             <strong>{money(selectedExamEstimatedTotal)}</strong>
                           </div>
@@ -1619,6 +1724,65 @@ export function RecordForm({
                         </SelectContent>
                       </Select>
                     </div>
+                  )}
+                </div>
+              )}
+
+              {slug === "resultados" && !record && (
+                <div className={styles.queueCard}>
+                  <div className={styles.queueSwitchRow}>
+                    <div className={styles.queueSwitchInfo}>
+                      <Label htmlFor="register-in-cash">
+                        Lançar automaticamente no caixa do dia
+                      </Label>
+                      <p className={styles.uploadHint}>
+                        {registerInCash
+                          ? "Registra o recebimento automaticamente no Financeiro usando os valores oficiais do catálogo."
+                          : "Use apenas para retorno, cortesia ou exame já lançado manualmente no financeiro."}
+                      </p>
+                    </div>
+                    <Switch
+                      id="register-in-cash"
+                      checked={registerInCash}
+                      onCheckedChange={setRegisterInCash}
+                    />
+                  </div>
+                  {registerInCash && (
+                    <>
+                      <div className={styles.queuePriorityRow}>
+                        <Label htmlFor="exam-payment-method" className={styles.queuePriorityLabel}>
+                          Forma de pagamento
+                        </Label>
+                        <Select
+                          value={examPaymentMethod}
+                          onValueChange={(v) => setExamPaymentMethod(v as "Dinheiro" | "Cartão")}
+                        >
+                          <SelectTrigger
+                            id="exam-payment-method"
+                            className={styles.queuePrioritySelect}
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Dinheiro">Dinheiro ou PIX</SelectItem>
+                            <SelectItem value="Cartão">Cartão</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      {(selectedExamCategory === "Clínico" || selectedExamCatalogRows.length > 0) && (
+                        <div className={styles.catalogTotalBar}>
+                          <span>
+                            {selectedExamCategory === "Clínico" &&
+                            selectedExamCatalogRows.length === 0
+                              ? `Preço único · ${examPaymentMethod === "Dinheiro" ? "Dinheiro ou PIX" : "Cartão"}`
+                              : hasExamBundleDiscount
+                                ? `${selectedExamCatalogRows.length} exames · Preço de combo/pacote · ${examPaymentMethod === "Dinheiro" ? "Dinheiro ou PIX" : "Cartão"}`
+                                : `${selectedExamCatalogRows.length} ${selectedExamCatalogRows.length === 1 ? "exame" : "exames"} · ${examPaymentMethod === "Dinheiro" ? "Dinheiro ou PIX" : "Cartão"}`}
+                          </span>
+                          <strong>{money(selectedExamEstimatedTotal)}</strong>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               )}

@@ -5,11 +5,14 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ExamResult extends Model
 {
     use HasUuids;
+
+    public const CLINICAL_FIXED_PRICE = 150.00;
 
     public const CATEGORIES = [
         'Laboratorial',
@@ -74,5 +77,10 @@ class ExamResult extends Model
     public function queueEntry(): HasOne
     {
         return $this->hasOne(QueueEntry::class, 'exam_result_id');
+    }
+
+    public function financialTransactions(): HasMany
+    {
+        return $this->hasMany(FinancialTransaction::class, 'exam_result_id');
     }
 }

@@ -15,6 +15,11 @@ class ExamResultResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $isStaff = (bool) $request->user()?->isStaff();
+        $transactions = $isStaff && $this->relationLoaded('financialTransactions')
+            ? $this->financialTransactions
+            : null;
+
         return [
             'id' => $this->id,
             'patient_id' => $this->patient_id,
@@ -23,7 +28,7 @@ class ExamResultResource extends JsonResource
             'patient_username' => $this->whenLoaded('patient', fn () => $this->patient?->user?->username),
             'patient_portal_password' => $this->whenLoaded(
                 'patient',
-                fn () => $request->user()?->isStaff() ? $this->patient?->decryptedPortalPassword() : null,
+                fn () => $isStaff ? $this->patient?->decryptedPortalPassword() : null,
             ),
             'doctor_id' => $this->doctor_id,
             'doctor_name' => $this->whenLoaded('doctor', fn () => $this->doctor?->full_name),
@@ -41,6 +46,22 @@ class ExamResultResource extends JsonResource
             'viewed_at' => $this->viewed_at?->toIso8601String(),
             'downloaded_at' => $this->downloaded_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
+            'registered_in_cash' => $this->when($isStaff && $transactions !== null, fn () => $transactions->isNotEmpty()),
+            'payment_method' => $this->when($isStaff && $transactions !== null, fn () => $transactions->first()?->payment_method),
+            'financial_total' => $this->when($isStaff && $transactions !== null, fn () => round((float) $transactions->sum('amount'), 2)),
+            'transaction_date' => $this->when($isStaff && $transactions !== null, fn () => $transactions->first()?->transaction_date?->toDateString()),
+            'financial_transactions' => $this->when(
+                $isStaff && $transactions !== null,
+                fn () => $transactions->map(fn ($tx): array => [
+                    'id' => $tx->id,
+                    'exam_catalog_id' => $tx->exam_catalog_id,
+                    'procedure_name' => $tx->examCatalog?->name ?? $tx->item_label,
+                    'financial_category' => $tx->financial_category,
+                    'payment_method' => $tx->payment_method,
+                    'amount' => (float) $tx->amount,
+                    'transaction_date' => $tx->transaction_date?->toDateString(),
+                ])->values()->all(),
+            ),
         ];
     }
 }

@@ -50,13 +50,20 @@ export async function cashPdf(closing: Row, transactions: Row[], demo: boolean) 
     autoTable(doc, {
       startY: y,
       head: [[category, "Paciente", "Procedimento", "Pagamento", "Valor"]],
-      body: items.map((r) => [
-        category,
-        String(r["patient_name"] ?? "—"),
-        String(r["procedure_name"] ?? "—"),
-        r["payment_method"] === "Dinheiro" ? "Dinheiro ou PIX" : String(r["payment_method"]),
-        money(r["amount"]),
-      ]),
+      body: items.map((r) => {
+        const originTag = r["exam_result_id"]
+          ? " [Exame]"
+          : r["medication_movement_id"]
+            ? " [Medicamento]"
+            : "";
+        return [
+          category,
+          String(r["patient_name"] ?? "—"),
+          `${String(r["procedure_name"] ?? "—")}${originTag}`,
+          r["payment_method"] === "Dinheiro" ? "Dinheiro ou PIX" : String(r["payment_method"]),
+          money(r["amount"]),
+        ];
+      }),
       styles: { fontSize: 8 },
       headStyles: { fillColor: [10, 47, 63], textColor: [242, 246, 248] },
       margin: { bottom: 18 },

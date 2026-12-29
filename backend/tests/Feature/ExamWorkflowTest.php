@@ -69,6 +69,7 @@ class ExamWorkflowTest extends TestCase
             'exam_date' => '2026-12-26',
             'status' => 'Disponível',
             'notes' => 'Jejum de 8h realizado',
+            'register_in_cash' => false,
         ])->assertCreated();
 
         $examId = (string) $created->json('data.id');
@@ -85,6 +86,7 @@ class ExamWorkflowTest extends TestCase
             'category' => 'Laboratorial',
             'title' => 'Hemograma Completo',
             'exam_date' => '2026-12-26',
+            'register_in_cash' => false,
         ])->assertCreated()->assertJsonPath('data.status', 'Em análise');
 
         // 2. Filter pending exams by status + patient_id
@@ -169,6 +171,7 @@ class ExamWorkflowTest extends TestCase
             'category' => 'Laboratorial',
             'title' => 'Glicemia de Jejum',
             'exam_date' => '2026-12-26',
+            'register_in_cash' => false,
             'file' => UploadedFile::fake()->create('glicemia.pdf', 80, 'application/pdf'),
         ], ['Accept' => 'application/json']);
 

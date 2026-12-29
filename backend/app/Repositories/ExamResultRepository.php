@@ -18,11 +18,18 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
 
     protected function applyFilters(Builder $query, array $filters): Builder
     {
-        $query->with([
+        $with = [
             'patient:id,user_id,full_name,cpf,portal_password_encrypted',
             'patient.user:id,username',
             'doctor:id,full_name',
-        ]);
+        ];
+
+        if (! empty($filters['include_financial'])) {
+            $with[] = 'financialTransactions:id,exam_result_id,exam_catalog_id,item_label,financial_category,payment_method,amount,transaction_date';
+            $with[] = 'financialTransactions.examCatalog:id,name';
+        }
+
+        $query->with($with);
 
         if (! empty($filters['patient_id'])) {
             $query->where('patient_id', $filters['patient_id']);

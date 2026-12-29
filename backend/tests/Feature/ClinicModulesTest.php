@@ -91,6 +91,7 @@ class ClinicModulesTest extends TestCase
             'title' => 'Ultrassom Abdominal',
             'exam_date' => '2026-12-24',
             'status' => 'Em análise',
+            'register_in_cash' => false,
             'file' => UploadedFile::fake()->create('laudo.pdf', 120, 'application/pdf'),
         ], ['Accept' => 'application/json']);
 

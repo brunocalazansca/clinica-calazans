@@ -579,7 +579,14 @@ export async function saveClinicRecord(params: {
   if (params.table === "exam_results" && params.file) {
     const formData = new FormData();
     for (const [k, v] of Object.entries(params.values)) {
-      if (v !== null && v !== undefined && v !== "") {
+      if (v === null || v === undefined || v === "") continue;
+      if (Array.isArray(v)) {
+        for (const item of v) {
+          if (item !== null && item !== undefined && item !== "") {
+            formData.append(`${k}[]`, String(item));
+          }
+        }
+      } else {
         formData.append(k, typeof v === "boolean" ? (v ? "1" : "0") : String(v));
       }
     }

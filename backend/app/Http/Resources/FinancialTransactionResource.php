@@ -31,6 +31,7 @@ class FinancialTransactionResource extends JsonResource
             'patient_name' => $patientName,
             'exam_catalog_id' => $this->exam_catalog_id,
             'medication_movement_id' => $this->medication_movement_id,
+            'exam_result_id' => $this->exam_result_id,
             'procedure_name' => $procedureName,
             'financial_category' => $this->financial_category,
             'payment_method' => $this->payment_method,

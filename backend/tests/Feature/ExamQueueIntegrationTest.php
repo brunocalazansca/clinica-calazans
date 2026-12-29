@@ -71,6 +71,7 @@ class ExamQueueIntegrationTest extends TestCase
                 'title' => $item['title'],
                 'send_to_queue' => true,
                 'queue_priority' => $item['priority'],
+                'register_in_cash' => false,
             ])->assertCreated();
 
             $examId = (string) $res->json('data.id');
@@ -163,6 +164,7 @@ class ExamQueueIntegrationTest extends TestCase
             'category' => 'Laboratorial',
             'title' => 'Glicemia Jejum',
             'send_to_queue' => false,
+            'register_in_cash' => false,
         ])->assertCreated()
             ->assertJsonPath('data.status', 'Em análise')
             ->assertJsonPath('data.queue_entry_id', null);
@@ -175,6 +177,7 @@ class ExamQueueIntegrationTest extends TestCase
             'doctor_id' => $doctor->id,
             'category' => 'Ultrassonografia',
             'title' => 'USG Pélvica',
+            'register_in_cash' => false,
             'file' => UploadedFile::fake()->create('laudo-pelvica.pdf', 120, 'application/pdf'),
         ], ['Accept' => 'application/json'])
             ->assertCreated()
@@ -213,6 +216,7 @@ class ExamQueueIntegrationTest extends TestCase
             'doctor_id' => $doctor->id,
             'category' => 'Ultrassonografia',
             'title' => 'Ultrassonografia Obstétrica',
+            'register_in_cash' => false,
         ])->assertCreated();
 
         $examId = (string) $examRes->json('data.id');
@@ -293,6 +297,7 @@ class ExamQueueIntegrationTest extends TestCase
             'category' => 'Ultrassonografia',
             'title' => 'USG Mama Bilateral',
             'send_to_queue' => true,
+            'register_in_cash' => false,
         ])->assertCreated();
 
         $examId = (string) $examRes->json('data.id');

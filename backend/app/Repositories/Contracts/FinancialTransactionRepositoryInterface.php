@@ -21,6 +21,11 @@ interface FinancialTransactionRepositoryInterface extends BaseRepositoryInterfac
     public function getBetweenDates(string $startDate, string $endDate): Collection;
 
     /**
+     * @return Collection<int, FinancialTransaction>
+     */
+    public function getByExamResultId(string $examResultId): Collection;
+
+    /**
      * Aggregates daily cash/card revenue and receipt count directly in SQL.
      *
      * @return array{cash: float, card: float, total: float, receipts_count: int}

@@ -65,6 +65,7 @@ class ClinicalWorkflowModulesTest extends TestCase
             'title' => 'Hemograma Completo',
             'send_to_queue' => true,
             'queue_priority' => 'normal',
+            'register_in_cash' => false,
         ])->assertCreated();
 
         $urgentExam = $this->postJson('/api/exams', [
@@ -74,6 +75,7 @@ class ClinicalWorkflowModulesTest extends TestCase
             'title' => 'Ultrassonografia Abdominal',
             'send_to_queue' => true,
             'queue_priority' => 'urgente',
+            'register_in_cash' => false,
         ])->assertCreated();
 
         $urgentQueueId = (string) $urgentExam->json('data.queue_entry_id');

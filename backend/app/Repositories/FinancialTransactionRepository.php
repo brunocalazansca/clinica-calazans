@@ -73,6 +73,14 @@ class FinancialTransactionRepository extends EloquentBaseRepository implements F
         return $query->orderBy('transaction_date')->get();
     }
 
+    public function getByExamResultId(string $examResultId): Collection
+    {
+        return $this->newQuery()
+            ->where('exam_result_id', $examResultId)
+            ->orderBy('created_at')
+            ->get();
+    }
+
     public function summarizeDaily(string $date): array
     {
         $query = $this->newQuery();

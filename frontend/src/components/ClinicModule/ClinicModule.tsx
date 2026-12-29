@@ -545,10 +545,35 @@ export function ClinicModule({
     setDeletingBusy(true);
     try {
       if (data.demo) {
-        query.setQueryData(["clinic"], {
-          ...data,
-          rows: { ...data.rows, [table]: data.rows[table].filter((r) => r.id !== deleting.id) },
-        });
+        if (table === "exam_results") {
+          const linked = data.rows.financial_transactions.filter(
+            (t) => t["exam_result_id"] === deleting.id,
+          );
+          if (
+            linked.some((t) =>
+              data.rows.cash_closings.some((c) => c["closing_date"] === t["transaction_date"]),
+            )
+          ) {
+            throw new Error(
+              "Não é possível excluir este exame pois o caixa da data do recebimento já foi fechado.",
+            );
+          }
+          query.setQueryData(["clinic"], {
+            ...data,
+            rows: {
+              ...data.rows,
+              exam_results: data.rows.exam_results.filter((r) => r.id !== deleting.id),
+              financial_transactions: data.rows.financial_transactions.filter(
+                (t) => t["exam_result_id"] !== deleting.id,
+              ),
+            },
+          });
+        } else {
+          query.setQueryData(["clinic"], {
+            ...data,
+            rows: { ...data.rows, [table]: data.rows[table].filter((r) => r.id !== deleting.id) },
+          });
+        }
       } else {
         await deleteClinicRecord({ table, id: deleting.id });
         refresh();
@@ -2028,9 +2053,17 @@ function buildColumns(
           render: (r) => (
             <div>
               <strong className={styles.cellStrong}>{String(r["procedure_name"] ?? "—")}</strong>
-              {!r["medication_movement_id"] && (
-                <small className={styles.cellSub}>{String(r["financial_category"])}</small>
-              )}
+              <div className={styles.procedureSubRow}>
+                {!r["medication_movement_id"] && (
+                  <small className={styles.cellSub}>{String(r["financial_category"])}</small>
+                )}
+                {Boolean(r["exam_result_id"]) && (
+                  <span className={styles.originBadge}>Exame</span>
+                )}
+                {Boolean(r["medication_movement_id"]) && (
+                  <span className={cn(styles.originBadge, styles.originBadgeMed)}>Medicamento</span>
+                )}
+              </div>
             </div>
           ),
         },
@@ -2332,17 +2365,37 @@ function buildDetailItems(
         { label: "Telefone / WhatsApp", value: String(row["phone"] ?? "—") },
         { label: "E-mail", value: String(row["email"] ?? "—") },
       ];
-    case "resultados":
+    case "resultados": {
+      const canSeeFinance = data.role === "admin" || data.role === "recepcao";
+      const hasCashEntry = Boolean(row["registered_in_cash"]);
+      const paymentLabel =
+        row["payment_method"] === "Dinheiro"
+          ? "Dinheiro ou PIX"
+          : row["payment_method"]
+            ? String(row["payment_method"])
+            : "—";
+
       return [
         { label: "Paciente", value: String(row["patient_name"] ?? "—") },
         { label: "Médico", value: String(row["doctor_name"] ?? "—") },
         { label: "Exame", value: `${String(row["title"])} (${String(row["category"])})` },
         { label: "Data do exame", value: String(row["exam_date"] ?? "—") },
         { label: "Status", value: <StatusBadge value={row["status"]} /> },
+        ...(canSeeFinance
+          ? [
+              {
+                label: "Caixa do dia",
+                value: hasCashEntry
+                  ? `Lançado (${paymentLabel} · ${money(row["financial_total"])})`
+                  : "Sem lançamento no caixa",
+              },
+            ]
+          : []),
         { label: "Liberado em", value: formatDateTime(row["released_at"]) },
         { label: "Visualizado pelo paciente", value: formatDateTime(row["viewed_at"]) },
         { label: "Observações", value: String(row["notes"] ?? "Sem observações") },
       ];
+    }
     case "caixa":
       return [
         { label: "Data do fechamento", value: String(row["closing_date"] ?? "—") },

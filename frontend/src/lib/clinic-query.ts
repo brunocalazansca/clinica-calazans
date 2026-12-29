@@ -127,6 +127,9 @@ export function invalidateClinicTable(queryClient: QueryClient, table: Table) {
       break;
     case "exam_results":
       void queryClient.invalidateQueries({ queryKey: ["exams"] });
+      void queryClient.invalidateQueries({ queryKey: ["finance"] });
+      void queryClient.invalidateQueries({ queryKey: ["records", "financial_transactions"] });
+      void queryClient.invalidateQueries({ queryKey: ["metrics", "finance"] });
       void queryClient.invalidateQueries({ queryKey: ["queue"] });
       void queryClient.invalidateQueries({ queryKey: ["clinical-queue"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });

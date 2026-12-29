@@ -23,7 +23,7 @@ class ExamResultController extends Controller
     public function index(Request $request): JsonResponse
     {
         return $this->cache->rememberApiResponse(
-            [DomainCache::DOMAIN_EXAMS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
+            [DomainCache::DOMAIN_EXAMS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS, DomainCache::DOMAIN_FINANCE],
             'exams.index',
             DomainCache::requestScope($request, ['q', 'date', 'category', 'status', 'patient_id'], $request->user()),
             function () use ($request): array {
@@ -49,7 +49,7 @@ class ExamResultController extends Controller
     public function show(Request $request, string $exam): JsonResponse
     {
         return $this->cache->rememberApiResponse(
-            [DomainCache::DOMAIN_EXAMS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
+            [DomainCache::DOMAIN_EXAMS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS, DomainCache::DOMAIN_FINANCE],
             'exams.show',
             [
                 'id' => $exam,

@@ -96,6 +96,8 @@ class CashClosingService
                 'items' => $items->map(fn (FinancialTransaction $t): array => [
                     'id' => $t->id,
                     'patient_name' => $t->patient?->full_name ?? ($t->medication_movement_id ? 'Não informado' : '—'),
+                    'exam_result_id' => $t->exam_result_id,
+                    'medication_movement_id' => $t->medication_movement_id,
                     'procedure_name' => $t->examCatalog?->name ?? $t->item_label ?? '—',
                     'financial_category' => $t->financial_category,
                     'payment_method' => $t->payment_method,
@@ -143,6 +145,8 @@ class CashClosingService
                 'patient_id' => $t->patient_id,
                 'patient_name' => $t->patient?->full_name ?? ($t->medication_movement_id ? 'Não informado' : '—'),
                 'exam_catalog_id' => $t->exam_catalog_id,
+                'exam_result_id' => $t->exam_result_id,
+                'medication_movement_id' => $t->medication_movement_id,
                 'procedure_name' => $t->examCatalog?->name ?? $t->item_label ?? '—',
                 'financial_category' => $t->financial_category,
                 'payment_method' => $t->payment_method,

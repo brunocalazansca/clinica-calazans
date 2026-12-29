@@ -262,6 +262,7 @@ class PatientCredentialsTest extends TestCase
             'category' => 'Laboratorial',
             'title' => 'Hemograma · Glicemia Jejum',
             'exam_date' => '2026-12-27',
+            'register_in_cash' => false,
         ])->assertCreated();
 
         $protocolUsername = (string) $examRes->json('data.patient_username');

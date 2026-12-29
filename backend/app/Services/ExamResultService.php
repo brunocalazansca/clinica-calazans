@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Models\ExamResult;
 use App\Models\QueueEntry;
 use App\Models\User;
+use App\Repositories\Contracts\CashClosingRepositoryInterface;
 use App\Repositories\Contracts\DoctorRepositoryInterface;
 use App\Repositories\Contracts\ExamResultRepositoryInterface;
+use App\Repositories\Contracts\FinancialTransactionRepositoryInterface;
 use App\Repositories\Contracts\PatientRepositoryInterface;
 use App\Repositories\Contracts\QueueEntryRepositoryInterface;
 use App\Support\DomainCache;
@@ -28,6 +30,9 @@ class ExamResultService
         private readonly DoctorRepositoryInterface $doctors,
         private readonly PatientCredentialService $patientCredentials,
         private readonly QueueEntryRepositoryInterface $queueEntries,
+        private readonly FinancialTransactionService $financialTransactionsService,
+        private readonly FinancialTransactionRepositoryInterface $financialTransactions,
+        private readonly CashClosingRepositoryInterface $cashClosings,
         private readonly DomainCache $cache,
     ) {}
 
@@ -43,12 +48,19 @@ class ExamResultService
             $filters['exclude_in_analysis'] = true;
         }
 
+        $filters['include_financial'] = $user->isStaff();
+
         return $this->examResults->paginate($filters, $perPage);
     }
 
     public function findForUser(User $user, string $id): ExamResult
     {
-        $exam = $this->examResults->findOrFail($id)->load(['patient.user', 'doctor']);
+        $relations = ['patient.user', 'doctor'];
+        if ($user->isStaff()) {
+            $relations[] = 'financialTransactions.examCatalog';
+        }
+
+        $exam = $this->examResults->findOrFail($id)->load($relations);
         $this->authorizeAccess($user, $exam);
 
         return $exam;
@@ -59,6 +71,7 @@ class ExamResultService
      */
     public function create(User $user, array $data, ?UploadedFile $file = null): ExamResult
     {
+        $tz = (string) config('app.timezone', 'America/Sao_Paulo');
         $uploadedPath = null;
         $sendToQueue = array_key_exists('send_to_queue', $data) && $data['send_to_queue'] !== null
             ? filter_var($data['send_to_queue'], FILTER_VALIDATE_BOOLEAN)
@@ -67,9 +80,43 @@ class ExamResultService
             ? (string) $data['queue_priority']
             : 'normal';
 
-        unset($data['send_to_queue'], $data['queue_priority']);
+        $registerInCash = array_key_exists('register_in_cash', $data) && $data['register_in_cash'] !== null
+            ? filter_var($data['register_in_cash'], FILTER_VALIDATE_BOOLEAN)
+            : true;
+        $paymentMethod = ! empty($data['payment_method'])
+            ? (string) $data['payment_method']
+            : 'Dinheiro';
+        $transactionDate = ! empty($data['transaction_date'])
+            ? (string) $data['transaction_date']
+            : now($tz)->toDateString();
 
-        $data['exam_date'] = ! empty($data['exam_date']) ? $data['exam_date'] : now()->toDateString();
+        $catalogIds = [];
+        if (! empty($data['exam_catalog_id']) && is_string($data['exam_catalog_id'])) {
+            $catalogIds[] = trim($data['exam_catalog_id']);
+        }
+        if (! empty($data['exam_catalog_ids']) && is_array($data['exam_catalog_ids'])) {
+            foreach ($data['exam_catalog_ids'] as $cid) {
+                if (is_string($cid) && trim($cid) !== '') {
+                    $catalogIds[] = trim($cid);
+                }
+            }
+        }
+        $catalogIds = array_values(array_unique($catalogIds));
+
+        // Never allow client-submitted financial overrides or non-column payload keys into exam_results
+        unset(
+            $data['send_to_queue'],
+            $data['queue_priority'],
+            $data['register_in_cash'],
+            $data['payment_method'],
+            $data['transaction_date'],
+            $data['exam_catalog_id'],
+            $data['exam_catalog_ids'],
+            $data['amount'],
+            $data['financial_category'],
+        );
+
+        $data['exam_date'] = ! empty($data['exam_date']) ? $data['exam_date'] : now($tz)->toDateString();
 
         if ($file !== null) {
             $extension = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'pdf');
@@ -102,7 +149,16 @@ class ExamResultService
         }
 
         try {
-            $created = DB::transaction(function () use ($data, $sendToQueue, $queuePriority, $user): ExamResult {
+            $created = DB::transaction(function () use (
+                $data,
+                $sendToQueue,
+                $queuePriority,
+                $registerInCash,
+                $paymentMethod,
+                $transactionDate,
+                $catalogIds,
+                $user,
+            ): ExamResult {
                 /** @var ExamResult $exam */
                 $exam = $this->examResults->create($data);
                 $patient = $this->patients->findOrFail((string) $exam->patient_id);
@@ -121,16 +177,54 @@ class ExamResultService
                     ]);
                 }
 
+                if ($registerInCash) {
+                    $txNotes = $exam->notes
+                        ? 'Lançamento automático de exame: '.$exam->notes
+                        : 'Lançamento automático via cadastro de exames';
+
+                    if ($catalogIds !== []) {
+                        $this->financialTransactionsService->createForCatalogItems(
+                            $user,
+                            (string) $exam->patient_id,
+                            $catalogIds,
+                            $paymentMethod,
+                            $transactionDate,
+                            $txNotes,
+                            (string) $exam->id,
+                        );
+                    } elseif ((string) $exam->category === 'Clínico') {
+                        $this->financialTransactionsService->createFixedClinicalForExam(
+                            $user,
+                            (string) $exam->patient_id,
+                            (string) $exam->id,
+                            $exam->title ?: 'Exame Clínico',
+                            $paymentMethod,
+                            $transactionDate,
+                            $txNotes,
+                        );
+                    } else {
+                        throw ValidationException::withMessages([
+                            'exam_catalog_ids' => ['Selecione ao menos um exame ativo do catálogo para lançamento no caixa.'],
+                        ]);
+                    }
+                }
+
                 return $exam;
             });
 
-            $this->cache->bumpMany([
+            $domains = [
                 DomainCache::DOMAIN_EXAMS,
-                DomainCache::DOMAIN_QUEUE,
                 DomainCache::DOMAIN_DASHBOARD,
-            ]);
+            ];
+            if ($sendToQueue) {
+                $domains[] = DomainCache::DOMAIN_QUEUE;
+            }
+            if ($registerInCash) {
+                $domains[] = DomainCache::DOMAIN_FINANCE;
+            }
+            $this->cache->bumpMany($domains);
 
-            return $created->load(['patient.user', 'doctor', 'queueEntry']);
+            return $created->load(['patient.user', 'doctor', 'queueEntry', 'financialTransactions.examCatalog']);
         } catch (\Throwable $e) {
             if ($uploadedPath !== null) {
                 Storage::disk(self::DISK)->delete($uploadedPath);
@@ -251,11 +345,37 @@ class ExamResultService
     public function delete(string $id): bool
     {
         $exam = $this->examResults->findOrFail($id);
+        $linkedTransactions = $this->financialTransactions->getByExamResultId((string) $exam->id);
+
+        foreach ($linkedTransactions as $tx) {
+            if ($this->cashClosings->existsForDate($tx->transaction_date->toDateString())) {
+                throw ValidationException::withMessages([
+                    'transaction_date' => ['Não é possível excluir este exame pois o caixa da data do recebimento já foi fechado.'],
+                ]);
+            }
+        }
+
         $path = $exam->file_path;
-        $deleted = $this->examResults->delete($exam);
+
+        $deleted = DB::transaction(function () use ($exam, $linkedTransactions): bool {
+            foreach ($linkedTransactions as $tx) {
+                $this->financialTransactions->delete($tx);
+            }
+
+            return $this->examResults->delete($exam);
+        });
 
         if ($deleted && $path) {
             Storage::disk(self::DISK)->delete($path);
+        }
+
+        if ($deleted) {
+            $this->cache->bumpMany([
+                DomainCache::DOMAIN_EXAMS,
+                DomainCache::DOMAIN_FINANCE,
+                DomainCache::DOMAIN_DASHBOARD,
+                DomainCache::DOMAIN_QUEUE,
+            ]);
         }
 
         return $deleted;
