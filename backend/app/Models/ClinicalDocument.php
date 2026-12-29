@@ -13,7 +13,9 @@ class ClinicalDocument extends Model
 
     public const TYPES = [
         'receituario',
+        'receituario_controle_especial',
         'atestado',
+        'atestado_comparecimento',
         'laudo',
         'encaminhamento',
         'solicitacao_exame',

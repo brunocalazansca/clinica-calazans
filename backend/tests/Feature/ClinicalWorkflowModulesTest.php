@@ -154,6 +154,99 @@ class ClinicalWorkflowModulesTest extends TestCase
             ->assertJsonCount(1, 'data.documents');
     }
 
+    public function test_structured_clinical_document_types_persist_pdf_settings_and_enforce_immutability(): void
+    {
+        $doctorUser = $this->createUserWithRole('medico');
+        Sanctum::actingAs($doctorUser);
+
+        $patient = Patient::create(['full_name' => 'Fernanda Souza', 'cpf' => '505.505.505-05']);
+        $doctor = Doctor::create([
+            'user_id' => $doctorUser->id,
+            'full_name' => 'Dra. Camila Calazans',
+            'crm' => 'CRM-GO 22334',
+            'specialty' => 'Clínica Médica',
+            'active' => true,
+        ]);
+
+        // 1. Receituário de Controle Especial with buyer info & 2-via config
+        $special = $this->postJson('/api/clinical-documents', [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'type' => 'receituario_controle_especial',
+            'title' => 'Receituário de Controle Especial',
+            'content' => '1. Clonazepam 0,5mg — 1 comp. à noite por 30 dias.',
+            'pdf_settings' => [
+                'template' => 'receituario_controle_especial',
+                'patient_address' => 'Qd 10 Lt 05 - Planaltina-GO',
+                'include_second_via' => true,
+                'second_via_layout' => 'side_by_side',
+                'buyer_info' => [
+                    'name' => 'Carlos Souza',
+                    'rg' => '1234567 SSP-GO',
+                    'city' => 'Planaltina',
+                    'uf' => 'GO',
+                ],
+            ],
+        ])->assertCreated()
+            ->assertJsonPath('data.type', 'receituario_controle_especial')
+            ->assertJsonPath('data.pdf_settings.patient_address', 'Qd 10 Lt 05 - Planaltina-GO')
+            ->assertJsonPath('data.pdf_settings.include_second_via', true)
+            ->assertJsonPath('data.pdf_settings.second_via_layout', 'side_by_side')
+            ->assertJsonPath('data.pdf_settings.buyer_info.rg', '1234567 SSP-GO');
+
+        $this->getJson("/api/clinical-documents/{$special->json('data.id')}/pdf-payload")
+            ->assertOk()
+            ->assertJsonPath('data.document.type', 'receituario_controle_especial')
+            ->assertJsonPath('data.document.pdf_settings.patient_address', 'Qd 10 Lt 05 - Planaltina-GO')
+            ->assertJsonPath('data.clinic.address', 'QD 09 LOTE 10 LOJA 02/03 – Santa Rita – Planaltina-GO')
+            ->assertJsonPath('data.clinic.phones', '(61) 3637-3733 / 9.8440-7548');
+
+        // 2. Atestado Médico with rest days & CID
+        $medicalCert = $this->postJson('/api/clinical-documents', [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'type' => 'atestado',
+            'title' => 'Atestado Médico',
+            'content' => 'Atesto para os devidos fins, que o(a) Sr.(a) Fernanda Souza...',
+            'pdf_settings' => [
+                'template' => 'atestado_medico',
+                'attendance_date' => '2026-12-29',
+                'attendance_time' => '10:30',
+                'rest_days' => 3,
+                'rest_days_text' => 'três',
+                'authorize_cid' => true,
+                'cid_code' => 'J06.9',
+            ],
+        ])->assertCreated()
+            ->assertJsonPath('data.pdf_settings.rest_days', 3)
+            ->assertJsonPath('data.pdf_settings.cid_code', 'J06.9');
+
+        // RN-033: Issued document remains immutable on direct PUT
+        $this->putJson("/api/clinical-documents/{$medicalCert->json('data.id')}", [
+            'title' => 'Tentativa de edição direta',
+        ])->assertUnprocessable();
+
+        // 3. Atestado de Comparecimento
+        $attendance = $this->postJson('/api/clinical-documents', [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'type' => 'atestado_comparecimento',
+            'title' => 'Atestado de Comparecimento',
+            'content' => 'Compareceu à consulta médica em 29/12/2026 no período Matutino.',
+            'pdf_settings' => [
+                'template' => 'atestado_comparecimento',
+                'attendance_date' => '2026-12-29',
+                'attendance_period' => 'Matutino',
+            ],
+        ])->assertCreated()
+            ->assertJsonPath('data.type', 'atestado_comparecimento')
+            ->assertJsonPath('data.pdf_settings.attendance_period', 'Matutino');
+
+        $this->getJson("/api/clinical-documents/{$attendance->json('data.id')}/pdf-payload")
+            ->assertOk()
+            ->assertJsonPath('data.document.pdf_settings.attendance_period', 'Matutino');
+    }
+
     public function test_reviews_and_audited_corrections_preserve_before_and_after_snapshots(): void
     {
         $doctorUser = $this->createUserWithRole('medico');

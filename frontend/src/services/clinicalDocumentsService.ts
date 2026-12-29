@@ -1,12 +1,12 @@
 import { api, isDemoSession, type ApiEnvelope } from "./api";
 import { clinicalDemoStore } from "./clinicalDemoStore";
+import {
+  CLINIC_IDENTITY,
+  type ClinicalDocumentPdfSettings,
+  type ClinicalDocumentType,
+} from "@/lib/clinic-identity";
 
-export type ClinicalDocumentType =
-  | "receituario"
-  | "atestado"
-  | "laudo"
-  | "encaminhamento"
-  | "solicitacao_exame";
+export type { ClinicalDocumentPdfSettings, ClinicalDocumentType };
 
 export interface ClinicalDocumentItem {
   id: string;
@@ -20,7 +20,7 @@ export interface ClinicalDocumentItem {
   type: ClinicalDocumentType;
   title: string;
   content: string;
-  pdf_settings?: Record<string, unknown> | null;
+  pdf_settings?: ClinicalDocumentPdfSettings | null;
   issued_at: string | null;
   created_by: number | null;
   created_by_name?: string | null;
@@ -35,12 +35,15 @@ export interface ClinicalDocumentPdfPayload {
     title: string;
     content: string;
     issued_at: string | null;
-    pdf_settings?: Record<string, unknown>;
+    pdf_settings?: ClinicalDocumentPdfSettings;
   };
   clinic: {
     name: string;
     subtitle: string;
     phone: string;
+    phones?: string;
+    address?: string;
+    city_uf?: string;
   };
   patient: {
     id?: string | null;
@@ -65,7 +68,7 @@ export interface CreateClinicalDocumentPayload {
   type: ClinicalDocumentType;
   title?: string;
   content?: string;
-  pdf_settings?: Record<string, unknown>;
+  pdf_settings?: ClinicalDocumentPdfSettings;
   patient_name?: string;
   doctor_name?: string;
   doctor_crm?: string;
@@ -159,9 +162,12 @@ export const clinicalDocumentsService = {
           ...(doc.pdf_settings ? { pdf_settings: doc.pdf_settings } : {}),
         },
         clinic: {
-          name: "Calazans Medicina e Diagnóstico",
-          subtitle: "Ultrassonografia · Exames Laboratoriais · Consultas Especializadas",
-          phone: "(61) 3637-3733",
+          name: CLINIC_IDENTITY.name,
+          subtitle: CLINIC_IDENTITY.subtitle,
+          phone: CLINIC_IDENTITY.phone,
+          phones: CLINIC_IDENTITY.phones,
+          address: CLINIC_IDENTITY.address,
+          city_uf: CLINIC_IDENTITY.cityUf,
         },
         patient: {
           id: doc.patient_id,

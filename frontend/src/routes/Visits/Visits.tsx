@@ -79,8 +79,10 @@ const VISIT_STATUS_LABEL: Record<string, string> = {
 };
 
 const DOC_TYPE_LABELS: Record<string, string> = {
-  receituario: "Receituário",
-  atestado: "Atestado",
+  receituario: "Receituário Simples",
+  receituario_controle_especial: "Receituário de Controle Especial",
+  atestado: "Atestado Médico",
+  atestado_comparecimento: "Atestado de Comparecimento",
   laudo: "Laudo Clínico",
   encaminhamento: "Encaminhamento",
   solicitacao_exame: "Solicitação de Exame",
@@ -310,10 +312,20 @@ function VisitsPage() {
     try {
       const payload = await clinicalDocumentsService.getPdfPayload(docId);
       await clinicalDocumentPdf({
+        type: payload.document.type,
         title: payload.document.title,
         typeLabel: DOC_TYPE_LABELS[payload.document.type] ?? payload.document.type,
         content: payload.document.content,
         issuedAt: payload.document.issued_at,
+        pdfSettings: payload.document.pdf_settings ?? null,
+        clinic: {
+          name: payload.clinic.name,
+          subtitle: payload.clinic.subtitle,
+          phone: payload.clinic.phone,
+          ...(payload.clinic.phones ? { phones: payload.clinic.phones } : {}),
+          ...(payload.clinic.address ? { address: payload.clinic.address } : {}),
+          ...(payload.clinic.city_uf ? { cityUf: payload.clinic.city_uf } : {}),
+        },
         patientName: payload.patient.full_name ?? "Paciente",
         patientCpf: payload.patient.cpf ?? null,
         doctorName: payload.doctor.full_name ?? "Médico",

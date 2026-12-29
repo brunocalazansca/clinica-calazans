@@ -19,7 +19,7 @@
     align-items: start;
 
     @media (min-width: 1200px) {
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
       gap: 1.5rem;
     }
   }
@@ -38,6 +38,224 @@
     display: flex;
     flex-direction: column;
     gap: 1rem;
+  }
+
+  // ---- Visual 4-Template Selector ----
+  .selectorBlock {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid $color-border-light;
+  }
+
+  .selectorHeading {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: $color-text-muted;
+  }
+
+  .templateGrid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+
+    @media (min-width: 540px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .templateCard {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    text-align: left;
+    border-radius: $radius-md;
+    border: 1px solid $color-border;
+    background-color: $color-white;
+    padding: 0.625rem 0.75rem;
+    cursor: pointer;
+    transition:
+      border-color $duration-fast $ease-standard,
+      background-color $duration-fast $ease-standard,
+      box-shadow $duration-fast $ease-standard;
+
+    &:hover {
+      border-color: $color-primary-border;
+      background-color: $color-surface-subtle;
+    }
+
+    &:focus-visible {
+      @include focus-ring;
+    }
+  }
+
+  .templateCardActive {
+    border-color: $color-primary;
+    background-color: $color-primary-soft;
+    box-shadow: 0 0 0 1px $color-primary;
+
+    .templateIcon {
+      background-color: $color-primary;
+      color: $color-white;
+    }
+
+    .templateLabel {
+      color: $color-primary;
+    }
+  }
+
+  .templateCardHeader {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .templateIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 1.75rem;
+    width: 1.75rem;
+    border-radius: $radius-sm;
+    background-color: $color-surface-subtle;
+    color: $color-primary;
+    flex-shrink: 0;
+  }
+
+  .templateLabel {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: $color-text;
+  }
+
+  .templateDesc {
+    font-size: 0.7rem;
+    line-height: 1.35;
+    color: $color-text-muted;
+  }
+
+  .subtypeBar,
+  .radioPills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  .subtypePill {
+    border-radius: 9999px;
+    border: 1px solid $color-border;
+    background-color: $color-white;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: $color-text-secondary;
+    cursor: pointer;
+    transition:
+      border-color $duration-fast $ease-standard,
+      background-color $duration-fast $ease-standard,
+      color $duration-fast $ease-standard;
+
+    &:hover {
+      border-color: $color-primary-border;
+      color: $color-primary;
+    }
+  }
+
+  .subtypePillActive {
+    border-color: $color-primary;
+    background-color: $color-primary;
+    color: $color-white;
+
+    &:hover {
+      color: $color-white;
+    }
+  }
+
+  // ---- Structured Panels ----
+  .structuredPanel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    border-radius: $radius-md;
+    border: 1px solid $color-border-light;
+    background-color: $color-surface-subtle;
+    padding: 0.875rem;
+  }
+
+  .switchRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .fieldHint {
+    margin-top: 0.125rem;
+    font-size: 0.7rem;
+    color: $color-text-muted;
+  }
+
+  .collapseToggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    border: none;
+    border-top: 1px solid $color-border-light;
+    background: transparent;
+    padding-top: 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: $color-primary;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .buyerGrid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.625rem;
+
+    @media (min-width: 640px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .fieldFull {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+
+    @media (min-width: 640px) {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .twoColsCompact {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+
+  .cidSection {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    border-top: 1px solid $color-border-light;
+    padding-top: 0.625rem;
+  }
+
+  .cidToggleRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
   }
 
   .twoCols {
@@ -114,117 +332,6 @@
     gap: 0.5rem;
     border-top: 1px solid $color-border-light;
     padding-top: 1rem;
-  }
-
-  .previewPaper {
-    @include card;
-    min-width: 0;
-    overflow: hidden;
-    box-shadow: $shadow-sm;
-
-    @media (min-width: 1200px) {
-      position: sticky;
-      top: 5.5rem;
-    }
-  }
-
-  .previewBanner {
-    display: flex;
-    align-items: center;
-    gap: 0.875rem;
-    background-color: $color-white;
-    border-bottom: 1px solid $color-border-light;
-    padding: 1.25rem 1.5rem;
-  }
-
-  .previewLogo {
-    height: 2.75rem;
-    width: 3.25rem;
-    flex-shrink: 0;
-    border-radius: $radius-md;
-    object-fit: cover;
-  }
-
-  .previewClinicName {
-    font-size: 1rem;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    color: $color-primary;
-  }
-
-  .previewClinicSub {
-    margin-top: 0.125rem;
-    font-size: 0.7rem;
-    color: $color-text-muted;
-  }
-
-  .previewBody {
-    padding: 1.5rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  .previewType {
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: $color-gold;
-  }
-
-  .previewTitle {
-    margin-top: 2px;
-    font-size: 1.125rem;
-    font-weight: 600;
-    color: $color-primary;
-  }
-
-  .previewPatientBox {
-    @include tabular-nums;
-    border-radius: $radius-md;
-    border: 1px solid $color-border-light;
-    background-color: $color-bg;
-    padding: $space-3 $space-4;
-    font-size: 0.8125rem;
-    color: $color-text-secondary;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: $space-2;
-  }
-
-  .previewContent {
-    min-height: 12rem;
-    white-space: pre-wrap;
-    font-size: 0.875rem;
-    line-height: 1.7;
-    color: $color-text;
-  }
-
-  .previewSignature {
-    margin-top: 1.5rem;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    padding-top: 1rem;
-  }
-
-  .signatureLine {
-    width: 100%;
-    max-width: 14rem;
-    border-top: 1px solid $color-primary;
-    margin-bottom: 0.5rem;
-  }
-
-  .signatureDoctor {
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: $color-primary;
-  }
-
-  .signatureCrm {
-    font-size: 0.75rem;
-    color: $color-text-muted;
   }
 
   .tablePanel {
