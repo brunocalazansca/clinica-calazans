@@ -267,10 +267,12 @@ class ExamFinancialIntegrationTest extends TestCase
 
         $openExamId = (string) $openExam->json('data.id');
         $this->assertSame(1, FinancialTransaction::where('exam_result_id', $openExamId)->count());
+        $this->assertSame(1, QueueEntry::where('exam_result_id', $openExamId)->count());
 
         $this->deleteJson("/api/exams/{$openExamId}")->assertOk();
         $this->assertSame(0, ExamResult::where('id', $openExamId)->count());
         $this->assertSame(0, FinancialTransaction::where('exam_result_id', $openExamId)->count());
+        $this->assertSame(0, QueueEntry::where('exam_result_id', $openExamId)->count());
 
         // 2. Closed cash -> deleting exam is blocked with 422 and preserves exam + transaction
         $closedExam = $this->postJson('/api/exams', [

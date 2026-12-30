@@ -69,7 +69,7 @@ describe("Exames e Laudos — remoção de Endoscopia/Colonoscopia e fluxo Aguar
     );
 
     expect(
-      screen.getByText(/aparecerá em Lançar Resultados até o anexo do PDF/i),
+      screen.getByText(/aparecerá em Anexar Resultados até o anexo do PDF/i),
     ).toBeInTheDocument();
 
     rerender(
@@ -131,7 +131,7 @@ describe("Exames e Laudos — remoção de Endoscopia/Colonoscopia e fluxo Aguar
     expect(screen.getAllByRole("button", { name: /Visualizar/i })).toHaveLength(3);
   });
 
-  it("em Exames e Laudos, status Realizado sai de Solicitações / Exames e aparece em Lançar Resultados", async () => {
+  it("em Exames e Laudos, status Realizado sai de Solicitações / Exames e aparece em Anexar Resultados com select pesquisável e informativo apenas laboratorial", async () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     });
@@ -151,14 +151,37 @@ describe("Exames e Laudos — remoção de Endoscopia/Colonoscopia e fluxo Aguar
     expect(screen.getByText("Hemograma completo")).toBeInTheDocument();
     expect(screen.getByText("Glicemia de jejum")).toBeInTheDocument();
 
-    // Switch to "Lançar Resultados" tab (badge count = 2: 1 Em análise + 1 Realizado)
-    const releaseTab = screen.getByRole("tab", { name: /Lançar Resultados/i });
-    expect(releaseTab).toHaveTextContent("2");
+    // Switch to "Anexar Resultados" tab (badge count = 1: ONLY Laboratorial Em análise, NOT Ultrassonografia Realizado)
+    const releaseTab = screen.getByRole("tab", { name: /Anexar Resultados/i });
+    expect(releaseTab).toHaveTextContent("Anexar Resultados1");
     fireEvent.mouseDown(releaseTab);
     fireEvent.click(releaseTab);
 
-    // Select patient Mariana Costa ("p1") who owns "Ultrassom de tireoide" (Realizado)
+    // Upper text and initial select placeholder "Selecionar paciente"
+    expect(
+      await screen.findByText("Selecione o paciente para anexar o seu resultado."),
+    ).toBeInTheDocument();
+    const patientSelect = screen.getByRole("combobox", { name: /Selecionar paciente/i });
+    expect(patientSelect).toHaveTextContent("Selecionar paciente");
+    expect(screen.queryByPlaceholderText(/Buscar paciente por nome ou CPF/i)).not.toBeInTheDocument();
+
+    // Single informational box shows ONLY laboratorial patient (Ana Paula Oliveira, NOT Mariana Costa's ultrasound)
+    const labInfoBox = screen.getByLabelText("Pacientes aguardando entrega dos resultados");
+    expect(labInfoBox).toHaveTextContent("Pacientes aguardando entrega dos resultados");
+    expect(labInfoBox).toHaveTextContent("Ana Paula Oliveira");
+    expect(labInfoBox).not.toHaveTextContent("Mariana Costa");
+
+    // Open searchable select: Ana Paula (laboratorial) shows count 1; Mariana (ultrasound only) shows NO pending count
+    fireEvent.click(patientSelect);
+    const anaOption = await screen.findByRole("option", { name: /Ana Paula Oliveira/i });
+    expect(anaOption).toHaveTextContent("1");
+
+    const searchInput = await screen.findByPlaceholderText(/Pesquisar nome do paciente/i);
+    fireEvent.change(searchInput, { target: { value: "Mariana" } });
+
     const patientOption = await screen.findByRole("option", { name: /Mariana Costa/i });
+    expect(patientOption).toHaveTextContent("Mariana Costa");
+    expect(patientOption).not.toHaveTextContent("1");
     fireEvent.click(patientOption);
 
     expect(await screen.findByText("Ultrassom de tireoide")).toBeInTheDocument();
@@ -353,6 +376,175 @@ describe("Exames e Laudos — remoção de Endoscopia/Colonoscopia e fluxo Aguar
             patientId: clinicalEntry.patient_id,
           }),
         });
+      });
+    });
+
+    it("na aba Finalizados da fila, exibe botão Receituário e Docs para ultrassom finalizado e redireciona com paciente e médico", async () => {
+      const finalizedUsgEntry = {
+        ...clinicalDemoStore.queue[0]!,
+        id: "q-usg-done-1",
+        service_type: "ultrassom" as const,
+        status: "finalizado" as const,
+        finished_at: "2026-12-30T14:30:00Z",
+        exam_result_id: "r-usg-done",
+        exam_result: {
+          id: "r-usg-done",
+          title: "Ultrassonografia Abdominal Total",
+          category: "Ultrassonografia",
+          status: "Realizado",
+          has_file: false,
+        },
+      };
+
+      const absentEntry = {
+        ...clinicalDemoStore.queue[0]!,
+        id: "q-absent-1",
+        patient_name: "Paciente Ausente",
+        service_type: "ultrassom" as const,
+        status: "ausente" as const,
+      };
+
+      vi.spyOn(queueService, "list").mockResolvedValue([finalizedUsgEntry, absentEntry]);
+
+      const medicoQc = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      const medicoClinic = demoData();
+      medicoClinic.role = "medico";
+      medicoQc.setQueryData(["clinic"], medicoClinic);
+
+      render(
+        <QueryClientProvider client={medicoQc}>
+          <QueuePage />
+        </QueryClientProvider>,
+      );
+
+      const finishedTab = await screen.findByRole("tab", { name: /Finalizados/i });
+      fireEvent.mouseDown(finishedTab, { button: 0, ctrlKey: false });
+      fireEvent.click(finishedTab);
+
+      const docsButtons = await screen.findAllByRole("button", { name: /Receituário e Docs/i });
+      // Only finalized entry gets the button (not ausente)
+      expect(docsButtons).toHaveLength(1);
+
+      fireEvent.click(docsButtons[0]!);
+
+      await waitFor(() => {
+        expect(navigateMock).toHaveBeenCalledWith({
+          to: "/documentos-clinicos",
+          search: expect.objectContaining({
+            patientId: finalizedUsgEntry.patient_id,
+            patientName: finalizedUsgEntry.patient_name,
+            doctorId: finalizedUsgEntry.doctor_id,
+          }),
+        });
+      });
+    });
+  });
+
+  describe("Gestão de Usuários e exclusão nos menus de três pontos", () => {
+    it("oculta pacientes em Gestão de Usuários e permite excluir usuário pelo menu de três pontos", async () => {
+      const qc = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      const clinic = demoData();
+      clinic.role = "admin";
+      clinic.userId = "u-admin";
+      clinic.rows.user_roles = [
+        {
+          id: "u-admin",
+          user_id: "u-admin",
+          full_name: "Admin Principal",
+          email: "admin@calazans.med.br",
+          role: "admin",
+          active: true,
+        },
+        {
+          id: "u-tech",
+          user_id: "u-tech",
+          full_name: "Carla Técnica",
+          email: "carla@gmail.com",
+          role: "recepcao",
+          active: true,
+        },
+        {
+          id: "u-pac",
+          user_id: "u-pac",
+          full_name: "Paciente Invisível",
+          email: "pac@gmail.com",
+          role: "paciente",
+          active: true,
+        },
+      ];
+      qc.setQueryData(["clinic"], clinic);
+
+      render(
+        <QueryClientProvider client={qc}>
+          <ClinicModule slug="usuarios" filters={{}} onFilter={vi.fn()} />
+        </QueryClientProvider>,
+      );
+
+      expect(await screen.findByText("Admin Principal")).toBeInTheDocument();
+      expect(screen.getByText("Carla Técnica")).toBeInTheDocument();
+      expect(screen.queryByText("Paciente Invisível")).not.toBeInTheDocument();
+
+      // Open three-dots menu on Carla Técnica's row (2nd trigger)
+      const menuTriggers = screen.getAllByRole("button", { name: /Mais ações/i });
+      fireEvent.keyDown(menuTriggers[1]!, { key: "Enter" });
+
+      const deleteOption = await screen.findByRole("menuitem", { name: /Excluir usuário/i });
+      fireEvent.click(deleteOption);
+
+      const confirmBtn = await screen.findByRole("button", { name: /^Excluir usuário$/i });
+      fireEvent.click(confirmBtn);
+
+      await waitFor(() => {
+        expect(screen.queryByText("Carla Técnica")).not.toBeInTheDocument();
+      });
+    });
+
+    it("permite excluir exame pelo menu de três pontos em Exames e Laudos", async () => {
+      const qc = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      const clinic = demoData();
+      clinic.role = "admin";
+      clinic.rows.exam_results = [
+        {
+          id: "ex-del-1",
+          patient_id: clinic.rows.patients[0]!.id,
+          patient_name: String(clinic.rows.patients[0]!["full_name"] ?? "Paciente"),
+          doctor_id: clinic.rows.doctors[0]!.id,
+          doctor_name: String(clinic.rows.doctors[0]!["full_name"] ?? "Médico"),
+          category: "Laboratorial",
+          title: "Exame Para Deletar",
+          exam_date: "2026-12-30",
+          status: "Em análise",
+          has_file: false,
+          file_path: null,
+        },
+      ];
+      qc.setQueryData(["clinic"], clinic);
+
+      render(
+        <QueryClientProvider client={qc}>
+          <ClinicModule slug="resultados" filters={{}} onFilter={vi.fn()} />
+        </QueryClientProvider>,
+      );
+
+      expect(await screen.findByText("Exame Para Deletar")).toBeInTheDocument();
+
+      const menuTrigger = screen.getByRole("button", { name: /Mais ações/i });
+      fireEvent.keyDown(menuTrigger, { key: "Enter" });
+
+      const deleteExamOption = await screen.findByRole("menuitem", { name: /Excluir exame/i });
+      fireEvent.click(deleteExamOption);
+
+      const confirmBtn = await screen.findByRole("button", { name: /^Excluir exame$/i });
+      fireEvent.click(confirmBtn);
+
+      await waitFor(() => {
+        expect(screen.queryByText("Exame Para Deletar")).not.toBeInTheDocument();
       });
     });
   });

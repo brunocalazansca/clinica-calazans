@@ -20,7 +20,7 @@ class EmployeeResource extends JsonResource
             'user_id' => $this->user_id,
             'full_name' => $this->full_name,
             'cpf' => $this->cpf,
-            'email' => $this->email,
+            'email' => $this->email ?: ($this->relationLoaded('user') ? $this->user?->email : null),
             'phone' => $this->whenLoaded('user', fn () => $this->user?->phone),
             'job_title' => $this->job_title,
             'department' => $this->department,

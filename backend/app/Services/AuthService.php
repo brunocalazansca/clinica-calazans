@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Employee;
 use App\Models\Patient;
 use App\Models\User;
 use App\Support\CacheKeys;
@@ -184,11 +185,12 @@ class AuthService
         $socialUser = $driver->stateless()->user();
 
         $socialEmail = strtolower(trim((string) $socialUser->getEmail()));
+        $socialGoogleId = trim((string) $socialUser->getId());
 
         if (User::isDefaultAdminEmail($socialEmail)) {
             $user = $this->defaultAdmin->ensure([
                 'name' => $socialUser->getName() ?: ($socialUser->getNickname() ?: User::DEFAULT_ADMIN_NAME),
-                'google_id' => $socialUser->getId(),
+                'google_id' => $socialGoogleId,
             ]);
 
             $token = $user->createToken('google-oauth')->plainTextToken;
@@ -200,60 +202,126 @@ class AuthService
             ];
         }
 
-        $user = User::with('roles')
-            ->where('google_id', $socialUser->getId())
-            ->orWhereRaw('LOWER(email) = ?', [$socialEmail])
-            ->first();
+        $user = DB::transaction(function () use ($socialUser, $socialEmail, $socialGoogleId): User {
+            // 1. Primary lookup: match existing user by verified Google email (case-insensitive)
+            $user = $socialEmail !== ''
+                ? User::with('roles')->whereRaw('LOWER(email) = ?', [$socialEmail])->first()
+                : null;
 
-        if ($user && ! $user->isActive()) {
-            throw new AuthorizationException('Sua conta está desativada. Entre em contato com a administração.');
-        }
+            // 2. Fallback safeguard: if an Employee record has this email (e.g., legacy or out-of-sync),
+            //    reuse/link the employee's `recepcao` account instead of creating a `paciente`.
+            if (! $user && $socialEmail !== '') {
+                $employee = Employee::with('user.roles')
+                    ->whereRaw('LOWER(email) = ?', [$socialEmail])
+                    ->first();
 
-        if (! $user) {
-            $fullName = $socialUser->getName() ?: ($socialUser->getNickname() ?: 'Paciente');
-            $username = $this->patientCredentials->generateUsername($fullName);
-            $readablePassword = $this->patientCredentials->generateReadablePassword();
+                if ($employee) {
+                    if ($employee->user) {
+                        $user = $employee->user;
+                        if (strtolower(trim((string) $user->email)) !== $socialEmail) {
+                            $user->update(['email' => $socialEmail]);
+                            CacheKeys::forgetAuthUser($user->id);
+                        }
+                    } else {
+                        $user = User::create([
+                            'name' => $employee->full_name,
+                            'email' => $socialEmail,
+                            'cpf' => $employee->cpf,
+                            'google_id' => $socialGoogleId !== '' ? $socialGoogleId : null,
+                            'email_verified_at' => now(),
+                            'password' => null,
+                            'active' => (bool) $employee->active,
+                            'onboarding_completed_at' => now(),
+                        ]);
 
-            $user = User::create([
-                'name' => $fullName,
-                'username' => $username,
-                'email' => $socialEmail,
-                'google_id' => $socialUser->getId(),
-                'email_verified_at' => now(),
-                'password' => Hash::make($readablePassword),
-                'active' => true,
-                'onboarding_completed_at' => now(),
-            ]);
-
-            Role::firstOrCreate(['name' => 'paciente', 'guard_name' => 'web']);
-            $user->assignRole('paciente');
-            $patient = $this->ensurePatientProfile($user);
-            $patient->update([
-                'portal_password_encrypted' => Crypt::encryptString($readablePassword),
-            ]);
-        } else {
-            $updates = [];
-            if (! $user->google_id) {
-                $updates['google_id'] = $socialUser->getId();
+                        Role::firstOrCreate(['name' => 'recepcao', 'guard_name' => 'web']);
+                        $user->syncRoles(['recepcao']);
+                        $employee->update(['user_id' => $user->id]);
+                        $user->load('roles');
+                    }
+                }
             }
-            if (! $user->email_verified_at) {
-                $updates['email_verified_at'] = now();
-            }
-            if (! $user->onboarding_completed_at) {
-                $updates['onboarding_completed_at'] = now();
-            }
-            if ($updates !== []) {
-                $user->update($updates);
-                CacheKeys::forgetAuthUser($user->id);
-            }
-        }
 
-        if ($user->hasRole('paciente') && ! $user->hasAnyRole(['admin', 'recepcao', 'medico'])) {
-            $patient = $this->ensurePatientProfile($user);
-            $this->patientCredentials->ensureExamProtocolCredentials($patient);
-        }
+            // 3. Secondary lookup: match existing user by Google ID only if email did not match
+            if (! $user && $socialGoogleId !== '') {
+                $user = User::with('roles')
+                    ->where('google_id', $socialGoogleId)
+                    ->first();
+            }
 
-        $user->load(['roles.permissions', 'permissions']);
+            if ($user && ! $user->isActive()) {
+                throw new AuthorizationException('Sua conta está desativada. Entre em contato com a administração.');
+            }
+
+            if (! $user) {
+                $fullName = $socialUser->getName() ?: ($socialUser->getNickname() ?: 'Paciente');
+                $username = $this->patientCredentials->generateUsername($fullName);
+                $readablePassword = $this->patientCredentials->generateReadablePassword();
+
+                $user = User::create([
+                    'name' => $fullName,
+                    'username' => $username,
+                    'email' => $socialEmail,
+                    'google_id' => $socialGoogleId !== '' ? $socialGoogleId : null,
+                    'email_verified_at' => now(),
+                    'password' => Hash::make($readablePassword),
+                    'active' => true,
+                    'onboarding_completed_at' => now(),
+                ]);
+
+                Role::firstOrCreate(['name' => 'paciente', 'guard_name' => 'web']);
+                $user->assignRole('paciente');
+                $patient = $this->ensurePatientProfile($user);
+                $patient->update([
+                    'portal_password_encrypted' => Crypt::encryptString($readablePassword),
+                ]);
+            } else {
+                $updates = [];
+
+                if ($socialGoogleId !== '' && $user->google_id !== $socialGoogleId) {
+                    User::where('google_id', $socialGoogleId)
+                        ->where('id', '!=', $user->id)
+                        ->update(['google_id' => null]);
+                    $updates['google_id'] = $socialGoogleId;
+                }
+                if (! $user->email_verified_at) {
+                    $updates['email_verified_at'] = now();
+                }
+                if (! $user->onboarding_completed_at) {
+                    $updates['onboarding_completed_at'] = now();
+                }
+                if ($updates !== []) {
+                    $user->update($updates);
+                    CacheKeys::forgetAuthUser($user->id);
+                }
+
+                // Professionals linked to Doctor or Employee keep their profile and are never turned into `paciente`.
+                $hasDoctor = $user->doctor()->exists();
+                $hasEmployee = $user->employee()->exists();
+
+                if ($hasDoctor && ! $user->hasAnyRole(['admin', 'medico'])) {
+                    Role::firstOrCreate(['name' => 'medico', 'guard_name' => 'web']);
+                    $user->syncRoles(['medico']);
+                    CacheKeys::forgetAuthUser($user->id);
+                } elseif ($hasEmployee && ! $user->hasAnyRole(['admin', 'recepcao'])) {
+                    Role::firstOrCreate(['name' => 'recepcao', 'guard_name' => 'web']);
+                    $user->syncRoles(['recepcao']);
+                    CacheKeys::forgetAuthUser($user->id);
+                }
+            }
+
+            $isProfessionalOrAdmin = $user->hasAnyRole(['admin', 'recepcao', 'medico'])
+                || $user->doctor()->exists()
+                || $user->employee()->exists();
+
+            if (! $isProfessionalOrAdmin && $user->hasRole('paciente')) {
+                $patient = $this->ensurePatientProfile($user);
+                $this->patientCredentials->ensureExamProtocolCredentials($patient);
+            }
+
+            return $user->refresh()->load(['roles.permissions', 'permissions']);
+        });
+
         $token = $user->createToken('google-oauth')->plainTextToken;
 
         return [

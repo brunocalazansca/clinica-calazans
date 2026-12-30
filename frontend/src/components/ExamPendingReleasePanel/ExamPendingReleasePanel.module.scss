@@ -7,80 +7,74 @@
     gap: $space-5;
   }
 
-  .selectorCard {
-    @include card;
-    display: flex;
-    flex-direction: column;
-    gap: $space-4;
-    padding: $space-5;
-  }
-
-  .selectorHeader {
+  .labInfoBox {
     display: flex;
     flex-direction: column;
     gap: $space-3;
-
-    @media (min-width: 640px) {
-      flex-direction: row;
-      align-items: center;
-      justify-content: space-between;
-    }
+    border-radius: $radius-lg;
+    border: 1px solid #fde68a;
+    background-color: #fffbeb;
+    padding: $space-4 $space-5;
   }
 
-  .selectorTitle {
-    font-size: 0.9375rem;
+  .labInfoHeader {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: $space-2;
+  }
+
+  .labInfoTitleGroup {
+    display: inline-flex;
+    align-items: center;
+    gap: $space-2;
+  }
+
+  .labInfoIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: $radius-md;
+    background-color: $color-amber-bg;
+    color: $color-amber-text;
+    flex-shrink: 0;
+  }
+
+  .labInfoTitle {
+    font-size: 0.875rem;
     font-weight: 600;
-    color: $color-primary;
+    color: #92400e;
   }
 
-  .selectorSub {
-    margin-top: 2px;
-    font-size: 0.8125rem;
-    color: $color-text-muted;
+  .labInfoBadge {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9999px;
+    background-color: $color-amber-bg;
+    padding: 0.1875rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: $color-amber-text;
+    @include tabular-nums;
   }
 
-  .searchWrap {
-    position: relative;
-    width: 100%;
-
-    @media (min-width: 640px) {
-      width: 19rem;
-    }
-  }
-
-  .searchIcon {
-    pointer-events: none;
-    position: absolute;
-    left: $space-3;
-    top: 50%;
-    height: 1rem;
-    width: 1rem;
-    transform: translateY(-50%);
-    color: $color-text-muted;
-  }
-
-  .searchInput {
-    height: 2.375rem;
-    background-color: $color-white;
-    padding-left: 2.25rem;
-    font-size: 0.8125rem;
-  }
-
-  .patientGrid {
+  .labInfoPatients {
     display: flex;
     flex-wrap: wrap;
     gap: $space-2;
   }
 
-  .patientChip {
+  .labPatientPill {
     display: inline-flex;
-    max-width: 100%;
     align-items: center;
     gap: $space-2;
     border-radius: $radius-md;
-    border: 1px solid $color-border;
-    background-color: $color-surface-subtle;
-    padding: 0.5rem 0.75rem;
+    border: 1px solid #fcd34d;
+    background-color: $color-white;
+    padding: 0.375rem 0.75rem;
     font-size: 0.8125rem;
     font-weight: 500;
     color: $color-text;
@@ -91,12 +85,12 @@
       color $duration-fast $ease-standard;
 
     &:hover {
-      border-color: $color-primary-border;
-      background-color: $color-white;
+      border-color: #d97706;
+      background-color: #fef3c7;
     }
   }
 
-  .patientChipActive {
+  .labPatientPillActive {
     border-color: $color-primary;
     background-color: $color-primary;
     color: $color-white;
@@ -106,10 +100,185 @@
       background-color: $color-primary;
     }
 
-    .chipCount {
-      background-color: rgba(255, 255, 255, 0.2);
+    .labPatientCount {
+      background-color: rgba(255, 255, 255, 0.22);
       color: $color-white;
     }
+  }
+
+  .labPatientCount {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    height: 1.125rem;
+    border-radius: 9999px;
+    background-color: $color-amber-bg;
+    padding: 0 0.3125rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: $color-amber-text;
+    @include tabular-nums;
+  }
+
+  .selectorCard {
+    @include card;
+    display: flex;
+    flex-direction: column;
+    gap: $space-3;
+    padding: $space-5;
+  }
+
+  .selectorTitle {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: $color-primary;
+  }
+
+  .selectTrigger {
+    display: flex;
+    width: 100%;
+    max-width: 26rem;
+    height: 2.5rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: $space-2;
+    border-radius: $radius-md;
+    border: 1px solid $color-input-border;
+    background-color: $color-white;
+    padding: 0 0.875rem;
+    font-size: 0.875rem;
+    color: $color-text;
+    cursor: pointer;
+    transition: border-color $duration-fast $ease-standard;
+
+    &:hover {
+      border-color: $color-primary-border;
+    }
+
+    &:focus-visible {
+      @include focus-ring;
+    }
+  }
+
+  .selectPlaceholder {
+    color: $color-text-muted;
+  }
+
+  .selectValue {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: $space-2;
+  }
+
+  .selectValueName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+    color: $color-text;
+  }
+
+  .selectChevron {
+    height: 1rem;
+    width: 1rem;
+    flex-shrink: 0;
+    color: $color-text-muted;
+  }
+
+  .selectPopover {
+    width: var(--radix-popover-trigger-width);
+    min-width: 16rem;
+    padding: $space-2;
+    display: flex;
+    flex-direction: column;
+    gap: $space-2;
+  }
+
+  .popoverSearchWrap {
+    position: relative;
+    width: 100%;
+  }
+
+  .popoverSearchIcon {
+    pointer-events: none;
+    position: absolute;
+    left: 0.625rem;
+    top: 50%;
+    height: 0.9375rem;
+    width: 0.9375rem;
+    transform: translateY(-50%);
+    color: $color-text-muted;
+  }
+
+  .popoverSearchInput {
+    height: 2.125rem;
+    background-color: $color-surface-subtle;
+    padding-left: 2rem;
+    font-size: 0.8125rem;
+  }
+
+  .optionList {
+    display: flex;
+    max-height: 15rem;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+  }
+
+  .optionEmpty {
+    padding: $space-3 $space-2;
+    text-align: center;
+    font-size: 0.8125rem;
+    color: $color-text-muted;
+  }
+
+  .optionItem {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: $space-2;
+    border: none;
+    border-radius: $radius-sm;
+    background-color: transparent;
+    padding: 0.5rem 0.625rem;
+    text-align: left;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: $color-text;
+    cursor: pointer;
+    transition: background-color $duration-fast $ease-standard;
+
+    &:hover {
+      background-color: $color-surface-subtle;
+    }
+  }
+
+  .optionItemActive {
+    background-color: $color-primary-soft;
+    color: $color-primary;
+
+    &:hover {
+      background-color: $color-primary-soft;
+    }
+  }
+
+  .optionCheck {
+    display: inline-flex;
+    width: 1rem;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: $color-primary;
+  }
+
+  .optionName {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .chipCount {
@@ -204,11 +373,25 @@
     color: $color-text-subtle;
   }
 
+  .cardTopRight {
+    display: inline-flex;
+    align-items: center;
+    gap: $space-2;
+  }
+
   .examDate {
     @include tabular-nums;
     font-size: 0.75rem;
     font-weight: 500;
     color: $color-text-muted;
+  }
+
+  .menuItemDestructive {
+    color: $color-rose-solid;
+
+    &:focus {
+      color: $color-rose-solid;
+    }
   }
 
   .uploadRow {

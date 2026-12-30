@@ -91,7 +91,12 @@ class ExamQueueIntegrationTest extends TestCase
 
             $this->assertNotNull($queueEntry, "Expected QueueEntry for {$item['category']}");
             $this->assertSame($patient->id, $queueEntry->patient_id);
-            $this->assertSame($doctor->id, $queueEntry->doctor_id);
+            if ($item['category'] === 'Laboratorial') {
+                $this->assertNull($res->json('data.doctor_id'));
+                $this->assertNull($queueEntry->doctor_id);
+            } else {
+                $this->assertSame($doctor->id, $queueEntry->doctor_id);
+            }
             $this->assertSame($item['expected_service'], $queueEntry->service_type);
             $this->assertSame($item['priority'], $queueEntry->priority);
             $this->assertSame('aguardando', $queueEntry->status);

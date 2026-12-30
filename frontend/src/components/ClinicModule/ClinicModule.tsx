@@ -106,6 +106,7 @@ import {
   uploadExamResultFile,
 } from "@/lib/api";
 import { maskCpfPreview } from "@/lib/masks";
+import { clinicalDemoStore } from "@/services/clinicalDemoStore";
 import { cn } from "@/lib/utils";
 import styles from "./ClinicModule.module.scss";
 
@@ -246,6 +247,12 @@ export function ClinicModule({
           : (pendingExamsQuery.data?.rows ?? [])
         : [],
     [slug, data.demo, data.rows.exam_results, pendingExamsQuery.data],
+  );
+
+  const pendingLabExamCount = useMemo(
+    () =>
+      pendingExamRows.filter((r) => String(r["category"] ?? "") === "Laboratorial").length,
+    [pendingExamRows],
   );
 
   async function handleQuickExamUpload() {
@@ -490,6 +497,7 @@ export function ClinicModule({
             .toLowerCase()
             .includes(filters.q.toLowerCase())) &&
         (!filters.status || r["status"] === filters.status) &&
+        !(slug === "usuarios" && r["role"] === "paciente") &&
         !(slug === "resultados" && r["status"] === "Realizado") &&
         !(slug === "portal" && (r["status"] === "Em análise" || r["status"] === "Aguardando")) &&
         (!filters.category ||
@@ -639,6 +647,13 @@ export function ClinicModule({
               ),
             },
           });
+          for (let i = clinicalDemoStore.queue.length - 1; i >= 0; i -= 1) {
+            if (clinicalDemoStore.queue[i]?.exam_result_id === deleting.id) {
+              clinicalDemoStore.queue.splice(i, 1);
+            }
+          }
+          void query.invalidateQueries({ queryKey: ["clinical-queue"] });
+          void query.invalidateQueries({ queryKey: ["queue"] });
         } else {
           query.setQueryData(["clinic"], {
             ...data,
@@ -648,9 +663,25 @@ export function ClinicModule({
       } else {
         await deleteClinicRecord({ table, id: deleting.id });
         refresh();
+        if (table === "exam_results") {
+          invalidateClinicTable(query, "financial_transactions");
+          void query.invalidateQueries({ queryKey: ["clinical-queue"] });
+          void query.invalidateQueries({ queryKey: ["queue"] });
+          void query.invalidateQueries({ queryKey: ["dashboard"] });
+        } else if (table === "user_roles") {
+          invalidateClinicTable(query, "doctors");
+          invalidateClinicTable(query, "employees");
+          invalidateClinicTable(query, "patients");
+        }
       }
+      const successMsg =
+        slug === "usuarios"
+          ? "Usuário excluído com sucesso."
+          : slug === "resultados"
+            ? "Exame excluído com sucesso."
+            : "Registro excluído com sucesso.";
       setDeleting(null);
-      toast.success("Registro excluído com sucesso.");
+      toast.success(successMsg);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível excluir o registro.");
     } finally {
@@ -980,9 +1011,9 @@ export function ClinicModule({
               Solicitações / Exames
             </TabsTrigger>
             <TabsTrigger value="lancar" className={styles.tabTrigger}>
-              <span>Lançar Resultados</span>
-              {pendingExamRows.length > 0 && (
-                <span className={styles.tabBadge}>{pendingExamRows.length}</span>
+              <span>Anexar Resultados</span>
+              {pendingLabExamCount > 0 && (
+                <span className={styles.tabBadge}>{pendingLabExamCount}</span>
               )}
             </TabsTrigger>
           </TabsList>
@@ -1201,6 +1232,7 @@ export function ClinicModule({
           pendingRows={pendingExamRows}
           loading={!data.demo && pendingExamsQuery.isPending}
           initialPatientId={pendingFocusPatientId}
+          onDeleteExam={data.role === "admin" ? (exam) => setDeleting(exam) : undefined}
         />
       ) : (
       /* Main Clean Listing Card */
@@ -1552,6 +1584,7 @@ export function ClinicModule({
 
               if (slug === "usuarios" && data.role === "admin") {
                 const isUserActive = r["active"] !== false;
+                const isSelf = String(r.id) === data.userId;
 
                 actions.push({
                   label: isUserActive ? "Desativar acesso" : "Reativar acesso",
@@ -1578,6 +1611,14 @@ export function ClinicModule({
                     }
                   },
                 });
+
+                actions.push({
+                  label: "Excluir usuário",
+                  icon: Trash2,
+                  destructive: true,
+                  disabled: isSelf || busyRowId === r.id,
+                  onClick: (row) => setDeleting(row),
+                });
               }
 
               if (
@@ -1589,10 +1630,11 @@ export function ClinicModule({
                   "procedimentos",
                   "horarios",
                   "agenda",
+                  "resultados",
                 ].includes(slug)
               ) {
                 actions.push({
-                  label: "Excluir registro",
+                  label: slug === "resultados" ? "Excluir exame" : "Excluir registro",
                   icon: Trash2,
                   destructive: true,
                   separatorBefore: true,
@@ -1908,9 +1950,27 @@ export function ClinicModule({
       <ConfirmDialog
         open={Boolean(deleting)}
         onOpenChange={(v) => !v && setDeleting(null)}
-        title="Excluir registro?"
-        description="Esta ação não pode ser desfeita. Registros vinculados a outros dados serão preservados."
-        confirmLabel="Excluir"
+        title={
+          slug === "usuarios"
+            ? "Excluir usuário?"
+            : slug === "resultados"
+              ? "Excluir exame?"
+              : "Excluir registro?"
+        }
+        description={
+          slug === "usuarios"
+            ? `Deseja excluir permanentemente o usuário ${String(deleting?.["full_name"] ?? deleting?.["name"] ?? "selecionado")}? O acesso será removido imediatamente e os registros históricos serão preservados.`
+            : slug === "resultados"
+              ? `Deseja excluir o exame "${String(deleting?.["title"] ?? "selecionado")}"? A entrada na fila, o arquivo anexado e o lançamento financeiro vinculado (caso o caixa do dia ainda esteja aberto) também serão removidos.`
+              : "Esta ação não pode ser desfeita. Registros vinculados a outros dados serão preservados."
+        }
+        confirmLabel={
+          slug === "usuarios"
+            ? "Excluir usuário"
+            : slug === "resultados"
+              ? "Excluir exame"
+              : "Excluir"
+        }
         destructive
         loading={deletingBusy}
         onConfirm={() => {
@@ -1985,7 +2045,11 @@ function buildColumns(
       ];
     case "medicos":
       return [
-        { key: "full_name", label: "Médico", render: (r) => <Person name={r["full_name"]} /> },
+        {
+          key: "full_name",
+          label: "Médico",
+          render: (r) => <Person name={r["full_name"]} sub={r["email"]} />,
+        },
         { key: "specialty", label: "Especialidade", render: (r) => String(r["specialty"] ?? "—") },
         {
           key: "active",
@@ -2499,6 +2563,16 @@ function buildDetailItems(
         { label: "Cartão (Conferido)", value: money(row["declared_card"]) },
         { label: "Registrado em", value: formatDateTime(row["created_at"]) },
         { label: "Observações", value: String(row["notes"] ?? "Sem observações") },
+      ];
+    case "medicos":
+      return [
+        { label: "Nome completo", value: String(row["full_name"] ?? "—") },
+        { label: "CRM", value: String(row["crm"] ?? "—") },
+        { label: "Especialidade", value: String(row["specialty"] ?? "—") },
+        { label: "E-mail", value: String(row["email"] ?? "—") },
+        { label: "CPF", value: String(row["cpf"] ?? "—") },
+        { label: "Telefone / WhatsApp", value: String(row["phone"] ?? "—") },
+        { label: "Status", value: <StatusBadge value={row["active"] ? "Ativo" : "Inativo"} /> },
       ];
     case "funcionarios":
       return [

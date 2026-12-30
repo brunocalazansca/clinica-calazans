@@ -86,9 +86,34 @@ class DoctorService
      */
     public function update(string $id, array $data): Doctor
     {
-        $doctor = $this->doctors->findOrFail($id);
+        return DB::transaction(function () use ($id, $data): Doctor {
+            $doctor = $this->doctors->findOrFail($id)->load('user.roles');
 
-        return $this->doctors->update($doctor, $data);
+            $email = array_key_exists('email', $data) && $data['email'] !== null && trim((string) $data['email']) !== ''
+                ? strtolower(trim((string) $data['email']))
+                : null;
+
+            unset($data['email']);
+
+            $shouldSyncUser = $email !== null || array_key_exists('full_name', $data);
+
+            if ($shouldSyncUser && ($doctor->user !== null || $email !== null)) {
+                $syncedUser = $this->onboarding->syncProfessionalUser(
+                    currentUser: $doctor->user,
+                    defaultRole: 'medico',
+                    email: $email,
+                    fullName: isset($data['full_name']) ? (string) $data['full_name'] : $doctor->full_name,
+                    cpf: null,
+                    defaultActive: array_key_exists('active', $data) ? (bool) $data['active'] : (bool) $doctor->active,
+                );
+
+                if ($syncedUser !== null && empty($doctor->user_id) && empty($data['user_id'])) {
+                    $data['user_id'] = $syncedUser->id;
+                }
+            }
+
+            return $this->doctors->update($doctor, $data)->refresh()->load('user.roles');
+        });
     }
 
     public function delete(string $id): bool

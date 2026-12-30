@@ -252,14 +252,14 @@ export const fieldMap: Record<string, Field[]> = {
   ],
   resultados: [
     patient,
-    doctor,
     {
       key: "category",
       label: "Categoria",
-      section: "Dados do laudo",
+      section: "Vínculo",
       options: ["Laboratorial", "Ultrassonografia", "Clínico"],
       required: true,
     },
+    doctor,
     { key: "exam_date", label: "Data do exame", section: "Dados do laudo", type: "date", required: true },
     {
       key: "title",
@@ -550,7 +550,7 @@ export const fieldMap: Record<string, Field[]> = {
       key: "role",
       label: "Perfil de permissão",
       section: "Acesso",
-      options: ["admin", "recepcao", "medico", "paciente"],
+      options: ["admin", "recepcao", "medico"],
     },
   ],
   ponto: [
@@ -651,9 +651,14 @@ export function RecordForm({
     (f) =>
       !(slug === "agenda" && data.role === "paciente" && f.key === "status") &&
       !(slug === "resultados" && !record && (f.key === "status" || f.key === "title")) &&
+      !(
+        slug === "resultados" &&
+        f.key === "doctor_id" &&
+        (!values["category"] || values["category"] === "Laboratorial")
+      ) &&
       !((slug === "folgas" || slug === "vales") && !canManageEmployees && f.key === "employee_id") &&
       !((slug === "funcionarios" || slug === "medicos") && Boolean(record) && ["role", "phone", "quick_pin", "password", "password_confirmation"].includes(f.key)) &&
-      !(slug === "medicos" && Boolean(record) && ["email", "cpf"].includes(f.key)),
+      !(slug === "medicos" && Boolean(record) && ["cpf"].includes(f.key)),
   );
 
   useEffect(() => {
@@ -797,10 +802,10 @@ export function RecordForm({
         payload["job_title"] = String(record?.["job_title"] ?? "Técnico(a) de Laboratório");
         payload["department"] = "Recepção";
         payload["daily_hours_target"] = 8;
+        if (!String(payload["email"] ?? "").trim()) {
+          throw new Error("Informe o e-mail de acesso do técnico.");
+        }
         if (!record) {
-          if (!String(payload["email"] ?? "").trim()) {
-            throw new Error("Informe o e-mail de acesso do funcionário.");
-          }
           if (!String(payload["phone"] ?? "").trim()) {
             throw new Error("Informe o telefone / WhatsApp do funcionário.");
           }
@@ -817,27 +822,29 @@ export function RecordForm({
           payload["role"] = "recepcao";
         }
       }
-      if (slug === "medicos" && !record) {
+      if (slug === "medicos") {
         if (!String(payload["email"] ?? "").trim()) {
           throw new Error("Informe o e-mail de acesso do médico.");
         }
-        if (!String(payload["cpf"] ?? "").trim()) {
-          throw new Error("Informe o CPF do médico.");
+        if (!record) {
+          if (!String(payload["cpf"] ?? "").trim()) {
+            throw new Error("Informe o CPF do médico.");
+          }
+          if (!String(payload["phone"] ?? "").trim()) {
+            throw new Error("Informe o telefone / WhatsApp do médico.");
+          }
+          if (!/^\d{4,6}$/.test(String(payload["quick_pin"] ?? "").trim())) {
+            throw new Error("O PIN rápido deve conter de 4 a 6 dígitos numéricos.");
+          }
+          const docPassword = String(payload["password"] ?? "");
+          if (docPassword.length < 6) {
+            throw new Error("A senha de acesso deve ter pelo menos 6 caracteres.");
+          }
+          if (docPassword !== String(payload["password_confirmation"] ?? "")) {
+            throw new Error("A confirmação de senha não confere.");
+          }
+          payload["role"] = "medico";
         }
-        if (!String(payload["phone"] ?? "").trim()) {
-          throw new Error("Informe o telefone / WhatsApp do médico.");
-        }
-        if (!/^\d{4,6}$/.test(String(payload["quick_pin"] ?? "").trim())) {
-          throw new Error("O PIN rápido deve conter de 4 a 6 dígitos numéricos.");
-        }
-        const docPassword = String(payload["password"] ?? "");
-        if (docPassword.length < 6) {
-          throw new Error("A senha de acesso deve ter pelo menos 6 caracteres.");
-        }
-        if (docPassword !== String(payload["password_confirmation"] ?? "")) {
-          throw new Error("A confirmação de senha não confere.");
-        }
-        payload["role"] = "medico";
       }
       if (slug === "folgas" && ultrasoundBlocked) {
         throw new Error(
@@ -855,6 +862,11 @@ export function RecordForm({
           !["application/pdf", "image/jpeg", "image/png"].includes(file.type))
       ) {
         throw new Error("Envie um arquivo PDF, JPG ou PNG de até 20 MB.");
+      }
+      if (slug === "resultados") {
+        if (payload["category"] === "Laboratorial") {
+          payload["doctor_id"] = null;
+        }
       }
       if (slug === "resultados" && !record) {
         if (!payload["category"]) {
@@ -1002,13 +1014,16 @@ export function RecordForm({
                   ? "ultrassom"
                   : "laboratorial";
             const pat = data.rows.patients.find((p) => p.id === String(payload["patient_id"] ?? ""));
-            const doc = data.rows.doctors.find((d) => d.id === String(payload["doctor_id"] ?? ""));
+            const demoDoctorId = payload["doctor_id"] ? String(payload["doctor_id"]) : null;
+            const doc = demoDoctorId
+              ? data.rows.doctors.find((d) => d.id === demoDoctorId)
+              : undefined;
             clinicalDemoStore.queue.unshift({
               id: `q-${Date.now()}`,
               patient_id: String(payload["patient_id"] ?? ""),
               patient_name: String(pat?.["full_name"] ?? "Paciente"),
               patient_cpf: pat?.["cpf"] ? String(pat["cpf"]) : null,
-              doctor_id: String(payload["doctor_id"] ?? ""),
+              doctor_id: demoDoctorId,
               doctor_name: doc?.["full_name"] ? String(doc["full_name"]) : null,
               doctor_specialty: doc?.["specialty"] ? String(doc["specialty"]) : null,
               appointment_id: null,
@@ -1493,7 +1508,15 @@ export function RecordForm({
                               <Select
                                 value={String(values[f.key] ?? "")}
                                 onValueChange={(v) => {
-                                  setValues({ ...values, [f.key]: v });
+                                  setValues({
+                                    ...values,
+                                    [f.key]: v,
+                                    ...(slug === "resultados" &&
+                                    f.key === "category" &&
+                                    v === "Laboratorial"
+                                      ? { doctor_id: null }
+                                      : {}),
+                                  });
                                   if (slug === "resultados" && f.key === "category") {
                                     setSelectedCatalogExamIds([]);
                                     setCatalogSearch("");
@@ -1807,14 +1830,14 @@ export function RecordForm({
                         )
                       ) : selectedExamCategory === "Laboratorial" ? (
                         <>
-                          Será salvo como <strong>Em análise</strong> e aparecerá em Lançar
+                          Será salvo como <strong>Em análise</strong> e aparecerá em Anexar
                           Resultados até o anexo do PDF.
                         </>
                       ) : selectedExamCategory === "Ultrassonografia" ||
                         selectedExamCategory === "Ultrassom" ? (
                         <>
                           Será salvo como <strong>Aguardando</strong> na fila. Ao confirmar o
-                          atendimento, passa para <strong>Realizado</strong> em Lançar Resultados (e
+                          atendimento, passa para <strong>Realizado</strong> em Anexar Resultados (e
                           para <strong>Disponível</strong> ao enviar o arquivo).
                         </>
                       ) : selectedExamCategory === "Clínico" ? (

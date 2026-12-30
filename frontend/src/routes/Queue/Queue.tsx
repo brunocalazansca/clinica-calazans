@@ -7,6 +7,7 @@ import {
   ClipboardPlus,
   Clock3,
   FileCheck2,
+  FilePenLine,
   FileText,
   FileUp,
   Info,
@@ -178,6 +179,7 @@ export function QueuePage() {
   const canOpenVisit = hasCapability(clinic.role, "canOpenVisitFromQueue");
   const canCallLaboratorial = hasCapability(clinic.role, "canCallLaboratorialFromQueue");
   const canRemoveFromQueue = hasCapability(clinic.role, "canRemoveFromQueue");
+  const canViewClinicalDocuments = hasCapability(clinic.role, "canViewClinicalDocuments");
 
   function canCallEntry(entry: QueueEntryItem): boolean {
     if (isLaboratorialEntry(entry)) return canCallLaboratorial;
@@ -340,7 +342,7 @@ export function QueuePage() {
         );
       } else {
         toast.success(
-          'Atendimento finalizado como "Realizado". O exame foi movido para a aba Lançar Resultados caso precise enviar o arquivo depois.',
+          'Atendimento finalizado como "Realizado". O exame foi movido para a aba Anexar Resultados caso precise enviar o arquivo depois.',
         );
       }
       closeFinalizeDialog();
@@ -489,6 +491,18 @@ export function QueuePage() {
         queueEntryId: entry.id,
         patientId: entry.patient_id,
         ...(entry.doctor_id ? { doctorId: entry.doctor_id } : {}),
+      },
+    });
+  }
+
+  function openClinicalDocuments(entry: QueueEntryItem) {
+    void navigate({
+      to: "/documentos-clinicos",
+      search: {
+        patientId: entry.patient_id,
+        ...(entry.patient_name ? { patientName: entry.patient_name } : {}),
+        ...(entry.doctor_id ? { doctorId: entry.doctor_id } : {}),
+        ...(entry.visit_id ? { visitId: entry.visit_id } : {}),
       },
     });
   }
@@ -942,6 +956,21 @@ export function QueuePage() {
                     </div>
                   );
                 }
+                if (entry.status === "finalizado" && canViewClinicalDocuments) {
+                  return (
+                    <div className={styles.actionGroup}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className={styles.actionBtn}
+                        onClick={() => openClinicalDocuments(entry)}
+                      >
+                        <FilePenLine className="h-3.5 w-3.5" />
+                        Receituário e Docs
+                      </Button>
+                    </div>
+                  );
+                }
                 return null;
               }}
               menuActions={(entry) => {
@@ -1183,7 +1212,7 @@ export function QueuePage() {
                   id: confirmUltrasoundEntry.id,
                   status: "finalizado",
                   successMessage:
-                    'Atendimento confirmado! O exame passou para "Realizado" na aba Lançar Resultados.',
+                    'Atendimento confirmado! O exame passou para "Realizado" na aba Anexar Resultados.',
                 },
                 {
                   onSuccess: () => setConfirmUltrasoundEntry(null),

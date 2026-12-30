@@ -120,4 +120,11 @@ class UserManagementController extends Controller
             'Acesso administrativo removido; usuário definido como Paciente.',
         );
     }
+
+    public function destroy(Request $request, int $user): JsonResponse
+    {
+        $this->users->delete($user, $request->user());
+
+        return ApiResponse::success(null, 'Usuário excluído com sucesso.');
+    }
 }

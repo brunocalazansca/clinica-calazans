@@ -567,10 +567,7 @@ export async function saveClinicRecord(params: {
 export async function deleteClinicRecord(params: { table: Table; id: string }) {
   const endpoint = endpointForTable(params.table);
   if (!endpoint) throw new Error("Operação de exclusão indisponível para este módulo.");
-  const targetUrl =
-    params.table === "user_roles"
-      ? `${endpoint}/${encodeURIComponent(params.id)}/role`
-      : `${endpoint}/${encodeURIComponent(params.id)}`;
+  const targetUrl = `${endpoint}/${encodeURIComponent(params.id)}`;
   await apiFetch<ApiEnvelope<null>>(targetUrl, {
     method: "DELETE",
   });

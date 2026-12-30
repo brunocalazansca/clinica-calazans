@@ -1,19 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  Check,
   CheckCircle2,
+  ChevronDown,
+  Clock3,
   FileCheck2,
   FileUp,
   Loader2,
+  MoreHorizontal,
   Search,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/Button/Button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/DropdownMenu/DropdownMenu";
 import { EmptyState } from "@/components/EmptyState/EmptyState";
 import { Input } from "@/components/Input/Input";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton/LoadingSkeleton";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/Popover/Popover";
 import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
 import { uploadExamResultFile } from "@/lib/api";
 import type { ClinicData, Row } from "@/lib/clinic";
@@ -35,14 +47,17 @@ export function ExamPendingReleasePanel({
   pendingRows,
   loading,
   initialPatientId,
+  onDeleteExam,
 }: {
   pendingRows: Row[];
   loading: boolean;
   initialPatientId?: string | null;
+  onDeleteExam?: ((exam: Row) => void) | undefined;
 }) {
   const data = useClinic();
   const query = useQueryClient();
 
+  const [selectOpen, setSelectOpen] = useState(false);
   const [patientSearch, setPatientSearch] = useState("");
   const [selectedPatientId, setSelectedPatientId] = useState<string>(initialPatientId ?? "");
   const [filesByExam, setFilesByExam] = useState<Record<string, File>>({});
@@ -56,16 +71,49 @@ export function ExamPendingReleasePanel({
     }
   }, [initialPatientId]);
 
-  // Group pending exams by patient for quick selection
+  // Group all attachable exams (Em análise + Realizado) by patient for the searchable select
   const pendingPatients = useMemo(() => {
     const map = new Map<
       string,
-      { id: string; name: string; cpf: string; count: number }
+      { id: string; name: string; cpf: string; count: number; labCount: number }
     >();
 
     for (const exam of pendingRows) {
       const pid = String(exam["patient_id"] ?? "");
       if (!pid) continue;
+      const isLab = String(exam["category"] ?? "") === "Laboratorial";
+      const existing = map.get(pid);
+      if (existing) {
+        existing.count += 1;
+        if (isLab) existing.labCount += 1;
+      } else {
+        const patientName = String(
+          exam["patient_name"] ?? resolveName(data, "patients", pid),
+        );
+        const patientCpf = String(exam["patient_cpf"] ?? "");
+        map.set(pid, {
+          id: pid,
+          name: patientName,
+          cpf: patientCpf,
+          count: 1,
+          labCount: isLab ? 1 : 0,
+        });
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  }, [pendingRows, data]);
+
+  // Group ONLY laboratorial exams waiting for result delivery
+  const labWaitingSummary = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; count: number }>();
+    let examCount = 0;
+
+    for (const exam of pendingRows) {
+      if (String(exam["category"] ?? "") !== "Laboratorial") continue;
+      const pid = String(exam["patient_id"] ?? "");
+      if (!pid) continue;
+      examCount += 1;
       const existing = map.get(pid);
       if (existing) {
         existing.count += 1;
@@ -73,12 +121,14 @@ export function ExamPendingReleasePanel({
         const patientName = String(
           exam["patient_name"] ?? resolveName(data, "patients", pid),
         );
-        const patientCpf = String(exam["patient_cpf"] ?? "");
-        map.set(pid, { id: pid, name: patientName, cpf: patientCpf, count: 1 });
+        map.set(pid, { id: pid, name: patientName, count: 1 });
       }
     }
 
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    return {
+      patients: Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+      examCount,
+    };
   }, [pendingRows, data]);
 
   const filteredPatients = useMemo(() => {
@@ -91,17 +141,14 @@ export function ExamPendingReleasePanel({
     );
   }, [pendingPatients, patientSearch]);
 
-  // Auto-select first matching patient when none selected or previous patient has no more pending exams
+  // Clear selection if previously selected patient no longer has exams to attach
   useEffect(() => {
-    if (filteredPatients.length === 0) {
-      setSelectedPatientId("");
-      return;
-    }
-    const stillExists = filteredPatients.some((p) => p.id === selectedPatientId);
+    if (!selectedPatientId) return;
+    const stillExists = pendingPatients.some((p) => p.id === selectedPatientId);
     if (!stillExists) {
-      setSelectedPatientId(filteredPatients[0]!.id);
+      setSelectedPatientId("");
     }
-  }, [filteredPatients, selectedPatientId]);
+  }, [pendingPatients, selectedPatientId]);
 
   const selectedPatient = pendingPatients.find((p) => p.id === selectedPatientId) ?? null;
 
@@ -112,6 +159,12 @@ export function ExamPendingReleasePanel({
         : [],
     [pendingRows, selectedPatientId],
   );
+
+  function handleSelectPatient(patientId: string) {
+    setSelectedPatientId(patientId);
+    setSelectOpen(false);
+    setPatientSearch("");
+  }
 
   function pickFile(examId: string, file: File | null) {
     if (!file) return;
@@ -210,52 +263,119 @@ export function ExamPendingReleasePanel({
 
   return (
     <div className={styles.wrapper}>
+      {/* Single informational box strictly for pending laboratorial results */}
+      {labWaitingSummary.patients.length > 0 && (
+        <section className={styles.labInfoBox} aria-label="Pacientes aguardando entrega dos resultados">
+          <div className={styles.labInfoHeader}>
+            <div className={styles.labInfoTitleGroup}>
+              <span className={styles.labInfoIcon} aria-hidden="true">
+                <Clock3 className="h-4 w-4" />
+              </span>
+              <strong className={styles.labInfoTitle}>
+                Pacientes aguardando entrega dos resultados
+              </strong>
+            </div>
+            <span className={styles.labInfoBadge}>
+              {labWaitingSummary.patients.length}{" "}
+              {labWaitingSummary.patients.length === 1 ? "paciente" : "pacientes"} ·{" "}
+              {labWaitingSummary.examCount}{" "}
+              {labWaitingSummary.examCount === 1 ? "exame" : "exames"}
+            </span>
+          </div>
+          <div className={styles.labInfoPatients}>
+            {labWaitingSummary.patients.map((patient) => (
+              <button
+                key={patient.id}
+                type="button"
+                className={cn(
+                  styles.labPatientPill,
+                  patient.id === selectedPatientId && styles.labPatientPillActive,
+                )}
+                onClick={() => handleSelectPatient(patient.id)}
+              >
+                <span>{patient.name}</span>
+                <span className={styles.labPatientCount}>{patient.count}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Patient Selector Card */}
       <section className={styles.selectorCard}>
-        <div className={styles.selectorHeader}>
-          <div>
-            <h2 className={styles.selectorTitle}>Pacientes com exames para lançar resultado</h2>
-            <p className={styles.selectorSub}>
-              Selecione um paciente para anexar e liberar os laudos pendentes ou realizados (
-              {pendingRows.length} no total).
-            </p>
-          </div>
-          <div className={styles.searchWrap}>
-            <Search className={styles.searchIcon} />
-            <Input
-              aria-label="Buscar paciente com exames pendentes"
-              placeholder="Buscar paciente por nome ou CPF…"
-              className={styles.searchInput}
-              value={patientSearch}
-              onChange={(e) => setPatientSearch(e.target.value)}
-            />
-          </div>
-        </div>
+        <p className={styles.selectorTitle}>Selecione o paciente para anexar o seu resultado.</p>
 
-        {filteredPatients.length === 0 ? (
-          <p className={styles.listMeta}>
-            Nenhum paciente com exames pendentes encontrado para “{patientSearch}”.
-          </p>
-        ) : (
-          <div className={styles.patientGrid} role="listbox" aria-label="Pacientes pendentes">
-            {filteredPatients.map((patient) => {
-              const active = patient.id === selectedPatientId;
-              return (
-                <button
-                  key={patient.id}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  onClick={() => setSelectedPatientId(patient.id)}
-                  className={cn(styles.patientChip, active && styles.patientChipActive)}
-                >
-                  <span>{patient.name}</span>
-                  <span className={styles.chipCount}>{patient.count}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+        <Popover
+          open={selectOpen}
+          onOpenChange={(open) => {
+            setSelectOpen(open);
+            if (!open) setPatientSearch("");
+          }}
+        >
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              role="combobox"
+              aria-expanded={selectOpen}
+              aria-label="Selecionar paciente"
+              className={styles.selectTrigger}
+            >
+              {selectedPatient ? (
+                <span className={styles.selectValue}>
+                  <span className={styles.selectValueName}>{selectedPatient.name}</span>
+                  {selectedPatient.labCount > 0 && (
+                    <span className={styles.chipCount}>{selectedPatient.labCount}</span>
+                  )}
+                </span>
+              ) : (
+                <span className={styles.selectPlaceholder}>Selecionar paciente</span>
+              )}
+              <ChevronDown className={styles.selectChevron} aria-hidden="true" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" sideOffset={6} className={styles.selectPopover}>
+            <div className={styles.popoverSearchWrap}>
+              <Search className={styles.popoverSearchIcon} aria-hidden="true" />
+              <Input
+                autoFocus
+                aria-label="Pesquisar nome do paciente"
+                placeholder="Pesquisar nome do paciente…"
+                className={styles.popoverSearchInput}
+                value={patientSearch}
+                onChange={(e) => setPatientSearch(e.target.value)}
+              />
+            </div>
+            <div className={styles.optionList} role="listbox" aria-label="Lista de pacientes">
+              {filteredPatients.length === 0 ? (
+                <p className={styles.optionEmpty}>
+                  Nenhum paciente encontrado para “{patientSearch}”.
+                </p>
+              ) : (
+                filteredPatients.map((patient) => {
+                  const active = patient.id === selectedPatientId;
+                  return (
+                    <button
+                      key={patient.id}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      className={cn(styles.optionItem, active && styles.optionItemActive)}
+                      onClick={() => handleSelectPatient(patient.id)}
+                    >
+                      <span className={styles.optionCheck}>
+                        {active && <Check className="h-3.5 w-3.5" />}
+                      </span>
+                      <span className={styles.optionName}>{patient.name}</span>
+                      {patient.labCount > 0 && (
+                        <span className={styles.chipCount}>{patient.labCount}</span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </PopoverContent>
+        </Popover>
       </section>
 
       {/* Selected Patient's Pending Exams */}
@@ -263,7 +383,7 @@ export function ExamPendingReleasePanel({
         <section className={styles.cardsList}>
           <div className={styles.listHeader}>
             <h3 className={styles.listTitle}>
-              Exames para lançar resultado · {selectedPatient.name}
+              Exames para anexar resultado · {selectedPatient.name}
             </h3>
             <span className={styles.listMeta}>
               {patientPendingExams.length} exame(s) sem arquivo anexado
@@ -296,7 +416,32 @@ export function ExamPendingReleasePanel({
                       <p className={styles.examNotes}>Obs.: {String(exam["notes"])}</p>
                     )}
                   </div>
-                  <span className={styles.examDate}>{formatDateBr(exam["exam_date"])}</span>
+                  <div className={styles.cardTopRight}>
+                    <span className={styles.examDate}>{formatDateBr(exam["exam_date"])}</span>
+                    {onDeleteExam && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Mais ações"
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            className={styles.menuItemDestructive}
+                            onClick={() => onDeleteExam(exam)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Excluir exame
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </div>
                 </div>
 
                 <div className={styles.uploadRow}>

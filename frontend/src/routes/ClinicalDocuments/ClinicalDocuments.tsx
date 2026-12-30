@@ -79,6 +79,7 @@ import styles from "./ClinicalDocuments.module.scss";
 export const Route = createFileRoute("/documentos-clinicos")({
   validateSearch: z.object({
     patientId: z.string().optional(),
+    patientName: z.string().optional(),
     doctorId: z.string().optional(),
     visitId: z.string().optional(),
   }),
@@ -207,7 +208,9 @@ function ClinicalDocumentsPage() {
   const [attendancePeriod, setAttendancePeriod] = useState<string>("Matutino");
 
   // List & dialogs
-  const [listSearch, setListSearch] = useState("");
+  const [listSearch, setListSearch] = useState(() =>
+    !canCreateDocument && search.patientName ? search.patientName : "",
+  );
   const [pdfBusy, setPdfBusy] = useState(false);
   const [deletingDoc, setDeletingDoc] = useState<ClinicalDocumentItem | null>(null);
   const [viewingDoc, setViewingDoc] = useState<ClinicalDocumentItem | null>(null);
@@ -360,7 +363,10 @@ function ClinicalDocumentsPage() {
   useEffect(() => {
     if (search.patientId) setPatientId(search.patientId);
     if (search.doctorId && !ownDoctor) setDoctorId(search.doctorId);
-  }, [search.doctorId, search.patientId, ownDoctor]);
+    if (!canCreateDocument && search.patientName) {
+      setListSearch(search.patientName);
+    }
+  }, [search.doctorId, search.patientId, search.patientName, ownDoctor, canCreateDocument]);
 
   useEffect(() => {
     if (ownDoctor) {
@@ -809,13 +815,13 @@ function ClinicalDocumentsPage() {
                       title={
                         selectedPatient?.["full_name"]
                           ? String(selectedPatient["full_name"])
-                          : "Paciente não selecionado"
+                          : search.patientName || "Paciente não selecionado"
                       }
                     >
                       <span className={styles.readonlyBoxText}>
                         {selectedPatient?.["full_name"]
                           ? String(selectedPatient["full_name"])
-                          : "Paciente não selecionado"}
+                          : search.patientName || "Paciente não selecionado"}
                       </span>
                     </div>
                   </div>

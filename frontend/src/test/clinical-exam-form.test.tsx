@@ -168,13 +168,15 @@ describe("Novo exame - categoria Clínico e lançamento automático no caixa", (
           slug="resultados"
           initialValues={{
             patient_id: "p1",
-            doctor_id: "d1",
             category: "Laboratorial",
           }}
           onClose={onClose}
         />
       </QueryClientProvider>,
     );
+
+    // Laboratorial exams MUST NOT ask to select a doctor
+    expect(screen.queryByLabelText(/^Médico/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText(/Hemograma/i));
     fireEvent.click(screen.getByLabelText(/Glicemia Jejum/i));
@@ -194,5 +196,7 @@ describe("Novo exame - categoria Clínico e lançamento automático no caixa", (
     expect(addedTxs.map((t) => t["amount"])).toEqual([15, 15]);
     expect(addedTxs[0]?.["exam_result_id"]).toBeTruthy();
     expect(addedTxs[0]?.["exam_result_id"]).toBe(addedTxs[1]?.["exam_result_id"]);
+    expect(clinicalDemoStore.queue[0]?.doctor_id).toBeNull();
+    expect(updatedClinic?.rows.exam_results[0]?.["doctor_id"]).toBeNull();
   });
 });

@@ -120,6 +120,10 @@ class ExamResultService
 
         $category = (string) $data['category'];
 
+        if (ExamResult::isLaboratoryCategory($category)) {
+            $data['doctor_id'] = null;
+        }
+
         if ($file !== null) {
             $extension = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'pdf');
             $uploadedPath = sprintf('%s/%s.%s', $data['patient_id'], Str::uuid(), $extension);
@@ -353,6 +357,9 @@ class ExamResultService
         $uploadedPath = null;
 
         $nextCategory = (string) ($data['category'] ?? $exam->category);
+        if (ExamResult::isLaboratoryCategory($nextCategory)) {
+            $data['doctor_id'] = null;
+        }
         $willHaveFile = ($file !== null) || ($exam->file_path !== null);
 
         if ($file !== null && ! array_key_exists('status', $data)) {
@@ -464,6 +471,8 @@ class ExamResultService
             foreach ($linkedTransactions as $tx) {
                 $this->financialTransactions->delete($tx);
             }
+
+            QueueEntry::where('exam_result_id', $exam->id)->delete();
 
             return $this->examResults->delete($exam);
         });

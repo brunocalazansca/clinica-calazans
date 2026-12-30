@@ -23,7 +23,7 @@ class UpdateEmployeeRequest extends FormRequest
             'user_id' => ['nullable', 'integer', 'exists:users,id', Rule::unique('employees', 'user_id')->ignore($id)],
             'full_name' => ['sometimes', 'required', 'string', 'max:255'],
             'cpf' => ['sometimes', 'required', 'string', 'max:20', Rule::unique('employees', 'cpf')->ignore($id)],
-            'email' => ['nullable', 'email', 'max:255'],
+            'email' => ['sometimes', 'required', 'email', 'max:255'],
             'job_title' => ['sometimes', 'required', 'string', 'max:120'],
             'department' => ['sometimes', 'string', 'max:120'],
             'base_salary' => ['sometimes', 'numeric', 'min:0'],
@@ -32,6 +32,18 @@ class UpdateEmployeeRequest extends FormRequest
             'expected_clock_out' => ['sometimes', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
             'hire_date' => ['sometimes', 'date'],
             'active' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'cpf.unique' => 'Já existe um técnico cadastrado com este CPF.',
+            'email.required' => 'O e-mail de acesso é obrigatório.',
+            'email.email' => 'Informe um e-mail de acesso válido.',
         ];
     }
 }

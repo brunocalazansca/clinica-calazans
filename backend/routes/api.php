@@ -227,6 +227,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::patch('/{user}/role', [UserManagementController::class, 'updateRole']);
             Route::patch('/{user}/status', [UserManagementController::class, 'updateStatus']);
             Route::delete('/{user}/role', [UserManagementController::class, 'destroyRole']);
+            Route::delete('/{user}', [UserManagementController::class, 'destroy']);
         });
 
     // Fila de Atendimento (/api/queue) — populada automaticamente pelo cadastro de exames (admin, recepção e médico)

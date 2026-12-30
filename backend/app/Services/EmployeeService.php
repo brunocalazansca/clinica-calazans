@@ -56,6 +56,10 @@ class EmployeeService
                 $data['role'],
             );
 
+            if (! empty($data['email'])) {
+                $data['email'] = strtolower(trim((string) $data['email']));
+            }
+
             if (empty($data['user_id']) && ! empty($data['email'])) {
                 $user = $this->onboarding->registerProfessional(
                     name: (string) $data['full_name'],
@@ -87,9 +91,40 @@ class EmployeeService
      */
     public function update(string $id, array $data): Employee
     {
-        $employee = $this->employees->findOrFail($id);
+        return DB::transaction(function () use ($id, $data): Employee {
+            $employee = $this->employees->findOrFail($id)->load('user.roles');
 
-        return $this->employees->update($employee, $data);
+            $email = array_key_exists('email', $data) && $data['email'] !== null && trim((string) $data['email']) !== ''
+                ? strtolower(trim((string) $data['email']))
+                : null;
+
+            if ($email !== null) {
+                $data['email'] = $email;
+            }
+
+            $shouldSyncUser = $email !== null
+                || array_key_exists('full_name', $data)
+                || array_key_exists('cpf', $data);
+
+            if ($shouldSyncUser && ($employee->user !== null || $email !== null)) {
+                $syncedUser = $this->onboarding->syncProfessionalUser(
+                    currentUser: $employee->user,
+                    defaultRole: 'recepcao',
+                    email: $email,
+                    fullName: isset($data['full_name']) ? (string) $data['full_name'] : $employee->full_name,
+                    cpf: array_key_exists('cpf', $data)
+                        ? ($data['cpf'] !== null ? (string) $data['cpf'] : null)
+                        : $employee->cpf,
+                    defaultActive: array_key_exists('active', $data) ? (bool) $data['active'] : (bool) $employee->active,
+                );
+
+                if ($syncedUser !== null && empty($employee->user_id) && empty($data['user_id'])) {
+                    $data['user_id'] = $syncedUser->id;
+                }
+            }
+
+            return $this->employees->update($employee, $data)->refresh()->load('user.roles');
+        });
     }
 
     public function delete(string $id): bool
