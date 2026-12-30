@@ -40,7 +40,7 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
         }
 
         if (! empty($filters['exclude_in_analysis'])) {
-            $query->where('status', '!=', ExamResult::STATUS_IN_ANALYSIS);
+            $query->whereNotIn('status', ExamResult::PORTAL_HIDDEN_STATUSES);
         }
 
         if (! empty($filters['category'])) {
@@ -52,7 +52,21 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
         }
 
         if (! empty($filters['status'])) {
-            $query->where('status', $filters['status']);
+            $statuses = array_values(array_filter(array_map('trim', explode(',', (string) $filters['status']))));
+            if (count($statuses) === 1) {
+                $query->where('status', $statuses[0]);
+            } elseif (count($statuses) > 1) {
+                $query->whereIn('status', $statuses);
+            }
+        }
+
+        if (! empty($filters['exclude_status'])) {
+            $excluded = array_values(array_filter(array_map('trim', explode(',', (string) $filters['exclude_status']))));
+            if (count($excluded) === 1) {
+                $query->where('status', '!=', $excluded[0]);
+            } elseif (count($excluded) > 1) {
+                $query->whereNotIn('status', $excluded);
+            }
         }
 
         if (! empty($filters['date'])) {
@@ -99,7 +113,7 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
         if ($query->getConnection()->getDriverName() === 'pgsql') {
             $row = $query
                 ->selectRaw(
-                    "COUNT(*) FILTER (WHERE status IN ('Entregue', 'Enviado') AND released_at >= ? AND released_at < ?) as released_on_date",
+                    "COUNT(*) FILTER (WHERE status IN ('Entregue', 'Disponível') AND released_at >= ? AND released_at < ?) as released_on_date",
                     [$start, $nextDay],
                 )
                 ->selectRaw("COUNT(*) FILTER (WHERE status = 'Em análise') as in_analysis")
@@ -107,7 +121,7 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
         } else {
             $row = $query
                 ->selectRaw(
-                    "COALESCE(SUM(CASE WHEN status IN ('Entregue', 'Enviado') AND released_at >= ? AND released_at < ? THEN 1 ELSE 0 END), 0) as released_on_date",
+                    "COALESCE(SUM(CASE WHEN status IN ('Entregue', 'Disponível') AND released_at >= ? AND released_at < ? THEN 1 ELSE 0 END), 0) as released_on_date",
                     [$start, $nextDay],
                 )
                 ->selectRaw("COALESCE(SUM(CASE WHEN status = 'Em análise' THEN 1 ELSE 0 END), 0) as in_analysis")

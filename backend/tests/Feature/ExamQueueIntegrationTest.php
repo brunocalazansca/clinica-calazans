@@ -41,13 +41,24 @@ class ExamQueueIntegrationTest extends TestCase
         Storage::fake(ExamResultService::DISK);
 
         $recepcao = $this->createUserWithRole('recepcao');
+        $admin = $this->createUserWithRole('admin');
+        $medico = $this->createUserWithRole('medico');
+        $otherMedico = $this->createUserWithRole('medico');
         $patient = Patient::create([
             'full_name' => 'Mariana Queiroz',
             'cpf' => '123.123.123-01',
         ]);
         $doctor = Doctor::create([
+            'user_id' => $medico->id,
             'full_name' => 'Dr. Ricardo Calazans',
             'crm' => 'CRM-DF 55441',
+            'specialty' => 'Ultrassonografia',
+            'active' => true,
+        ]);
+        Doctor::create([
+            'user_id' => $otherMedico->id,
+            'full_name' => 'Dra. Outro Médico',
+            'crm' => 'CRM-DF 99001',
             'specialty' => 'Ultrassonografia',
             'active' => true,
         ]);
@@ -60,8 +71,8 @@ class ExamQueueIntegrationTest extends TestCase
         $mappings = [
             ['category' => 'Laboratorial', 'title' => 'Hemograma Completo', 'expected_service' => 'laboratorial', 'expected_status' => 'Em análise', 'priority' => 'normal'],
             ['category' => 'Clínico', 'title' => 'Exame Clínico', 'expected_service' => 'clinico', 'expected_status' => 'Realizado', 'priority' => 'normal'],
-            ['category' => 'Ultrassonografia', 'title' => 'USG Abdominal Total', 'expected_service' => 'ultrassom', 'expected_status' => 'Realizado', 'priority' => 'prioritario'],
-            ['category' => 'Ultrassom', 'title' => 'USG Tireoide', 'expected_service' => 'ultrassom', 'expected_status' => 'Realizado', 'priority' => 'urgente'],
+            ['category' => 'Ultrassonografia', 'title' => 'USG Abdominal Total', 'expected_service' => 'ultrassom', 'expected_status' => 'Aguardando', 'priority' => 'prioritario'],
+            ['category' => 'Ultrassom', 'title' => 'USG Tireoide', 'expected_service' => 'ultrassom', 'expected_status' => 'Aguardando', 'priority' => 'urgente'],
         ];
 
         foreach ($mappings as $item) {
@@ -89,16 +100,34 @@ class ExamQueueIntegrationTest extends TestCase
             $this->assertSame($item['expected_status'], $res->json('data.status'));
         }
 
-        // Queue API must expose all 4 active entries (cache invalidated) with lightweight exam_result summary
-        $queueResponse = $this->getJson('/api/queue')->assertOk();
-        $queueResponse->assertJsonCount(4, 'data');
-        $first = $queueResponse->json('data.0');
+        // 1. Técnico(a) de Laboratório (recepcao) sees Laboratorial + Clínico (NO ultrassom!)
+        $labTechQueue = $this->getJson('/api/queue')->assertOk();
+        $labTechQueue->assertJsonCount(2, 'data');
+        $this->assertNotContains('ultrassom', collect($labTechQueue->json('data'))->pluck('service_type')->all());
+        $this->assertContains('laboratorial', collect($labTechQueue->json('data'))->pluck('service_type')->all());
+
+        // 2. Designated Médico sees ONLY their own Ultrassom + Clínico (NO laboratorial!)
+        Sanctum::actingAs($medico);
+        $doctorQueue = $this->getJson('/api/queue')->assertOk();
+        $doctorQueue->assertJsonCount(3, 'data');
+        $this->assertNotContains('laboratorial', collect($doctorQueue->json('data'))->pluck('service_type')->all());
+        $first = $doctorQueue->json('data.0');
         $this->assertSame('urgente', $first['priority']);
         $this->assertNotNull($first['exam_result_id']);
         $this->assertSame('USG Tireoide', $first['exam_result']['title']);
         $this->assertSame('Ultrassom', $first['exam_result']['category']);
-        $this->assertSame('Realizado', $first['exam_result']['status']);
+        $this->assertSame('Aguardando', $first['exam_result']['status']);
         $this->assertFalse($first['exam_result']['has_file']);
+
+        // 3. Another non-designated Médico sees ZERO entries (cannot see another doctor's ultrassom or lab!)
+        Sanctum::actingAs($otherMedico);
+        $this->getJson('/api/queue')->assertOk()->assertJsonCount(0, 'data');
+
+        // 4. Admin sees neither laboratorial nor ultrassom (only Clínico)
+        Sanctum::actingAs($admin);
+        $adminQueue = $this->getJson('/api/queue')->assertOk();
+        $adminQueue->assertJsonCount(1, 'data');
+        $this->assertSame(['clinico'], collect($adminQueue->json('data'))->pluck('service_type')->all());
     }
 
     public function test_clinical_exam_defaults_title_and_automatically_enters_queue(): void
@@ -173,7 +202,7 @@ class ExamQueueIntegrationTest extends TestCase
 
         $this->assertSame(0, QueueEntry::count());
 
-        // 2. With attached file and omitted send_to_queue -> defaults to false (no queue entry), status Enviado
+        // 2. With attached file and omitted send_to_queue -> defaults to false (no queue entry), status Disponível
         $this->post('/api/exams', [
             'patient_id' => $patient->id,
             'doctor_id' => $doctor->id,
@@ -183,7 +212,7 @@ class ExamQueueIntegrationTest extends TestCase
             'file' => UploadedFile::fake()->create('laudo-pelvica.pdf', 120, 'application/pdf'),
         ], ['Accept' => 'application/json'])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'Enviado')
+            ->assertJsonPath('data.status', 'Disponível')
             ->assertJsonPath('data.has_file', true)
             ->assertJsonPath('data.queue_entry_id', null);
 
@@ -225,7 +254,7 @@ class ExamQueueIntegrationTest extends TestCase
         $labExamId = (string) $labExamRes->json('data.id');
         $labQueueId = (string) $labExamRes->json('data.queue_entry_id');
 
-        // Create Ultrassonografia exam without file -> starts as "Realizado"
+        // Create Ultrassonografia exam without file -> starts as "Aguardando"
         $usgExamRes = $this->postJson('/api/exams', [
             'patient_id' => $patient->id,
             'doctor_id' => $doctor->id,
@@ -233,7 +262,7 @@ class ExamQueueIntegrationTest extends TestCase
             'title' => 'Ultrassonografia Obstétrica',
             'register_in_cash' => false,
         ])->assertCreated()
-            ->assertJsonPath('data.status', 'Realizado');
+            ->assertJsonPath('data.status', 'Aguardando');
 
         $usgExamId = (string) $usgExamRes->json('data.id');
         $usgQueueId = (string) $usgExamRes->json('data.queue_entry_id');
@@ -248,7 +277,8 @@ class ExamQueueIntegrationTest extends TestCase
 
         $this->assertSame('Em análise', ExamResult::findOrFail($labExamId)->status);
 
-        // Finalize Ultrassonografia queue entry WITHOUT file -> stays "Realizado" (outside Em análise)
+        // Finalize Ultrassonografia queue entry WITHOUT file as designated medico -> transitions "Aguardando" -> "Realizado"
+        Sanctum::actingAs($medico);
         $finishedUsg = $this->patchJson("/api/queue/{$usgQueueId}/status", [
             'status' => 'finalizado',
         ])->assertOk();
@@ -261,6 +291,7 @@ class ExamQueueIntegrationTest extends TestCase
         $this->assertNotNull($finishedUsg->json('data.finished_at'));
 
         // Pending list ("Lançar Resultados") returns ONLY Laboratorial "Em análise"
+        Sanctum::actingAs($recepcao);
         $this->getJson('/api/exams?status='.urlencode('Em análise'))
             ->assertOk()
             ->assertJsonCount(1, 'data')
@@ -275,7 +306,7 @@ class ExamQueueIntegrationTest extends TestCase
             ->assertJsonPath('data.0.status', 'Realizado')
             ->assertJsonPath('data.0.has_file', false);
 
-        // 3. Attach reports via POST /api/exams/{exam}/result -> Laboratorial => Entregue, Ultrassom => Enviado
+        // 3. Attach reports via POST /api/exams/{exam}/result -> Laboratorial => Entregue, Ultrassom => Disponível
         Sanctum::actingAs($medico);
         $this->post("/api/exams/{$labExamId}/result", [
             'file' => UploadedFile::fake()->create('hemograma.pdf', 180, 'application/pdf'),
@@ -288,7 +319,7 @@ class ExamQueueIntegrationTest extends TestCase
             'file' => UploadedFile::fake()->create('laudo-obstetrica.pdf', 200, 'application/pdf'),
         ], ['Accept' => 'application/json'])
             ->assertOk()
-            ->assertJsonPath('data.status', 'Enviado')
+            ->assertJsonPath('data.status', 'Disponível')
             ->assertJsonPath('data.has_file', true);
 
         $usgExam = ExamResult::findOrFail($usgExamId);
@@ -332,7 +363,7 @@ class ExamQueueIntegrationTest extends TestCase
 
         $examId = (string) $examRes->json('data.id');
         $queueId = (string) $examRes->json('data.queue_entry_id');
-        $this->assertSame('Realizado', ExamResult::findOrFail($examId)->status);
+        $this->assertSame('Aguardando', ExamResult::findOrFail($examId)->status);
 
         Sanctum::actingAs($medico);
         $this->postJson('/api/visits', [
@@ -391,11 +422,11 @@ class ExamQueueIntegrationTest extends TestCase
         $finalized
             ->assertOk()
             ->assertJsonPath('data.status', 'finalizado')
-            ->assertJsonPath('data.exam_result.status', 'Enviado')
+            ->assertJsonPath('data.exam_result.status', 'Disponível')
             ->assertJsonPath('data.exam_result.has_file', true);
 
         $exam = ExamResult::findOrFail($examId);
-        $this->assertSame('Enviado', $exam->status);
+        $this->assertSame('Disponível', $exam->status);
         $this->assertNotNull($exam->released_at);
         Storage::disk(ExamResultService::DISK)->assertExists((string) $exam->file_path);
     }
@@ -530,5 +561,126 @@ class ExamQueueIntegrationTest extends TestCase
 
         $this->assertSame(1, QueueEntry::where('id', $queueId)->count());
         $this->assertSame(1, FinancialTransaction::where('exam_result_id', $examId)->count());
+    }
+
+    public function test_only_lab_technician_can_call_laboratorial_patient_in_queue(): void
+    {
+        Storage::fake(ExamResultService::DISK);
+
+        $admin = $this->createUserWithRole('admin');
+        $medico = $this->createUserWithRole('medico');
+        $labTech = $this->createUserWithRole('recepcao');
+
+        $patient = Patient::create([
+            'full_name' => 'Paciente Coleta',
+            'cpf' => '123.456.789-99',
+        ]);
+        $doctor = Doctor::create([
+            'user_id' => $medico->id,
+            'full_name' => 'Dr. Anderson Calazans',
+            'crm' => 'CRM-GO 12345',
+            'specialty' => 'Clínica Médica',
+            'active' => true,
+        ]);
+
+        Sanctum::actingAs($labTech);
+        $labExam = $this->postJson('/api/exams', [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'category' => 'Laboratorial',
+            'title' => 'Hemograma Completo',
+            'send_to_queue' => true,
+            'queue_priority' => 'urgente',
+            'register_in_cash' => false,
+        ])->assertCreated();
+
+        $labQueueId = (string) $labExam->json('data.queue_entry_id');
+
+        // Medico is blocked (403) from calling a laboratorial patient and call-next skips it
+        Sanctum::actingAs($medico);
+        $this->patchJson("/api/queue/{$labQueueId}/status", [
+            'status' => 'chamado',
+        ])->assertForbidden();
+        $this->patchJson("/api/queue/{$labQueueId}/status", [
+            'status' => 'em_atendimento',
+        ])->assertForbidden();
+        $this->postJson('/api/queue/call-next')->assertUnprocessable();
+
+        // Admin is also blocked (403) from calling a laboratorial patient
+        Sanctum::actingAs($admin);
+        $this->patchJson("/api/queue/{$labQueueId}/status", [
+            'status' => 'chamado',
+        ])->assertForbidden();
+        $this->postJson('/api/queue/call-next')->assertUnprocessable();
+
+        // Técnico(a) de Laboratório (role recepcao) CAN call the laboratorial patient via call-next
+        Sanctum::actingAs($labTech);
+        $this->postJson('/api/queue/call-next')
+            ->assertOk()
+            ->assertJsonPath('data.id', $labQueueId)
+            ->assertJsonPath('data.status', 'chamado');
+    }
+
+    public function test_only_designated_doctor_can_see_and_confirm_ultrasound_in_queue(): void
+    {
+        Storage::fake(ExamResultService::DISK);
+
+        $admin = $this->createUserWithRole('admin');
+        $labTech = $this->createUserWithRole('recepcao');
+        $designatedMedico = $this->createUserWithRole('medico');
+        $otherMedico = $this->createUserWithRole('medico');
+
+        $patient = Patient::create([
+            'full_name' => 'Paciente USG',
+            'cpf' => '555.666.777-88',
+        ]);
+        $designatedDoctor = Doctor::create([
+            'user_id' => $designatedMedico->id,
+            'full_name' => 'Dra. Julia Calazans',
+            'crm' => 'CRM-GO 12123',
+            'specialty' => 'Ultrassonografia',
+            'active' => true,
+        ]);
+        Doctor::create([
+            'user_id' => $otherMedico->id,
+            'full_name' => 'Dr. Anderson Calazans',
+            'crm' => 'CRM-GO 98765',
+            'specialty' => 'Clínica Médica',
+            'active' => true,
+        ]);
+
+        Sanctum::actingAs($labTech);
+        $usg = $this->postJson('/api/exams', [
+            'patient_id' => $patient->id,
+            'doctor_id' => $designatedDoctor->id,
+            'category' => 'Ultrassonografia',
+            'title' => 'Ultrassonografia das Mamas',
+            'send_to_queue' => true,
+            'register_in_cash' => false,
+        ])->assertCreated();
+
+        $usgQueueId = (string) $usg->json('data.queue_entry_id');
+
+        // Lab tech, Admin, and non-designated doctor do NOT see it and get 403 if attempting to update status
+        foreach ([$labTech, $admin, $otherMedico] as $unauthorizedUser) {
+            Sanctum::actingAs($unauthorizedUser);
+            $this->getJson('/api/queue')->assertOk()->assertJsonCount(0, 'data');
+            $this->patchJson("/api/queue/{$usgQueueId}/status", [
+                'status' => 'finalizado',
+            ])->assertForbidden();
+        }
+
+        // Designated doctor sees it and confirms attendance -> exam becomes Realizado
+        Sanctum::actingAs($designatedMedico);
+        $this->getJson('/api/queue')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $usgQueueId);
+
+        $this->patchJson("/api/queue/{$usgQueueId}/status", [
+            'status' => 'finalizado',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'finalizado')
+            ->assertJsonPath('data.exam_result.status', 'Realizado');
     }
 }

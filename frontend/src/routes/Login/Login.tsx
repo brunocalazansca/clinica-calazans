@@ -20,7 +20,7 @@ import { clinicHead } from "@/lib/clinic-head";
 import { maskCpf, maskPhone } from "@/lib/masks";
 import styles from "./Login.module.scss";
 
-export const Route = createFileRoute("/login")({
+export const Route = createFileRoute("/entrar")({
   head: () =>
     clinicHead("Acesso", "Entre na sua conta ou cadastre-se para acessar o portal do paciente."),
   component: LoginPage,
@@ -104,7 +104,7 @@ function LoginPage() {
         setMessage(res.message);
         if (res.dev_token) {
           setRecoveryLink(
-            `/reset-password?email=${encodeURIComponent(email)}&token=${encodeURIComponent(res.dev_token)}`,
+            `/redefinir-senha?email=${encodeURIComponent(email)}&token=${encodeURIComponent(res.dev_token)}`,
           );
         }
       } else if (mode === "signup") {
@@ -362,7 +362,7 @@ function LoginPage() {
                       <>
                         {" "}
                         <Link
-                          to="/reset-password"
+                          to="/redefinir-senha"
                           search={{
                             email,
                             token:

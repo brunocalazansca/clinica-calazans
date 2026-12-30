@@ -48,7 +48,7 @@ class StoreDoctorRequest extends FormRequest
             'password.min' => 'A senha deve conter no mínimo 6 caracteres.',
             'password.confirmed' => 'A confirmação de senha não confere.',
             'crm.unique' => 'Já existe um médico cadastrado com este CRM.',
-            'role.in' => 'O cadastro aceita apenas os perfis Recepção ou Médico.',
+            'role.in' => 'O cadastro aceita apenas os perfis Técnico(a) de Laboratório ou Médico.',
         ];
     }
 }

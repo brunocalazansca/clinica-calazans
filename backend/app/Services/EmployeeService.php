@@ -70,7 +70,7 @@ class EmployeeService
             }
 
             $payload = array_merge([
-                'job_title' => 'Recepcionista',
+                'job_title' => 'Técnico(a) de Laboratório',
                 'department' => 'Recepção',
                 'daily_hours_target' => 8,
                 'expected_lunch_out' => '12:00',

@@ -15,21 +15,33 @@ describe("App routing", () => {
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
 
-  it("matches all clinical workflow routes and does not expose removed complete-registration route", () => {
+  it("matches all translated pt-BR routes and does not expose old English or removed routes", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
 
     for (const path of [
-      "/queue",
-      "/visits",
-      "/clinical-documents",
-      "/reviews",
-      "/medications",
+      "/atendimento",
+      "/prontuarios",
+      "/documentos-clinicos",
+      "/revisoes",
+      "/medicamentos",
+      "/entrar",
+      "/redefinir-senha",
     ]) {
       const matches = router.matchRoutes(path);
       expect(matches.at(-1)?.routeId).toBe(path);
     }
 
-    for (const removedPath of ["/complete-registration", "/protocols"]) {
+    for (const removedPath of [
+      "/complete-registration",
+      "/protocols",
+      "/queue",
+      "/visits",
+      "/clinical-documents",
+      "/reviews",
+      "/medications",
+      "/login",
+      "/reset-password",
+    ]) {
       const removed = router.matchRoutes(removedPath);
       expect(removed.at(-1)?.routeId).not.toBe(removedPath);
     }

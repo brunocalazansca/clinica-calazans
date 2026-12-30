@@ -114,10 +114,15 @@ export const queueService = {
     return data.data;
   },
 
-  async callNext(doctorId?: string): Promise<QueueEntryItem> {
+  async callNext(doctorId?: string, excludeLaboratorial = false): Promise<QueueEntryItem> {
     if (isDemoSession()) {
       const waiting = clinicalDemoStore.queue
-        .filter((item) => item.status === "aguardando" && (!doctorId || item.doctor_id === doctorId))
+        .filter(
+          (item) =>
+            item.status === "aguardando" &&
+            (!doctorId || item.doctor_id === doctorId) &&
+            (!excludeLaboratorial || item.service_type !== "laboratorial"),
+        )
         .sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
       const next = waiting[0];
       if (!next) {

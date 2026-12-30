@@ -54,7 +54,7 @@ class AuthController extends Controller
             $frontend = rtrim((string) config('app.frontend_url', env('FRONTEND_URL', 'http://localhost:5173')), '/');
             $msg = urlencode('Login com Google ainda não configurado no servidor (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).');
 
-            return redirect()->away("{$frontend}/login#oauth_error={$msg}");
+            return redirect()->away("{$frontend}/entrar#oauth_error={$msg}");
         }
 
         return $this->authService->googleRedirect();
@@ -72,7 +72,7 @@ class AuthController extends Controller
             }
             $msg = urlencode($e->getMessage());
 
-            return redirect()->away("{$frontend}/login#oauth_error={$msg}");
+            return redirect()->away("{$frontend}/entrar#oauth_error={$msg}");
         } catch (\Throwable $e) {
             report($e);
 
@@ -81,7 +81,7 @@ class AuthController extends Controller
             }
             $msg = urlencode('Não foi possível concluir o login com Google. Tente novamente.');
 
-            return redirect()->away("{$frontend}/login#oauth_error={$msg}");
+            return redirect()->away("{$frontend}/entrar#oauth_error={$msg}");
         }
 
         if ($request->expectsJson()) {
@@ -95,7 +95,7 @@ class AuthController extends Controller
 
         $token = urlencode($result['token']);
 
-        return redirect()->away("{$frontend}/login#token={$token}");
+        return redirect()->away("{$frontend}/entrar#token={$token}");
     }
 
     public function me(Request $request): JsonResponse

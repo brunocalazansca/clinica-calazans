@@ -18,9 +18,11 @@ class ExamResult extends Model
 
     public const STATUS_DELIVERED = 'Entregue';
 
+    public const STATUS_WAITING = 'Aguardando';
+
     public const STATUS_PERFORMED = 'Realizado';
 
-    public const STATUS_SENT = 'Enviado';
+    public const STATUS_AVAILABLE = 'Disponível';
 
     public const ACTIVE_CATEGORIES = [
         'Laboratorial',
@@ -46,13 +48,19 @@ class ExamResult extends Model
     public const STATUSES = [
         self::STATUS_IN_ANALYSIS,
         self::STATUS_DELIVERED,
+        self::STATUS_WAITING,
         self::STATUS_PERFORMED,
-        self::STATUS_SENT,
+        self::STATUS_AVAILABLE,
     ];
 
     public const RELEASED_STATUSES = [
         self::STATUS_DELIVERED,
-        self::STATUS_SENT,
+        self::STATUS_AVAILABLE,
+    ];
+
+    public const PORTAL_HIDDEN_STATUSES = [
+        self::STATUS_IN_ANALYSIS,
+        self::STATUS_WAITING,
     ];
 
     public static function isLaboratoryCategory(string $category): bool
@@ -71,23 +79,34 @@ class ExamResult extends Model
     }
 
     /**
-     * Canonical status when an exam is created/held WITHOUT an attached report file.
+     * Canonical status when an exam is created WITHOUT an attached report file:
+     * - Laboratorial -> "Em análise"
+     * - Ultrassom / Ultrassonografia -> "Aguardando" (becomes "Realizado" after attendance confirmation)
+     * - Clínico / legacy -> "Realizado"
      */
     public static function withoutFileStatusForCategory(string $category): string
     {
-        return self::isLaboratoryCategory($category)
-            ? self::STATUS_IN_ANALYSIS
-            : self::STATUS_PERFORMED;
+        if (self::isLaboratoryCategory($category)) {
+            return self::STATUS_IN_ANALYSIS;
+        }
+
+        if (self::isUltrasoundCategory($category)) {
+            return self::STATUS_WAITING;
+        }
+
+        return self::STATUS_PERFORMED;
     }
 
     /**
-     * Canonical status when an exam HAS an attached report file.
+     * Canonical status when an exam HAS an attached report file:
+     * - Laboratorial -> "Entregue"
+     * - Ultrassom / Ultrassonografia / Clínico / legacy -> "Disponível"
      */
     public static function uploadedStatusForCategory(string $category): string
     {
         return self::isLaboratoryCategory($category)
             ? self::STATUS_DELIVERED
-            : self::STATUS_SENT;
+            : self::STATUS_AVAILABLE;
     }
 
     /**
@@ -95,9 +114,15 @@ class ExamResult extends Model
      */
     public static function allowedStatusesForCategory(string $category): array
     {
-        return self::isLaboratoryCategory($category)
-            ? [self::STATUS_IN_ANALYSIS, self::STATUS_DELIVERED]
-            : [self::STATUS_PERFORMED, self::STATUS_SENT];
+        if (self::isLaboratoryCategory($category)) {
+            return [self::STATUS_IN_ANALYSIS, self::STATUS_DELIVERED];
+        }
+
+        if (self::isUltrasoundCategory($category)) {
+            return [self::STATUS_WAITING, self::STATUS_PERFORMED, self::STATUS_AVAILABLE];
+        }
+
+        return [self::STATUS_PERFORMED, self::STATUS_AVAILABLE];
     }
 
     protected $fillable = [

@@ -271,7 +271,7 @@ export const fieldMap: Record<string, Field[]> = {
       key: "status",
       label: "Status",
       section: "Dados do laudo",
-      options: ["Em análise", "Entregue", "Realizado", "Enviado"],
+      options: ["Em análise", "Entregue", "Aguardando", "Realizado", "Disponível"],
     },
     {
       key: "notes",
@@ -467,7 +467,7 @@ export const fieldMap: Record<string, Field[]> = {
       type: "time",
       required: true,
     },
-    { key: "active", label: "Funcionário ativo", section: "Jornada padrão (8h)", type: "switch" },
+    { key: "active", label: "Técnico ativo", section: "Jornada padrão (8h)", type: "switch" },
   ],
   folgas: [
     employee,
@@ -667,7 +667,7 @@ export function RecordForm({
       active: true,
       expected_lunch_out: "12:00",
       expected_clock_out: "18:00",
-      job_title: "Recepcionista",
+      job_title: "Técnico(a) de Laboratório",
       department: "Recepção",
       daily_hours_target: 8,
       slot_duration_minutes: 30,
@@ -794,7 +794,7 @@ export function RecordForm({
         }
       }
       if (slug === "funcionarios") {
-        payload["job_title"] = String(record?.["job_title"] ?? "Recepcionista");
+        payload["job_title"] = String(record?.["job_title"] ?? "Técnico(a) de Laboratório");
         payload["department"] = "Recepção";
         payload["daily_hours_target"] = 8;
         if (!record) {
@@ -876,9 +876,14 @@ export function RecordForm({
           if (!file) {
             throw new Error("Selecione o arquivo do laudo antes de salvar.");
           }
-          payload["status"] = payload["category"] === "Laboratorial" ? "Entregue" : "Enviado";
+          payload["status"] = payload["category"] === "Laboratorial" ? "Entregue" : "Disponível";
         } else {
-          payload["status"] = payload["category"] === "Laboratorial" ? "Em análise" : "Realizado";
+          payload["status"] =
+            payload["category"] === "Laboratorial"
+              ? "Em análise"
+              : payload["category"] === "Ultrassonografia" || payload["category"] === "Ultrassom"
+                ? "Aguardando"
+                : "Realizado";
         }
         payload["send_to_queue"] = sendToQueue;
         if (sendToQueue) {
@@ -913,13 +918,17 @@ export function RecordForm({
 
           const uploadFile = hasReportInHand ? file : null;
           const isLab = payload["category"] === "Laboratorial";
+          const isUsg =
+            payload["category"] === "Ultrassonografia" || payload["category"] === "Ultrassom";
           row["status"] = uploadFile
             ? isLab
               ? "Entregue"
-              : "Enviado"
+              : "Disponível"
             : isLab
               ? "Em análise"
-              : "Realizado";
+              : isUsg
+                ? "Aguardando"
+                : "Realizado";
           row["has_file"] = Boolean(uploadFile);
           row["file_name"] = uploadFile ? uploadFile.name : null;
           row["file_path"] = uploadFile ? `demo/${uploadFile.name}` : null;
@@ -1232,8 +1241,10 @@ export function RecordForm({
                   ? "Entregue"
                   : "Em análise"
                 : hasReportInHand
-                  ? "Enviado"
-                  : "Realizado"),
+                  ? "Disponível"
+                  : values["category"] === "Ultrassonografia" || values["category"] === "Ultrassom"
+                    ? "Aguardando"
+                    : "Realizado"),
           ),
           notes: saved.row["notes"]
             ? String(saved.row["notes"])
@@ -1502,7 +1513,10 @@ export function RecordForm({
                                   {(slug === "resultados" && f.key === "status"
                                     ? values["category"] === "Laboratorial"
                                       ? ["Em análise", "Entregue"]
-                                      : ["Realizado", "Enviado"]
+                                      : values["category"] === "Ultrassonografia" ||
+                                          values["category"] === "Ultrassom"
+                                        ? ["Aguardando", "Realizado", "Disponível"]
+                                        : ["Realizado", "Disponível"]
                                     : f.options
                                   ).map((o) => (
                                     <SelectItem key={o} value={o}>
@@ -1787,7 +1801,7 @@ export function RecordForm({
                           </>
                         ) : (
                           <>
-                            Anexe o arquivo abaixo para salvar como <strong>Enviado</strong> e
+                            Anexe o arquivo abaixo para salvar como <strong>Disponível</strong> e
                             liberar imediatamente no Portal do Paciente.
                           </>
                         )
@@ -1799,8 +1813,9 @@ export function RecordForm({
                       ) : selectedExamCategory === "Ultrassonografia" ||
                         selectedExamCategory === "Ultrassom" ? (
                         <>
-                          Será salvo como <strong>Realizado</strong>. Você pode enviar o arquivo
-                          depois se precisar.
+                          Será salvo como <strong>Aguardando</strong> na fila. Ao confirmar o
+                          atendimento, passa para <strong>Realizado</strong> em Lançar Resultados (e
+                          para <strong>Disponível</strong> ao enviar o arquivo).
                         </>
                       ) : selectedExamCategory === "Clínico" ? (
                         <>

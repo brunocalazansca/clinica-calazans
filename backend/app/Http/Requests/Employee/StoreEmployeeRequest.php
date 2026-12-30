@@ -52,7 +52,7 @@ class StoreEmployeeRequest extends FormRequest
             'password.required_without' => 'A senha de acesso é obrigatória para cadastrar o funcionário.',
             'password.min' => 'A senha deve conter no mínimo 6 caracteres.',
             'password.confirmed' => 'A confirmação de senha não confere.',
-            'role.in' => 'O cadastro aceita apenas os perfis Recepção ou Médico.',
+            'role.in' => 'O cadastro aceita apenas os perfis Técnico(a) de Laboratório ou Médico.',
         ];
     }
 }

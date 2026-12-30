@@ -11,13 +11,13 @@
 import { Route as rootRouteImport } from './routes/Root/Root'
 import { Route as IndexIndexRouteImport } from './routes/Index/Index'
 import { Route as ModuleModuleRouteImport } from './routes/Module/Module'
+import { Route as QueueQueueRouteImport } from './routes/Queue/Queue'
 import { Route as ClinicalDocumentsClinicalDocumentsRouteImport } from './routes/ClinicalDocuments/ClinicalDocuments'
 import { Route as LoginLoginRouteImport } from './routes/Login/Login'
 import { Route as MedicationsMedicationsRouteImport } from './routes/Medications/Medications'
-import { Route as QueueQueueRouteImport } from './routes/Queue/Queue'
+import { Route as VisitsVisitsRouteImport } from './routes/Visits/Visits'
 import { Route as ResetPasswordResetPasswordRouteImport } from './routes/ResetPassword/ResetPassword'
 import { Route as ReviewsReviewsRouteImport } from './routes/Reviews/Reviews'
-import { Route as VisitsVisitsRouteImport } from './routes/Visits/Visits'
 
 const IndexIndexRoute = IndexIndexRouteImport.update({
   id: '/',
@@ -29,124 +29,124 @@ const ModuleModuleRoute = ModuleModuleRouteImport.update({
   path: '/$module',
   getParentRoute: () => rootRouteImport,
 } as any)
+const QueueQueueRoute = QueueQueueRouteImport.update({
+  id: '/atendimento',
+  path: '/atendimento',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ClinicalDocumentsClinicalDocumentsRoute =
   ClinicalDocumentsClinicalDocumentsRouteImport.update({
-    id: '/clinical-documents',
-    path: '/clinical-documents',
+    id: '/documentos-clinicos',
+    path: '/documentos-clinicos',
     getParentRoute: () => rootRouteImport,
   } as any)
 const LoginLoginRoute = LoginLoginRouteImport.update({
-  id: '/login',
-  path: '/login',
+  id: '/entrar',
+  path: '/entrar',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MedicationsMedicationsRoute = MedicationsMedicationsRouteImport.update({
-  id: '/medications',
-  path: '/medications',
+  id: '/medicamentos',
+  path: '/medicamentos',
   getParentRoute: () => rootRouteImport,
 } as any)
-const QueueQueueRoute = QueueQueueRouteImport.update({
-  id: '/queue',
-  path: '/queue',
+const VisitsVisitsRoute = VisitsVisitsRouteImport.update({
+  id: '/prontuarios',
+  path: '/prontuarios',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordResetPasswordRoute =
   ResetPasswordResetPasswordRouteImport.update({
-    id: '/reset-password',
-    path: '/reset-password',
+    id: '/redefinir-senha',
+    path: '/redefinir-senha',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ReviewsReviewsRoute = ReviewsReviewsRouteImport.update({
-  id: '/reviews',
-  path: '/reviews',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const VisitsVisitsRoute = VisitsVisitsRouteImport.update({
-  id: '/visits',
-  path: '/visits',
+  id: '/revisoes',
+  path: '/revisoes',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexIndexRoute
   '/$module': typeof ModuleModuleRoute
-  '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
-  '/login': typeof LoginLoginRoute
-  '/medications': typeof MedicationsMedicationsRoute
-  '/queue': typeof QueueQueueRoute
-  '/reset-password': typeof ResetPasswordResetPasswordRoute
-  '/reviews': typeof ReviewsReviewsRoute
-  '/visits': typeof VisitsVisitsRoute
+  '/atendimento': typeof QueueQueueRoute
+  '/documentos-clinicos': typeof ClinicalDocumentsClinicalDocumentsRoute
+  '/entrar': typeof LoginLoginRoute
+  '/medicamentos': typeof MedicationsMedicationsRoute
+  '/prontuarios': typeof VisitsVisitsRoute
+  '/redefinir-senha': typeof ResetPasswordResetPasswordRoute
+  '/revisoes': typeof ReviewsReviewsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexIndexRoute
   '/$module': typeof ModuleModuleRoute
-  '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
-  '/login': typeof LoginLoginRoute
-  '/medications': typeof MedicationsMedicationsRoute
-  '/queue': typeof QueueQueueRoute
-  '/reset-password': typeof ResetPasswordResetPasswordRoute
-  '/reviews': typeof ReviewsReviewsRoute
-  '/visits': typeof VisitsVisitsRoute
+  '/atendimento': typeof QueueQueueRoute
+  '/documentos-clinicos': typeof ClinicalDocumentsClinicalDocumentsRoute
+  '/entrar': typeof LoginLoginRoute
+  '/medicamentos': typeof MedicationsMedicationsRoute
+  '/prontuarios': typeof VisitsVisitsRoute
+  '/redefinir-senha': typeof ResetPasswordResetPasswordRoute
+  '/revisoes': typeof ReviewsReviewsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexIndexRoute
   '/$module': typeof ModuleModuleRoute
-  '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
-  '/login': typeof LoginLoginRoute
-  '/medications': typeof MedicationsMedicationsRoute
-  '/queue': typeof QueueQueueRoute
-  '/reset-password': typeof ResetPasswordResetPasswordRoute
-  '/reviews': typeof ReviewsReviewsRoute
-  '/visits': typeof VisitsVisitsRoute
+  '/atendimento': typeof QueueQueueRoute
+  '/documentos-clinicos': typeof ClinicalDocumentsClinicalDocumentsRoute
+  '/entrar': typeof LoginLoginRoute
+  '/medicamentos': typeof MedicationsMedicationsRoute
+  '/prontuarios': typeof VisitsVisitsRoute
+  '/redefinir-senha': typeof ResetPasswordResetPasswordRoute
+  '/revisoes': typeof ReviewsReviewsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/$module'
-    | '/clinical-documents'
-    | '/login'
-    | '/medications'
-    | '/queue'
-    | '/reset-password'
-    | '/reviews'
-    | '/visits'
+    | '/atendimento'
+    | '/documentos-clinicos'
+    | '/entrar'
+    | '/medicamentos'
+    | '/prontuarios'
+    | '/redefinir-senha'
+    | '/revisoes'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/$module'
-    | '/clinical-documents'
-    | '/login'
-    | '/medications'
-    | '/queue'
-    | '/reset-password'
-    | '/reviews'
-    | '/visits'
+    | '/atendimento'
+    | '/documentos-clinicos'
+    | '/entrar'
+    | '/medicamentos'
+    | '/prontuarios'
+    | '/redefinir-senha'
+    | '/revisoes'
   id:
     | '__root__'
     | '/'
     | '/$module'
-    | '/clinical-documents'
-    | '/login'
-    | '/medications'
-    | '/queue'
-    | '/reset-password'
-    | '/reviews'
-    | '/visits'
+    | '/atendimento'
+    | '/documentos-clinicos'
+    | '/entrar'
+    | '/medicamentos'
+    | '/prontuarios'
+    | '/redefinir-senha'
+    | '/revisoes'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexIndexRoute: typeof IndexIndexRoute
   ModuleModuleRoute: typeof ModuleModuleRoute
+  QueueQueueRoute: typeof QueueQueueRoute
   ClinicalDocumentsClinicalDocumentsRoute: typeof ClinicalDocumentsClinicalDocumentsRoute
   LoginLoginRoute: typeof LoginLoginRoute
   MedicationsMedicationsRoute: typeof MedicationsMedicationsRoute
-  QueueQueueRoute: typeof QueueQueueRoute
+  VisitsVisitsRoute: typeof VisitsVisitsRoute
   ResetPasswordResetPasswordRoute: typeof ResetPasswordResetPasswordRoute
   ReviewsReviewsRoute: typeof ReviewsReviewsRoute
-  VisitsVisitsRoute: typeof VisitsVisitsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -165,53 +165,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ModuleModuleRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/clinical-documents': {
-      id: '/clinical-documents'
-      path: '/clinical-documents'
-      fullPath: '/clinical-documents'
-      preLoaderRoute: typeof ClinicalDocumentsClinicalDocumentsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginLoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/medications': {
-      id: '/medications'
-      path: '/medications'
-      fullPath: '/medications'
-      preLoaderRoute: typeof MedicationsMedicationsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/queue': {
-      id: '/queue'
-      path: '/queue'
-      fullPath: '/queue'
+    '/atendimento': {
+      id: '/atendimento'
+      path: '/atendimento'
+      fullPath: '/atendimento'
       preLoaderRoute: typeof QueueQueueRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/reset-password': {
-      id: '/reset-password'
-      path: '/reset-password'
-      fullPath: '/reset-password'
+    '/documentos-clinicos': {
+      id: '/documentos-clinicos'
+      path: '/documentos-clinicos'
+      fullPath: '/documentos-clinicos'
+      preLoaderRoute: typeof ClinicalDocumentsClinicalDocumentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/entrar': {
+      id: '/entrar'
+      path: '/entrar'
+      fullPath: '/entrar'
+      preLoaderRoute: typeof LoginLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/medicamentos': {
+      id: '/medicamentos'
+      path: '/medicamentos'
+      fullPath: '/medicamentos'
+      preLoaderRoute: typeof MedicationsMedicationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/prontuarios': {
+      id: '/prontuarios'
+      path: '/prontuarios'
+      fullPath: '/prontuarios'
+      preLoaderRoute: typeof VisitsVisitsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/redefinir-senha': {
+      id: '/redefinir-senha'
+      path: '/redefinir-senha'
+      fullPath: '/redefinir-senha'
       preLoaderRoute: typeof ResetPasswordResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/reviews': {
-      id: '/reviews'
-      path: '/reviews'
-      fullPath: '/reviews'
+    '/revisoes': {
+      id: '/revisoes'
+      path: '/revisoes'
+      fullPath: '/revisoes'
       preLoaderRoute: typeof ReviewsReviewsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/visits': {
-      id: '/visits'
-      path: '/visits'
-      fullPath: '/visits'
-      preLoaderRoute: typeof VisitsVisitsRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -220,14 +220,14 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexIndexRoute: IndexIndexRoute,
   ModuleModuleRoute: ModuleModuleRoute,
+  QueueQueueRoute: QueueQueueRoute,
   ClinicalDocumentsClinicalDocumentsRoute:
     ClinicalDocumentsClinicalDocumentsRoute,
   LoginLoginRoute: LoginLoginRoute,
   MedicationsMedicationsRoute: MedicationsMedicationsRoute,
-  QueueQueueRoute: QueueQueueRoute,
+  VisitsVisitsRoute: VisitsVisitsRoute,
   ResetPasswordResetPasswordRoute: ResetPasswordResetPasswordRoute,
   ReviewsReviewsRoute: ReviewsReviewsRoute,
-  VisitsVisitsRoute: VisitsVisitsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

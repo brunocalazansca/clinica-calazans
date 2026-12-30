@@ -141,7 +141,7 @@ class ExamResultService
             }
         } else {
             // Status is always derived server-side from category when no file is attached:
-            // Laboratorial -> "Em análise"; Ultrassom/Ultrassonografia/Clínico -> "Realizado".
+            // Laboratorial -> "Em análise"; Ultrassom/Ultrassonografia -> "Aguardando"; Clínico -> "Realizado".
             $data['file_path'] = null;
             $status = ExamResult::withoutFileStatusForCategory($category);
             $data['released_at'] = null;
@@ -250,7 +250,7 @@ class ExamResultService
     /**
      * Attaches (or replaces) the exam result file in private S3 storage and promotes status by category:
      * - Laboratorial -> "Entregue"
-     * - Ultrassom / Ultrassonografia / legacy image -> "Enviado"
+     * - Ultrassom / Ultrassonografia / Clínico / legacy -> "Disponível"
      */
     public function attachResult(User $user, string $id, UploadedFile $file, ?string $notes = null): ExamResult
     {
@@ -310,8 +310,8 @@ class ExamResultService
     /**
      * Synchronizes linked exam status after its attendance is finalized without a newly uploaded file:
      * - Laboratorial stays untouched ("Em análise" until PDF upload, or "Entregue" if already uploaded).
-     * - Ultrassom / Ultrassonografia / Clínico without file stays/becomes "Realizado" (released_at null).
-     * - Any exam that already has an attached file keeps its uploaded status ("Entregue" / "Enviado").
+     * - Ultrassom / Ultrassonografia / Clínico without file transitions to "Realizado" (released_at null).
+     * - Any exam that already has an attached file keeps its uploaded status ("Entregue" / "Disponível").
      */
     public function syncAfterAttendanceFinalized(string $id): ExamResult
     {
@@ -423,7 +423,9 @@ class ExamResultService
         if (! in_array($status, $allowed, true)) {
             $message = ExamResult::isLaboratoryCategory($category)
                 ? 'Exames laboratoriais aceitam apenas os status "Em análise" ou "Entregue".'
-                : 'Exames de ultrassonografia aceitam apenas os status "Realizado" ou "Enviado".';
+                : (ExamResult::isUltrasoundCategory($category)
+                    ? 'Exames de ultrassonografia aceitam apenas os status "Aguardando", "Realizado" ou "Disponível".'
+                    : 'Esta categoria aceita apenas os status "Realizado" ou "Disponível".');
 
             throw ValidationException::withMessages(['status' => [$message]]);
         }
@@ -540,7 +542,7 @@ class ExamResultService
         }
 
         $patient = $this->patients->findByUserId($user->id);
-        if ($patient && $exam->patient_id === $patient->id && $exam->status !== ExamResult::STATUS_IN_ANALYSIS) {
+        if ($patient && $exam->patient_id === $patient->id && ! in_array($exam->status, ExamResult::PORTAL_HIDDEN_STATUSES, true)) {
             return;
         }
 

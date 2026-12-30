@@ -34,7 +34,7 @@ function createInitialStore() {
         id: base.rows.exam_results[0]?.id ?? "ex-demo-1",
         title: "Ultrassonografia Abdominal Total",
         category: "Ultrassonografia",
-        status: "Realizado",
+        status: "Aguardando",
         has_file: false,
       },
       visit_id: null,

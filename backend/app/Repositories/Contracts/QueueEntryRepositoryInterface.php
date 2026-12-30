@@ -9,5 +9,12 @@ use App\Models\QueueEntry;
  */
 interface QueueEntryRepositoryInterface extends BaseRepositoryInterface
 {
-    public function findNextWaiting(?string $doctorId = null, ?string $date = null): ?QueueEntry;
+    /**
+     * @param  list<string>  $excludeServiceTypes
+     */
+    public function findNextWaiting(
+        ?string $doctorId = null,
+        ?string $date = null,
+        array $excludeServiceTypes = [],
+    ): ?QueueEntry;
 }

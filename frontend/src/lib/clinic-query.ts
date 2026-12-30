@@ -17,7 +17,7 @@ import { canAccessModule, getDefaultRouteTarget } from "@/lib/permissions";
 
 export function requireAuth() {
   if (typeof window !== "undefined" && !getAuthToken()) {
-    throw redirect({ to: "/login" });
+    throw redirect({ to: "/entrar" });
   }
 }
 

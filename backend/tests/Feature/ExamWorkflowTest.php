@@ -119,8 +119,10 @@ class ExamWorkflowTest extends TestCase
             ],
         ]);
 
-        $migration = require database_path('migrations/2026_12_29_060000_normalize_exam_result_statuses.php');
-        $migration->up();
+        $migration1 = require database_path('migrations/2026_12_29_060000_normalize_exam_result_statuses.php');
+        $migration1->up();
+        $migration2 = require database_path('migrations/2026_12_30_000000_add_aguardando_and_disponivel_to_exam_results_status.php');
+        $migration2->up();
 
         $lab = DB::table('exam_results')->where('id', $labId)->first();
         $this->assertSame('Entregue', $lab->status);
@@ -131,19 +133,19 @@ class ExamWorkflowTest extends TestCase
         $this->assertSame($downloadedAt, $lab->downloaded_at);
 
         $usg = DB::table('exam_results')->where('id', $usgId)->first();
-        $this->assertSame('Enviado', $usg->status);
+        $this->assertSame('Disponível', $usg->status);
         $this->assertSame('p1/usg.pdf', $usg->file_path);
         $this->assertSame($releasedAt, $usg->released_at);
         $this->assertSame($viewedAt, $usg->viewed_at);
 
         $endo = DB::table('exam_results')->where('id', $legacyEndoId)->first();
-        $this->assertSame('Enviado', $endo->status);
+        $this->assertSame('Disponível', $endo->status);
         $this->assertSame('Endoscopia', $endo->category);
         $this->assertSame('p1/endo.pdf', $endo->file_path);
         $this->assertSame($releasedAt, $endo->released_at);
 
         $colono = DB::table('exam_results')->where('id', $legacyColonoId)->first();
-        $this->assertSame('Enviado', $colono->status);
+        $this->assertSame('Disponível', $colono->status);
         $this->assertSame('Colonoscopia', $colono->category);
         $this->assertSame('p1/colono.pdf', $colono->file_path);
         $this->assertSame($releasedAt, $colono->released_at);
@@ -276,13 +278,13 @@ class ExamWorkflowTest extends TestCase
 
         Sanctum::actingAs($recepcao);
 
-        // Retired status "Disponível" is rejected with 422
+        // Invalid status "Enviado" is rejected with 422
         $this->postJson('/api/exams', [
             'patient_id' => $patient->id,
             'doctor_id' => $doctor->id,
             'category' => 'Laboratorial',
             'title' => 'Hemograma Inválido',
-            'status' => 'Disponível',
+            'status' => 'Enviado',
             'register_in_cash' => false,
         ])->assertUnprocessable()->assertJsonValidationErrors(['status']);
 
@@ -386,7 +388,7 @@ class ExamWorkflowTest extends TestCase
         Storage::disk(ExamResultService::DISK)->assertExists($secondFilePath);
     }
 
-    public function test_ultrassom_without_file_starts_as_realizado_outside_pending_and_promotes_to_enviado_on_upload(): void
+    public function test_ultrassom_starts_aguardando_becomes_realizado_on_confirmation_and_disponivel_on_upload(): void
     {
         Storage::fake(ExamResultService::DISK);
 
@@ -399,12 +401,20 @@ class ExamWorkflowTest extends TestCase
             'full_name' => 'Ana Ultrassom',
             'cpf' => '333.444.555-66',
         ]);
+        $doctor = Doctor::create([
+            'user_id' => $medico->id,
+            'full_name' => 'Dra. Julia Calazans',
+            'crm' => 'CRM-GO 12123',
+            'specialty' => 'Ultrassonografia',
+            'active' => true,
+        ]);
 
         Sanctum::actingAs($recepcao);
 
-        // 1. Ultrassom WITHOUT file -> server derives "Realizado", released_at null, has_file false
+        // 1. Ultrassom WITHOUT file -> server derives "Aguardando", released_at null, has_file false
         $created = $this->postJson('/api/exams', [
             'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
             'category' => 'Ultrassom',
             'title' => 'Ultrassom Abdominal Total',
             'exam_date' => '2026-12-29',
@@ -412,8 +422,9 @@ class ExamWorkflowTest extends TestCase
         ])->assertCreated();
 
         $examId = (string) $created->json('data.id');
+        $queueId = (string) $created->json('data.queue_entry_id');
         $created
-            ->assertJsonPath('data.status', 'Realizado')
+            ->assertJsonPath('data.status', 'Aguardando')
             ->assertJsonPath('data.has_file', false)
             ->assertJsonPath('data.released_at', null);
 
@@ -422,7 +433,33 @@ class ExamWorkflowTest extends TestCase
             ->assertOk()
             ->assertJsonCount(0, 'data');
 
-        // 2. Patient portal lists "Realizado" with has_file=false, and GET /open returns 422 without calling S3
+        // Patient portal hides "Aguardando" until attendance is confirmed
+        Sanctum::actingAs($patientUser);
+        $this->getJson('/api/exams')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson("/api/exams/{$examId}/open")->assertForbidden();
+
+        // 2. Designated doctor confirms attendance in Queue -> finalized and exam transitions Aguardando -> Realizado
+        Sanctum::actingAs($medico);
+        $this->patchJson("/api/queue/{$queueId}/status", [
+            'status' => 'finalizado',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'finalizado')
+            ->assertJsonPath('data.exam_result.status', 'Realizado');
+
+        // "Solicitações / Exames" (exclude_status=Realizado) must hide Realizado;
+        // "Lançar Resultados" (status=Em análise,Realizado) must include Realizado.
+        Sanctum::actingAs($recepcao);
+        $this->getJson('/api/exams?exclude_status=Realizado')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->getJson('/api/exams?status='.urlencode('Em análise,Realizado'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $examId)
+            ->assertJsonPath('data.0.status', 'Realizado');
+
+        // Patient portal now lists "Realizado" with has_file=false, and GET /open returns 422 without calling S3
         Sanctum::actingAs($patientUser);
         $this->getJson('/api/exams')
             ->assertOk()
@@ -435,7 +472,7 @@ class ExamWorkflowTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonPath('errors.file_path.0', 'Este exame foi realizado e entregue presencialmente; não há arquivo digital anexado.');
 
-        // 3. Subsequent file upload promotes Ultrassom to "Enviado" with released_at populated
+        // 3. Subsequent file upload promotes Ultrassom to "Disponível" with released_at populated
         Sanctum::actingAs($medico);
         $uploaded = $this->post("/api/exams/{$examId}/result", [
             'file' => UploadedFile::fake()->create('laudo-usg.pdf', 140, 'application/pdf'),
@@ -443,11 +480,11 @@ class ExamWorkflowTest extends TestCase
 
         $uploaded
             ->assertOk()
-            ->assertJsonPath('data.status', 'Enviado')
+            ->assertJsonPath('data.status', 'Disponível')
             ->assertJsonPath('data.has_file', true);
         $this->assertNotNull($uploaded->json('data.released_at'));
 
-        // Patient can now open/download the "Enviado" ultrasound report
+        // Patient can now open/download the "Disponível" ultrasound report
         Sanctum::actingAs($patientUser);
         $this->getJson("/api/exams/{$examId}/open?download=1")
             ->assertOk()
@@ -481,21 +518,27 @@ class ExamWorkflowTest extends TestCase
             'category' => 'Ultrassonografia',
             'title' => 'USG Tireoide',
             'exam_date' => '2026-12-29',
-            'status' => 'Realizado',
+            'status' => 'Aguardando',
         ]);
 
         // Laboratorial cannot become Entregue without file_path
         $this->putJson("/api/exams/{$labNoFile->id}", ['status' => 'Entregue'])
             ->assertUnprocessable()->assertJsonValidationErrors(['status']);
 
-        // Laboratorial cannot use Realizado or Enviado
+        // Laboratorial cannot use Aguardando, Realizado or Disponível
+        $this->putJson("/api/exams/{$labNoFile->id}", ['status' => 'Aguardando'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['status']);
         $this->putJson("/api/exams/{$labNoFile->id}", ['status' => 'Realizado'])
             ->assertUnprocessable()->assertJsonValidationErrors(['status']);
-        $this->putJson("/api/exams/{$labNoFile->id}", ['status' => 'Enviado'])
+        $this->putJson("/api/exams/{$labNoFile->id}", ['status' => 'Disponível'])
             ->assertUnprocessable()->assertJsonValidationErrors(['status']);
 
-        // Ultrassonografia cannot become Enviado without file_path
-        $this->putJson("/api/exams/{$usgNoFile->id}", ['status' => 'Enviado'])
+        // Ultrassonografia CAN transition Aguardando -> Realizado without file
+        $this->putJson("/api/exams/{$usgNoFile->id}", ['status' => 'Realizado'])
+            ->assertOk()->assertJsonPath('data.status', 'Realizado');
+
+        // Ultrassonografia cannot become Disponível without file_path
+        $this->putJson("/api/exams/{$usgNoFile->id}", ['status' => 'Disponível'])
             ->assertUnprocessable()->assertJsonValidationErrors(['status']);
 
         // Ultrassonografia cannot use Em análise or Entregue
@@ -510,7 +553,7 @@ class ExamWorkflowTest extends TestCase
             ->assertJsonPath('errors.file_path.0', 'Este exame foi realizado e entregue presencialmente; não há arquivo digital anexado.');
     }
 
-    public function test_dashboard_counts_only_in_analysis_as_pending_and_entregue_or_enviado_as_released_today(): void
+    public function test_dashboard_counts_only_in_analysis_as_pending_and_entregue_or_disponivel_as_released_today(): void
     {
         Storage::fake(ExamResultService::DISK);
 
@@ -533,7 +576,16 @@ class ExamWorkflowTest extends TestCase
             'released_at' => null,
         ]);
 
-        // 2. Ultrassom "Realizado" (no file) -> does NOT count in pending, does NOT count in released_today
+        // 2. Ultrassom "Aguardando" and "Realizado" (no file) -> neither counts in pending nor released_today
+        ExamResult::create([
+            'patient_id' => $patient->id,
+            'uploaded_by' => $admin->id,
+            'category' => 'Ultrassonografia',
+            'title' => 'USG Aguardando',
+            'exam_date' => $day,
+            'status' => 'Aguardando',
+            'released_at' => null,
+        ]);
         ExamResult::create([
             'patient_id' => $patient->id,
             'uploaded_by' => $admin->id,
@@ -556,15 +608,15 @@ class ExamWorkflowTest extends TestCase
             'released_at' => "{$day} 10:00:00",
         ]);
 
-        // 4. Ultrassom "Enviado" today -> counts in released_today
+        // 4. Ultrassom "Disponível" today -> counts in released_today
         ExamResult::create([
             'patient_id' => $patient->id,
             'uploaded_by' => $admin->id,
             'category' => 'Ultrassom',
-            'title' => 'USG Enviado Hoje',
+            'title' => 'USG Disponível Hoje',
             'exam_date' => $day,
             'file_path' => 'p/usg.pdf',
-            'status' => 'Enviado',
+            'status' => 'Disponível',
             'released_at' => "{$day} 14:30:00",
         ]);
 
@@ -587,7 +639,7 @@ class ExamWorkflowTest extends TestCase
             ->assertJsonPath('data.exams_released_today', 2);
     }
 
-    public function test_exam_created_with_immediate_file_derives_entregue_for_lab_and_enviado_for_ultrasound(): void
+    public function test_exam_created_with_immediate_file_derives_entregue_for_lab_and_disponivel_for_ultrasound(): void
     {
         Storage::fake(ExamResultService::DISK);
 
@@ -621,7 +673,7 @@ class ExamWorkflowTest extends TestCase
             'file' => UploadedFile::fake()->create('usg-pelvica.pdf', 95, 'application/pdf'),
         ], ['Accept' => 'application/json'])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'Enviado')
+            ->assertJsonPath('data.status', 'Disponível')
             ->assertJsonPath('data.has_file', true);
 
         Sanctum::actingAs($patientUser);

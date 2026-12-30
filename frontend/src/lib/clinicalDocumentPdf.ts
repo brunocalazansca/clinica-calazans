@@ -74,9 +74,9 @@ async function generateQrDataUrl(url: string): Promise<string | null> {
 
 function getDefaultPortalLoginUrl(): string {
   if (typeof window !== "undefined" && window.location?.origin) {
-    return `${window.location.origin}/login`;
+    return `${window.location.origin}/entrar`;
   }
-  return "http://localhost:5173/login";
+  return "http://localhost:5173/entrar";
 }
 
 function resolveClinic(override?: Partial<ClinicIdentityConfig> | null): ClinicIdentityConfig {

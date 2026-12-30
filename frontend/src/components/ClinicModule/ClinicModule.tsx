@@ -231,7 +231,7 @@ export function ClinicModule({
       getModuleRecords({
         table: "exam_results",
         page: 1,
-        status: "Em análise",
+        status: "Em análise,Realizado",
         size: 100,
       }),
   });
@@ -240,7 +240,9 @@ export function ClinicModule({
     () =>
       slug === "resultados"
         ? data.demo
-          ? data.rows.exam_results.filter((r) => r["status"] === "Em análise")
+          ? data.rows.exam_results.filter(
+              (r) => r["status"] === "Em análise" || r["status"] === "Realizado",
+            )
           : (pendingExamsQuery.data?.rows ?? [])
         : [],
     [slug, data.demo, data.rows.exam_results, pendingExamsQuery.data],
@@ -263,7 +265,7 @@ export function ClinicModule({
     setUploadingExamFile(true);
     try {
       const isLab = examUploadTarget["category"] === "Laboratorial";
-      const nextStatus = isLab ? "Entregue" : "Enviado";
+      const nextStatus = isLab ? "Entregue" : "Disponível";
 
       if (data.demo) {
         const nowIso = new Date().toISOString();
@@ -398,7 +400,8 @@ export function ClinicModule({
   const month =
     filters.month ?? (["ponto", "horas", "folgas", "vales"].includes(slug) ? today().slice(0, 7) : "");
 
-  const key = ["records", table, { ...filters, date, month, page }];
+  const excludeStatus = slug === "resultados" ? "Realizado" : "";
+  const key = ["records", table, { ...filters, date, month, page, exclude_status: excludeStatus }];
   const isStaticCatalog = STATIC_CATALOG_TABLES.has(table);
   const list = useQuery({
     queryKey: key,
@@ -410,6 +413,7 @@ export function ClinicModule({
         date,
         month,
         status: filters.status ?? "",
+        ...(excludeStatus ? { exclude_status: excludeStatus } : {}),
         category: filters.category ?? "",
         payment: filters.payment ?? "",
         employee: filters.employee ?? "",
@@ -486,7 +490,8 @@ export function ClinicModule({
             .toLowerCase()
             .includes(filters.q.toLowerCase())) &&
         (!filters.status || r["status"] === filters.status) &&
-        !(slug === "portal" && r["status"] === "Em análise") &&
+        !(slug === "resultados" && r["status"] === "Realizado") &&
+        !(slug === "portal" && (r["status"] === "Em análise" || r["status"] === "Aguardando")) &&
         (!filters.category ||
           r["category"] === filters.category ||
           r["financial_category"] === filters.category ||
@@ -1293,7 +1298,7 @@ export function ClinicModule({
                       value={filters.status ?? ""}
                       options={
                         slug === "resultados"
-                          ? ["Em análise", "Entregue", "Realizado", "Enviado"]
+                          ? ["Em análise", "Entregue", "Aguardando", "Disponível"]
                           : slug === "agenda"
                             ? ["Solicitado", "Confirmado", "Em atendimento", "Concluído", "Cancelado"]
                             : slug === "vales"
@@ -1767,7 +1772,7 @@ export function ClinicModule({
             <DialogDescription>
               {examUploadTarget && examUploadTarget["category"] === "Laboratorial"
                 ? "Anexe o arquivo PDF, JPG ou PNG. O status será mantido/atualizado para Entregue no Portal do Paciente."
-                : "Anexe o arquivo PDF, JPG ou PNG. O status será atualizado para Enviado e liberado no Portal do Paciente."}
+                : "Anexe o arquivo PDF, JPG ou PNG. O status será atualizado para Disponível e liberado no Portal do Paciente."}
             </DialogDescription>
           </DialogHeader>
           {examUploadTarget && (
@@ -2234,7 +2239,7 @@ function buildColumns(
       return [
         {
           key: "full_name",
-          label: "Funcionário",
+          label: "Técnico de Enfermagem",
           render: (r) => <Person name={r["full_name"]} sub={r["job_title"]} />,
         },
         {

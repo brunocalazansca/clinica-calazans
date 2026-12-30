@@ -158,7 +158,7 @@ export function ExamPendingReleasePanel({
                     r.id === exam.id
                       ? {
                           ...r,
-                          status: isLab ? "Entregue" : "Enviado",
+                          status: isLab ? "Entregue" : "Disponível",
                           has_file: true,
                           file_name: file.name,
                           file_path: `demo/${file.name}`,
@@ -214,10 +214,10 @@ export function ExamPendingReleasePanel({
       <section className={styles.selectorCard}>
         <div className={styles.selectorHeader}>
           <div>
-            <h2 className={styles.selectorTitle}>Pacientes com exames aguardando resultado</h2>
+            <h2 className={styles.selectorTitle}>Pacientes com exames para lançar resultado</h2>
             <p className={styles.selectorSub}>
-              Selecione um paciente para anexar e liberar os laudos pendentes ({pendingRows.length}{" "}
-              no total).
+              Selecione um paciente para anexar e liberar os laudos pendentes ou realizados (
+              {pendingRows.length} no total).
             </p>
           </div>
           <div className={styles.searchWrap}>
@@ -263,10 +263,10 @@ export function ExamPendingReleasePanel({
         <section className={styles.cardsList}>
           <div className={styles.listHeader}>
             <h3 className={styles.listTitle}>
-              Exames em análise · {selectedPatient.name}
+              Exames para lançar resultado · {selectedPatient.name}
             </h3>
             <span className={styles.listMeta}>
-              {patientPendingExams.length} exame(s) aguardando laudo
+              {patientPendingExams.length} exame(s) sem arquivo anexado
             </span>
           </div>
 

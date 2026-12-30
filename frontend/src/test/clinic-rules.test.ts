@@ -31,7 +31,7 @@ describe("Regras da clínica", () => {
 });
 
 import { canWrite, allowed, scheduleMatches, leaveCoverage } from "@/lib/clinic";
-import { canAccessModule, getDefaultRouteTarget, hasCapability } from "@/lib/permissions";
+import { canAccessModule, getDefaultRouteTarget, getRoleLabel, hasCapability } from "@/lib/permissions";
 import { demoData } from "@/lib/clinic-demo";
 describe("Permissões das telas e escala", () => {
   it("paciente só pode solicitar agenda e acessar seu portal", () => {
@@ -86,6 +86,11 @@ describe("Permissões das telas e escala", () => {
     expect(canWrite("procedimentos", "recepcao")).toBe(false);
     expect(hasCapability("recepcao", "canCreateClinicalDocument")).toBe(false);
     expect(hasCapability("recepcao", "canOpenVisitFromQueue")).toBe(false);
+    expect(hasCapability("recepcao", "canCallLaboratorialFromQueue")).toBe(true);
+    expect(hasCapability("admin", "canCallLaboratorialFromQueue")).toBe(false);
+    expect(hasCapability("medico", "canCallLaboratorialFromQueue")).toBe(false);
+    expect(hasCapability("paciente", "canCallLaboratorialFromQueue")).toBe(false);
+    expect(getRoleLabel("recepcao")).toBe("Técnico(a) de Laboratório");
     expect(hasCapability("recepcao", "canRemoveFromQueue")).toBe(true);
     expect(hasCapability("admin", "canRemoveFromQueue")).toBe(true);
     expect(hasCapability("medico", "canRemoveFromQueue")).toBe(false);

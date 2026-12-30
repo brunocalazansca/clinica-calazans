@@ -76,7 +76,7 @@ import { reviewsService } from "@/services/reviewsService";
 import { cn } from "@/lib/utils";
 import styles from "./ClinicalDocuments.module.scss";
 
-export const Route = createFileRoute("/clinical-documents")({
+export const Route = createFileRoute("/documentos-clinicos")({
   validateSearch: z.object({
     patientId: z.string().optional(),
     doctorId: z.string().optional(),

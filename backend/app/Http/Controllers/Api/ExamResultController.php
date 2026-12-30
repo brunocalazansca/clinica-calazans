@@ -25,11 +25,11 @@ class ExamResultController extends Controller
         return $this->cache->rememberApiResponse(
             [DomainCache::DOMAIN_EXAMS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS, DomainCache::DOMAIN_FINANCE],
             'exams.index',
-            DomainCache::requestScope($request, ['q', 'date', 'category', 'status', 'patient_id'], $request->user()),
+            DomainCache::requestScope($request, ['q', 'date', 'category', 'status', 'exclude_status', 'patient_id'], $request->user()),
             function () use ($request): array {
                 $paginator = $this->examResults->list(
                     $request->user(),
-                    $request->only(['q', 'date', 'category', 'status', 'patient_id']),
+                    $request->only(['q', 'date', 'category', 'status', 'exclude_status', 'patient_id']),
                     (int) $request->integer('per_page', 25),
                 );
 

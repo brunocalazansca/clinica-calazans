@@ -10,7 +10,7 @@ import { Label } from "@/components/Label/Label";
 import { clinicHead } from "@/lib/clinic-head";
 import styles from "./ResetPassword.module.scss";
 
-export const Route = createFileRoute("/reset-password")({
+export const Route = createFileRoute("/redefinir-senha")({
   validateSearch: z.object({
     email: z.string().optional(),
     token: z.string().optional(),
@@ -150,7 +150,7 @@ function Reset() {
         </form>
 
         <div className={styles.footer}>
-          <Link to="/login" className={styles.backLink}>
+          <Link to="/entrar" className={styles.backLink}>
             Voltar para entrar
           </Link>
         </div>

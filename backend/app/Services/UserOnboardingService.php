@@ -35,7 +35,7 @@ class UserOnboardingService
 
         if (! in_array($normalizedRole, self::ALLOWED_INITIAL_ROLES, true)) {
             throw ValidationException::withMessages([
-                'role' => ['O cadastro aceita apenas os perfis Recepção ou Médico.'],
+                'role' => ['O cadastro aceita apenas os perfis Técnico(a) de Laboratório ou Médico.'],
             ]);
         }
 

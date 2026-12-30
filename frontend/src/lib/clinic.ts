@@ -128,10 +128,10 @@ export const modules = [
   },
   {
     slug: "funcionarios",
-    label: "Funcionários",
+    label: "Técnicos de Enfermagem",
     table: "employees",
     description: "Cuide de quem cuida da sua clínica.",
-    action: "Novo funcionário",
+    action: "Novo técnico",
   },
   {
     slug: "ponto",

@@ -56,11 +56,11 @@ import styles from "./ClinicLayout.module.scss";
 
 type DirectPath =
   | "/"
-  | "/queue"
-  | "/visits"
-  | "/clinical-documents"
-  | "/reviews"
-  | "/medications";
+  | "/atendimento"
+  | "/prontuarios"
+  | "/documentos-clinicos"
+  | "/revisoes"
+  | "/medicamentos";
 
 type NavItem = {
   slug: string;
@@ -79,7 +79,6 @@ const navGroups: ReadonlyArray<{ heading: string; items: ReadonlyArray<NavItem> 
       { slug: "agenda", label: "Agenda", icon: CalendarDays },
       { slug: "pacientes", label: "Pacientes", icon: Users },
       { slug: "resultados", label: "Exames", icon: FileHeart },
-      { slug: "medicos", label: "Médicos", icon: Stethoscope, matches: ["medicos", "horarios"] },
     ],
   },
   {
@@ -89,31 +88,31 @@ const navGroups: ReadonlyArray<{ heading: string; items: ReadonlyArray<NavItem> 
         slug: "queue",
         label: "Fila de Atendimento",
         icon: ListOrdered,
-        directTo: "/queue",
+        directTo: "/atendimento",
       },
       {
         slug: "visits",
         label: "Prontuários",
         icon: ClipboardList,
-        directTo: "/visits",
+        directTo: "/prontuarios",
       },
       {
         slug: "clinical-documents",
         label: "Receituário e Docs",
         icon: FilePenLine,
-        directTo: "/clinical-documents",
+        directTo: "/documentos-clinicos",
       },
       {
         slug: "reviews",
         label: "Revisões e Correções",
         icon: ClipboardCheck,
-        directTo: "/reviews",
+        directTo: "/revisoes",
       },
       {
         slug: "medications",
         label: "Medicamentos/Materiais",
         icon: Pill,
-        directTo: "/medications",
+        directTo: "/medicamentos",
       },
     ],
   },
@@ -132,7 +131,8 @@ const navGroups: ReadonlyArray<{ heading: string; items: ReadonlyArray<NavItem> 
   {
     heading: "Equipe",
     items: [
-      { slug: "funcionarios", label: "Funcionários", icon: Users },
+      { slug: "medicos", label: "Médicos", icon: Stethoscope, matches: ["medicos", "horarios"] },
+      { slug: "funcionarios", label: "Técnicos de Enfermagem", icon: Users },
       {
         slug: "ponto",
         label: "Ponto, Horas e Folgas",
@@ -153,16 +153,16 @@ const searchableModules: ReadonlyArray<{
   { slug: "resultados", label: "Resultados de exames" },
   { slug: "medicos", label: "Médicos" },
   { slug: "horarios", label: "Horários dos médicos" },
-  { slug: "queue", label: "Fila de Atendimento", directTo: "/queue" },
-  { slug: "visits", label: "Prontuários", directTo: "/visits" },
-  { slug: "clinical-documents", label: "Receituário e Docs", directTo: "/clinical-documents" },
-  { slug: "reviews", label: "Revisões e Correções", directTo: "/reviews" },
-  { slug: "medications", label: "Medicamentos/Materiais", directTo: "/medications" },
+  { slug: "queue", label: "Fila de Atendimento", directTo: "/atendimento" },
+  { slug: "visits", label: "Prontuários", directTo: "/prontuarios" },
+  { slug: "clinical-documents", label: "Receituário e Docs", directTo: "/documentos-clinicos" },
+  { slug: "reviews", label: "Revisões e Correções", directTo: "/revisoes" },
+  { slug: "medications", label: "Medicamentos/Materiais", directTo: "/medicamentos" },
   { slug: "financeiro", label: "Lançamentos do dia" },
   { slug: "caixa", label: "Fechamento de caixa" },
   { slug: "procedimentos", label: "Catálogo de exames" },
   { slug: "vales", label: "Vales e adiantamentos" },
-  { slug: "funcionarios", label: "Funcionários" },
+  { slug: "funcionarios", label: "Técnicos de Enfermagem" },
   { slug: "ponto", label: "Registro de ponto" },
   { slug: "horas", label: "Banco de horas" },
   { slug: "folgas", label: "Escala de folgas" },
@@ -213,7 +213,7 @@ export function ClinicLayout({
     await query.cancelQueries();
     query.clear();
     await apiSignOut();
-    await navigate({ to: "/login", replace: true });
+    await navigate({ to: "/entrar", replace: true });
   }
 
   const cachedDash = useQuery({
@@ -232,7 +232,7 @@ export function ClinicLayout({
       }
       if (slug === "queue") {
         void query.prefetchQuery({
-          queryKey: ["clinical-queue"],
+          queryKey: ["clinical-queue", data.role, data.userId],
           queryFn: () => queueService.list(),
           staleTime: 20_000,
         });
@@ -353,7 +353,7 @@ export function ClinicLayout({
               )}
               {data.demo ? (
                 <Button size="sm" asChild>
-                  <Link to="/login">Entrar</Link>
+                  <Link to="/entrar">Entrar</Link>
                 </Button>
               ) : (
                 <DropdownMenu>
@@ -650,7 +650,7 @@ export function ClinicLayout({
             <span className={styles.divider} />
 
             {data.demo ? (
-              <Link to="/login" className={styles.profileBtn}>
+              <Link to="/entrar" className={styles.profileBtn}>
                 <span className={styles.avatar}>EC</span>
                 <div className={styles.profileMeta}>
                   <strong className={styles.profileName}>Equipe Calazans</strong>

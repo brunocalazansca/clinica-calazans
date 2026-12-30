@@ -24,11 +24,16 @@ class QueueController extends Controller
             [DomainCache::DOMAIN_QUEUE, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS, DomainCache::DOMAIN_EXAMS],
             'queue.index',
             array_merge(
-                DomainCache::requestScope($request, ['date', 'all_dates', 'status', 'doctor_id', 'service_type', 'priority', 'q']),
+                DomainCache::requestScope(
+                    $request,
+                    ['date', 'all_dates', 'status', 'doctor_id', 'service_type', 'priority', 'q'],
+                    $request->user(),
+                ),
                 ['default_date' => now(config('app.timezone'))->toDateString()],
             ),
             function () use ($request): array {
                 $paginator = $this->queue->list(
+                    $request->user(),
                     $request->only(['date', 'all_dates', 'status', 'doctor_id', 'service_type', 'priority', 'q']),
                     (int) $request->integer('per_page', 50),
                 );
@@ -61,6 +66,7 @@ class QueueController extends Controller
     public function callNext(Request $request): JsonResponse
     {
         $called = $this->queue->callNext(
+            $request->user(),
             $request->filled('doctor_id') ? (string) $request->input('doctor_id') : null,
             $request->filled('date') ? (string) $request->input('date') : null,
         );

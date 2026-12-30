@@ -38,6 +38,7 @@ export type CapabilityKey =
   | "canAccessClinicalHistory"
   | "canEditClinicalVisits"
   | "canOpenVisitFromQueue"
+  | "canCallLaboratorialFromQueue"
   | "canRemoveFromQueue"
   | "canRequestReview"
   | "canPreviewPatientPortal";
@@ -99,6 +100,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       canAccessClinicalHistory: true,
       canEditClinicalVisits: false,
       canOpenVisitFromQueue: true,
+      canCallLaboratorialFromQueue: false,
       canRemoveFromQueue: true,
       canRequestReview: true,
       canPreviewPatientPortal: true,
@@ -153,6 +155,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       canAccessClinicalHistory: true,
       canEditClinicalVisits: false,
       canOpenVisitFromQueue: false,
+      canCallLaboratorialFromQueue: true,
       canRemoveFromQueue: true,
       canRequestReview: false,
       canPreviewPatientPortal: true,
@@ -195,6 +198,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       canAccessClinicalHistory: true,
       canEditClinicalVisits: true,
       canOpenVisitFromQueue: true,
+      canCallLaboratorialFromQueue: false,
       canRemoveFromQueue: false,
       canRequestReview: true,
       canPreviewPatientPortal: false,
@@ -220,6 +224,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       canAccessClinicalHistory: false,
       canEditClinicalVisits: false,
       canOpenVisitFromQueue: false,
+      canCallLaboratorialFromQueue: false,
       canRemoveFromQueue: false,
       canRequestReview: false,
       canPreviewPatientPortal: false,
@@ -229,7 +234,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   admin: "Administrador",
-  recepcao: "Recepção",
+  recepcao: "Técnico(a) de Laboratório",
   medico: "Médico",
   paciente: "Paciente",
 };

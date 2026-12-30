@@ -33,11 +33,13 @@ class ClinicalWorkflowModulesTest extends TestCase
     public function test_queue_priority_ordering_and_call_next_workflow(): void
     {
         $reception = $this->createUserWithRole('recepcao');
+        $doctorUser = $this->createUserWithRole('medico');
         $patientUser = $this->createUserWithRole('paciente');
 
         $patientNormal = Patient::create(['full_name' => 'Carlos Normal', 'cpf' => '101.101.101-01']);
         $patientUrgent = Patient::create(['full_name' => 'Ana Urgente', 'cpf' => '202.202.202-02']);
         $doctor = Doctor::create([
+            'user_id' => $doctorUser->id,
             'full_name' => 'Dra. Marina Costa',
             'crm' => 'CRM-DF 8899',
             'specialty' => 'Clínica Médica',
@@ -61,8 +63,8 @@ class ClinicalWorkflowModulesTest extends TestCase
         $this->postJson('/api/exams', [
             'patient_id' => $patientNormal->id,
             'doctor_id' => $doctor->id,
-            'category' => 'Laboratorial',
-            'title' => 'Hemograma Completo',
+            'category' => 'Ultrassom',
+            'title' => 'Ultrassonografia Pélvica',
             'send_to_queue' => true,
             'queue_priority' => 'normal',
             'register_in_cash' => false,
@@ -81,10 +83,9 @@ class ClinicalWorkflowModulesTest extends TestCase
         $urgentQueueId = (string) $urgentExam->json('data.queue_entry_id');
         $this->assertNotEmpty($urgentQueueId);
 
-        // Call next must pick urgent patient first
-        $called = $this->postJson('/api/queue/call-next', [
-            'doctor_id' => $doctor->id,
-        ]);
+        // Designated doctor calls next -> must pick urgent ultrasound patient first
+        Sanctum::actingAs($doctorUser);
+        $called = $this->postJson('/api/queue/call-next');
 
         $called
             ->assertOk()

@@ -429,6 +429,7 @@ export type ModuleRecordsParams = {
   date?: string;
   month?: string;
   status?: string;
+  exclude_status?: string;
   category?: string;
   payment?: string;
   employee?: string;
@@ -449,6 +450,7 @@ export async function getModuleRecords(
   if (params.date) search.set("date", params.date);
   if (params.month) search.set("month", params.month);
   if (params.status) search.set("status", params.status);
+  if (params.exclude_status) search.set("exclude_status", params.exclude_status);
   if (params.category) {
     search.set(
       params.table === "financial_transactions" || params.table === "exam_catalog"

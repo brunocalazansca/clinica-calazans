@@ -52,7 +52,7 @@ import { visitsService, type ClinicalVisitItem } from "@/services/visitsService"
 import { cn } from "@/lib/utils";
 import styles from "./Visits.module.scss";
 
-export const Route = createFileRoute("/visits")({
+export const Route = createFileRoute("/prontuarios")({
   validateSearch: z.object({
     queueEntryId: z.string().optional(),
     patientId: z.string().optional(),
@@ -389,7 +389,7 @@ function VisitsPage() {
               {isLocked && (
                 <div className={styles.lockedNotice}>
                   Este atendimento já foi finalizado. Para qualquer retificação auditada, acesse{" "}
-                  <Link to="/reviews" className="font-semibold underline">
+                  <Link to="/revisoes" className="font-semibold underline">
                     Revisões e Correções
                   </Link>
                   .
@@ -496,7 +496,7 @@ function VisitsPage() {
                     className={styles.actionBtn}
                     onClick={() =>
                       void navigate({
-                        to: "/clinical-documents",
+                        to: "/documentos-clinicos",
                         search: {
                           patientId,
                           doctorId: ownDoctor?.id ?? doctorId,

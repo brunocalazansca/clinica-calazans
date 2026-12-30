@@ -84,7 +84,7 @@ import {
 import { cn } from "@/lib/utils";
 import styles from "./Queue.module.scss";
 
-export const Route = createFileRoute("/queue")({
+export const Route = createFileRoute("/atendimento")({
   beforeLoad: requireAuth,
   loader: ({ context }) => enforceModuleAccess(context.queryClient, "queue"),
   head: () =>
@@ -129,6 +129,18 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function isUltrasoundEntry(entry: QueueEntryItem): boolean {
+  return entry.service_type === "ultrassom";
+}
+
+function isLaboratorialEntry(entry: QueueEntryItem): boolean {
+  return entry.service_type === "laboratorial";
+}
+
+function isClinicalExamEntry(entry: QueueEntryItem): boolean {
+  return entry.service_type === "clinico";
+}
+
 function isPendingImageExam(entry: QueueEntryItem): boolean {
   return Boolean(
     entry.exam_result_id &&
@@ -145,7 +157,7 @@ function parseExamTitles(title: string | null | undefined): string[] {
   return items.length > 0 ? items : ["Exame vinculado"];
 }
 
-function QueuePage() {
+export function QueuePage() {
   const clinic = useClinic();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -157,18 +169,26 @@ function QueuePage() {
 
   const [pinAction, setPinAction] = useState<{ label: string; run: () => void } | null>(null);
   const [entryToRemove, setEntryToRemove] = useState<QueueEntryItem | null>(null);
+  const [confirmUltrasoundEntry, setConfirmUltrasoundEntry] = useState<QueueEntryItem | null>(null);
   const [finalizeExamEntry, setFinalizeExamEntry] = useState<QueueEntryItem | null>(null);
   const [reportFile, setReportFile] = useState<File | null>(null);
   const [draggingReport, setDraggingReport] = useState(false);
   const reportInputRef = useRef<HTMLInputElement | null>(null);
 
   const canOpenVisit = hasCapability(clinic.role, "canOpenVisitFromQueue");
+  const canCallLaboratorial = hasCapability(clinic.role, "canCallLaboratorialFromQueue");
   const canRemoveFromQueue = hasCapability(clinic.role, "canRemoveFromQueue");
 
-  const doctors = useLookupTable("doctors", clinic.role !== "paciente");
+  function canCallEntry(entry: QueueEntryItem): boolean {
+    if (isLaboratorialEntry(entry)) return canCallLaboratorial;
+    if (isUltrasoundEntry(entry)) return clinic.role === "medico";
+    return true;
+  }
+
+  const doctors = useLookupTable("doctors", clinic.role !== "paciente" && clinic.role !== "medico");
 
   const queueQuery = useQuery({
-    queryKey: ["clinical-queue"],
+    queryKey: ["clinical-queue", clinic.role, clinic.userId],
     queryFn: () => queueService.list(),
     staleTime: 20_000,
     refetchInterval: 30_000,
@@ -227,7 +247,7 @@ function QueuePage() {
                       r.id === updated.exam_result_id
                         ? {
                             ...r,
-                            status: r["has_file"] || r["file_path"] ? "Enviado" : "Realizado",
+                            status: r["has_file"] || r["file_path"] ? "Disponível" : "Realizado",
                           }
                         : r,
                     ),
@@ -239,7 +259,7 @@ function QueuePage() {
           if (demoEntry?.exam_result) {
             demoEntry.exam_result = {
               ...demoEntry.exam_result,
-              status: demoEntry.exam_result.has_file ? "Enviado" : "Realizado",
+              status: demoEntry.exam_result.has_file ? "Disponível" : "Realizado",
             };
           }
         }
@@ -267,7 +287,7 @@ function QueuePage() {
       if (entry.exam_result_id) {
         if (clinic.demo) {
           const nowIso = new Date().toISOString();
-          const nextStatus = file ? "Enviado" : "Realizado";
+          const nextStatus = file ? "Disponível" : "Realizado";
           queryClient.setQueryData<ClinicData>(["clinic"], (old) =>
             old
               ? {
@@ -305,7 +325,7 @@ function QueuePage() {
             };
           }
         } else if (file) {
-          // Upload report via existing POST /api/exams/{exam}/result (S3 private + Enviado)
+          // Upload report via existing POST /api/exams/{exam}/result (S3 private + Disponível)
           await uploadExamResultFile(entry.exam_result_id, file);
         }
       }
@@ -316,11 +336,11 @@ function QueuePage() {
       invalidateQueueAndExams();
       if (vars.file) {
         toast.success(
-          `Atendimento finalizado e laudo de "${vars.entry.exam_result?.title ?? "exame"}" enviado para o Portal do Paciente!`,
+          `Atendimento finalizado e laudo de "${vars.entry.exam_result?.title ?? "exame"}" marcado como "Disponível" no Portal do Paciente!`,
         );
       } else {
         toast.success(
-          'Atendimento finalizado como "Realizado". Você pode enviar o arquivo depois em Exames e laudos se precisar.',
+          'Atendimento finalizado como "Realizado". O exame foi movido para a aba Lançar Resultados caso precise enviar o arquivo depois.',
         );
       }
       closeFinalizeDialog();
@@ -329,12 +349,18 @@ function QueuePage() {
   });
 
   const callNextMutation = useMutation({
-    mutationFn: () => queueService.callNext(doctorFilter !== "all" ? doctorFilter : undefined),
+    mutationFn: () =>
+      queueService.callNext(
+        doctorFilter !== "all" ? doctorFilter : undefined,
+        !canCallLaboratorial,
+      ),
     onSuccess: (called) => {
       void queryClient.invalidateQueries({ queryKey: ["clinical-queue"] });
       void queryClient.invalidateQueries({ queryKey: ["queue"] });
       toast.success(`Paciente chamado: ${called.patient_name ?? "Paciente"}.`);
-      openPatientChart(called);
+      if (isClinicalExamEntry(called)) {
+        openPatientChart(called);
+      }
     },
     onError: (err) => toast.error(err.message),
   });
@@ -399,6 +425,18 @@ function QueuePage() {
     return { waitingCount: waiting, activeCount: active, doneCount: done };
   }, [allEntries]);
 
+  const nextCallableWaiting = useMemo(
+    () =>
+      allEntries.find(
+        (entry) =>
+          entry.status === "aguardando" &&
+          (doctorFilter === "all" || entry.doctor_id === doctorFilter) &&
+          (!isLaboratorialEntry(entry) || canCallLaboratorial) &&
+          (!isUltrasoundEntry(entry) || clinic.role === "medico"),
+      ) ?? null,
+    [allEntries, doctorFilter, canCallLaboratorial, clinic.role],
+  );
+
   const filtered = useMemo(
     () =>
       allEntries.filter((entry) => {
@@ -446,7 +484,7 @@ function QueuePage() {
 
   function openPatientChart(entry: QueueEntryItem) {
     void navigate({
-      to: "/visits",
+      to: "/prontuarios",
       search: {
         queueEntryId: entry.id,
         patientId: entry.patient_id,
@@ -455,7 +493,56 @@ function QueuePage() {
     });
   }
 
+  function handleCallEntry(entry: QueueEntryItem) {
+    if (isUltrasoundEntry(entry)) {
+      setConfirmUltrasoundEntry(entry);
+      return;
+    }
+
+    if (isLaboratorialEntry(entry)) {
+      if (!canCallLaboratorial) {
+        toast.error("Apenas Técnico(a) de Laboratório pode chamar pacientes para exame laboratorial.");
+        return;
+      }
+
+      statusMutation.mutate({
+        id: entry.id,
+        status: "chamado",
+        successMessage: `Paciente chamado para coleta laboratorial: ${entry.patient_name ?? "Paciente"}.`,
+      });
+      return;
+    }
+
+    if (isClinicalExamEntry(entry)) {
+      statusMutation.mutate({
+        id: entry.id,
+        status: "chamado",
+        successMessage: `Paciente chamado: ${entry.patient_name ?? "Paciente"}.`,
+        openChartFor: entry,
+      });
+      return;
+    }
+
+    statusMutation.mutate({
+      id: entry.id,
+      status: "chamado",
+      successMessage: `Paciente chamado: ${entry.patient_name ?? "Paciente"}.`,
+    });
+  }
+
+  function handleCallNextClick() {
+    if (nextCallableWaiting && isUltrasoundEntry(nextCallableWaiting)) {
+      setConfirmUltrasoundEntry(nextCallableWaiting);
+      return;
+    }
+    callNextMutation.mutate();
+  }
+
   function startVisit(entry: QueueEntryItem) {
+    if (isUltrasoundEntry(entry)) {
+      setConfirmUltrasoundEntry(entry);
+      return;
+    }
     if (entry.status === "aguardando" || entry.status === "chamado") {
       statusMutation.mutate({ id: entry.id, status: "em_atendimento" });
     }
@@ -692,8 +779,8 @@ function QueuePage() {
             <Button
               variant="outline"
               className={styles.callNextBtn}
-              disabled={callNextMutation.isPending || waitingCount === 0}
-              onClick={() => callNextMutation.mutate()}
+              disabled={callNextMutation.isPending || !nextCallableWaiting}
+              onClick={handleCallNextClick}
             >
               {callNextMutation.isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -762,21 +849,23 @@ function QueuePage() {
               />
             </div>
 
-            <div className={styles.selectFilter}>
-              <Select value={doctorFilter} onValueChange={setDoctorFilter}>
-                <SelectTrigger aria-label="Filtrar por médico">
-                  <SelectValue placeholder="Todos os médicos" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos os médicos</SelectItem>
-                  {doctors.map((d) => (
-                    <SelectItem key={d.id} value={d.id}>
-                      {String(d["full_name"])}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {clinic.role !== "medico" && (
+              <div className={styles.selectFilter}>
+                <Select value={doctorFilter} onValueChange={setDoctorFilter}>
+                  <SelectTrigger aria-label="Filtrar por médico">
+                    <SelectValue placeholder="Todos os médicos" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos os médicos</SelectItem>
+                    {doctors.map((d) => (
+                      <SelectItem key={d.id} value={d.id}>
+                        {String(d["full_name"])}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
 
           <TooltipProvider delayDuration={180}>
@@ -789,24 +878,19 @@ function QueuePage() {
                 if (entry.status === "aguardando") {
                   return (
                     <div className={styles.actionGroup}>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className={styles.actionBtn}
-                        disabled={statusMutation.isPending}
-                        onClick={() =>
-                          statusMutation.mutate({
-                            id: entry.id,
-                            status: "chamado",
-                            successMessage: `Paciente chamado: ${entry.patient_name ?? "Paciente"}.`,
-                            openChartFor: entry,
-                          })
-                        }
-                      >
-                        <Megaphone className="h-3.5 w-3.5" />
-                        Chamar
-                      </Button>
-                      {canOpenVisit && !entry.exam_result_id && (
+                      {canCallEntry(entry) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className={styles.actionBtn}
+                          disabled={statusMutation.isPending}
+                          onClick={() => handleCallEntry(entry)}
+                        >
+                          <Megaphone className="h-3.5 w-3.5" />
+                          Chamar
+                        </Button>
+                      )}
+                      {canOpenVisit && !entry.exam_result_id && isClinicalExamEntry(entry) && (
                         <Button
                           size="sm"
                           className={styles.actionBtn}
@@ -833,7 +917,7 @@ function QueuePage() {
                 if (entry.status === "chamado" || entry.status === "em_atendimento") {
                   return (
                     <div className={styles.actionGroup}>
-                      {canOpenVisit && (
+                      {canOpenVisit && isClinicalExamEntry(entry) && (
                         <Button
                           size="sm"
                           variant={entry.exam_result_id ? "outline" : "default"}
@@ -844,7 +928,7 @@ function QueuePage() {
                           Abrir Ficha
                         </Button>
                       )}
-                      {entry.exam_result_id && (
+                      {(entry.exam_result_id || isUltrasoundEntry(entry)) && (
                         <Button
                           size="sm"
                           className={styles.actionBtn}
@@ -863,7 +947,7 @@ function QueuePage() {
               menuActions={(entry) => {
                 const actions: RowMenuAction<QueueEntryItem>[] = [];
                 if (entry.status !== "finalizado") {
-                  if (canOpenVisit) {
+                  if (canOpenVisit && isClinicalExamEntry(entry)) {
                     actions.push({
                       label: "Iniciar / abrir prontuário",
                       icon: ClipboardPlus,
@@ -871,9 +955,10 @@ function QueuePage() {
                     });
                   }
                   actions.push({
-                    label: entry.exam_result_id
-                      ? "Finalizar atendimento"
-                      : "Finalizar atendimento (PIN)",
+                    label:
+                      entry.exam_result_id || isUltrasoundEntry(entry)
+                        ? "Finalizar atendimento"
+                        : "Finalizar atendimento (PIN)",
                     icon: CheckCircle2,
                     onClick: () => handleFinalizeClick(entry),
                   });
@@ -928,7 +1013,7 @@ function QueuePage() {
               <DialogTitle>Finalizar atendimento de ultrassonografia</DialogTitle>
               <DialogDescription>
                 Finalize como Realizado (entrega presencial) ou anexe agora o arquivo digital para
-                enviar ao Portal do Paciente.
+                deixar Disponível no Portal do Paciente.
               </DialogDescription>
             </DialogHeader>
 
@@ -940,7 +1025,7 @@ function QueuePage() {
                       {finalizeExamEntry.exam_result?.category ??
                         SERVICE_LABELS[finalizeExamEntry.service_type]}
                     </span>
-                    <StatusBadge value={finalizeExamEntry.exam_result?.status ?? "Realizado"} />
+                    <StatusBadge value={finalizeExamEntry.exam_result?.status ?? "Aguardando"} />
                   </div>
                   <strong className={styles.finalizePatient}>
                     {finalizeExamEntry.patient_name ?? "Paciente"}
@@ -1064,6 +1149,49 @@ function QueuePage() {
             )}
           </DialogContent>
         </Dialog>
+
+        <ConfirmDialog
+          open={Boolean(confirmUltrasoundEntry)}
+          onOpenChange={(open) => {
+            if (!open && !statusMutation.isPending) {
+              setConfirmUltrasoundEntry(null);
+            }
+          }}
+          title="Confirmar atendimento de ultrassonografia?"
+          description={
+            confirmUltrasoundEntry ? (
+              <>
+                Confirma que <strong>{confirmUltrasoundEntry.patient_name ?? "o paciente"}</strong>{" "}
+                já foi atendido(a) para{" "}
+                <strong>
+                  {confirmUltrasoundEntry.exam_result?.title ?? "Ultrassonografia"}
+                </strong>
+                ?
+                <br />O atendimento será concluído na fila e o status do exame passará para{" "}
+                <strong>Realizado</strong>.
+              </>
+            ) : (
+              ""
+            )
+          }
+          confirmLabel="Confirmar atendimento"
+          loading={statusMutation.isPending}
+          onConfirm={() => {
+            if (confirmUltrasoundEntry) {
+              statusMutation.mutate(
+                {
+                  id: confirmUltrasoundEntry.id,
+                  status: "finalizado",
+                  successMessage:
+                    'Atendimento confirmado! O exame passou para "Realizado" na aba Lançar Resultados.',
+                },
+                {
+                  onSuccess: () => setConfirmUltrasoundEntry(null),
+                },
+              );
+            }
+          }}
+        />
 
         <ConfirmDialog
           open={Boolean(entryToRemove)}

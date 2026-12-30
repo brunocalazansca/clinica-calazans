@@ -59,7 +59,7 @@ import { visitsService } from "@/services/visitsService";
 import { clinicalDocumentsService } from "@/services/clinicalDocumentsService";
 import styles from "./Reviews.module.scss";
 
-export const Route = createFileRoute("/reviews")({
+export const Route = createFileRoute("/revisoes")({
   beforeLoad: requireAuth,
   loader: ({ context }) => enforceModuleAccess(context.queryClient, "reviews"),
   head: () =>

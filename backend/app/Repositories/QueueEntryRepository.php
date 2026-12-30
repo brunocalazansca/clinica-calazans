@@ -45,6 +45,10 @@ class QueueEntryRepository extends EloquentBaseRepository implements QueueEntryR
             $query->where('service_type', (string) $filters['service_type']);
         }
 
+        if (! empty($filters['exclude_service_types']) && is_array($filters['exclude_service_types'])) {
+            $query->whereNotIn('service_type', $filters['exclude_service_types']);
+        }
+
         if (! empty($filters['priority'])) {
             $query->where('priority', (string) $filters['priority']);
         }
@@ -62,8 +66,14 @@ class QueueEntryRepository extends EloquentBaseRepository implements QueueEntryR
             ->orderBy('created_at');
     }
 
-    public function findNextWaiting(?string $doctorId = null, ?string $date = null): ?QueueEntry
-    {
+    /**
+     * @param  list<string>  $excludeServiceTypes
+     */
+    public function findNextWaiting(
+        ?string $doctorId = null,
+        ?string $date = null,
+        array $excludeServiceTypes = [],
+    ): ?QueueEntry {
         $query = $this->newQuery()
             ->with([
                 'patient:id,full_name,cpf',
@@ -71,6 +81,10 @@ class QueueEntryRepository extends EloquentBaseRepository implements QueueEntryR
                 'examResult:id,title,category,status,file_path',
             ])
             ->where('status', 'aguardando');
+
+        if ($excludeServiceTypes !== []) {
+            $query->whereNotIn('service_type', $excludeServiceTypes);
+        }
 
         if ($doctorId) {
             $query->where('doctor_id', $doctorId);
