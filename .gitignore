@@ -13,11 +13,31 @@ dist/
 dist-ssr/
 .tanstack/**
 
-# Environment files
+# Environment files (never commit real secrets)
 .env
-.env.local
-.env.*.local
+.env.*
 !.env.example
+!backend/.env.example
+!frontend/.env.example
+
+# Sensitive keys, certificates, dumps, backups & source maps
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.sql
+*.dump
+!legacy-db-reference/**/*.sql
+*.bak
+*.old
+*.orig
+*.zip
+*.tar.gz
+*.js.map
+*.css.map
+phpinfo.php
+storage/*.key
 
 # Editor directories and files
 .vscode/*

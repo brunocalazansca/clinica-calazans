@@ -24,11 +24,12 @@ class DocumentReviewController extends Controller
         return $this->cache->rememberApiResponse(
             [DomainCache::DOMAIN_REVIEWS, DomainCache::DOMAIN_VISITS, DomainCache::DOMAIN_CLINICAL_DOCUMENTS],
             'reviews.index',
-            DomainCache::requestScope($request, ['status', 'reviewable_type', 'reviewable_id']),
+            DomainCache::requestScope($request, ['status', 'reviewable_type', 'reviewable_id'], $request->user()),
             function () use ($request): array {
                 $paginator = $this->reviews->list(
                     $request->only(['status', 'reviewable_type', 'reviewable_id']),
                     (int) $request->integer('per_page', 25),
+                    $request->user(),
                 );
 
                 return [

@@ -3,7 +3,19 @@ set -euo pipefail
 
 PORT="${PORT:-10000}"
 
-# Bind Apache to Render's dynamic $PORT
+# Fail-fast security checks in production (Railway / Render)
+if [ "${APP_ENV:-production}" = "production" ]; then
+    if [ -z "${APP_KEY:-}" ]; then
+        echo "[entrypoint][FATAL] APP_KEY must be set in production environment variables." >&2
+        exit 1
+    fi
+    if [ "${APP_DEBUG:-false}" = "true" ] || [ "${APP_DEBUG:-false}" = "1" ]; then
+        echo "[entrypoint][SECURITY] Forcing APP_DEBUG=false in production container." >&2
+        export APP_DEBUG=false
+    fi
+fi
+
+# Bind Apache to Railway/Render dynamic $PORT
 sed -ri "s/Listen [0-9]+/Listen ${PORT}/g" /etc/apache2/ports.conf
 sed -ri "s/<VirtualHost \*:[0-9]+>/<VirtualHost *:${PORT}>/g" /etc/apache2/sites-available/000-default.conf
 

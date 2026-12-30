@@ -263,8 +263,12 @@ class PatientCredentialsTest extends TestCase
         $driver->shouldReceive('user')->andReturn($googleUser);
         Socialite::shouldReceive('driver')->with('google')->andReturn($driver);
 
-        // 1. Patient signs in with Google OAuth
-        $callback = $this->getJson('/api/auth/google/callback')->assertOk();
+        // 1. Patient signs in with Google OAuth (with valid signed state + cookie)
+        $oauthState = app(\App\Services\AuthService::class)->issueOAuthState();
+        $callback = $this->withCredentials()
+            ->withUnencryptedCookie(\App\Services\AuthService::OAUTH_STATE_COOKIE, $oauthState['cookie_hash'])
+            ->getJson('/api/auth/google/callback?state='.urlencode($oauthState['state']))
+            ->assertOk();
         $callback->assertJsonPath('data.user.username', 'maria.gracas');
 
         $patient = Patient::whereHas('user', fn ($q) => $q->where('google_id', 'google-patient-999'))->firstOrFail();

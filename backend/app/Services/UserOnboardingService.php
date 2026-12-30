@@ -2,11 +2,16 @@
 
 namespace App\Services;
 
+use App\Logging\SensitiveDataSanitizerProcessor;
 use App\Models\MedicationMovement;
+use App\Models\SecurityAuditLog;
 use App\Models\User;
 use App\Support\CacheKeys;
 use App\Support\DomainCache;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 
@@ -14,8 +19,11 @@ class UserOnboardingService
 {
     public const ALLOWED_INITIAL_ROLES = ['recepcao', 'medico'];
 
+    public const ACTIVATION_TOKEN_TTL_HOURS = 48;
+
     public function __construct(
         private readonly DomainCache $cache,
+        private readonly SecurityAuditService $securityAudit,
     ) {}
 
     /**
@@ -289,5 +297,129 @@ class UserOnboardingService
             || MedicationMovement::where('patient_id', $patient->id)->exists();
 
         return ! $hasHistory;
+    }
+
+    /**
+     * Issues a single-use professional activation token valid for 48 hours,
+     * storing ONLY its SHA-256 hex digest in `user_activation_tokens`.
+     */
+    public function issueActivationToken(User $user): string
+    {
+        $canonicalEmail = strtolower(trim((string) $user->email));
+        if ($canonicalEmail === '') {
+            throw ValidationException::withMessages([
+                'email' => ['O profissional precisa possuir e-mail válido para emissão de link de ativação.'],
+            ]);
+        }
+
+        $plainToken = Str::random(64);
+        $now = now();
+
+        DB::table('user_activation_tokens')
+            ->whereRaw('LOWER(email) = ?', [$canonicalEmail])
+            ->delete();
+
+        DB::table('user_activation_tokens')->insert([
+            'email' => $canonicalEmail,
+            'token_hash' => hash('sha256', $plainToken),
+            'expires_at' => $now->copy()->addHours(self::ACTIVATION_TOKEN_TTL_HOURS),
+            'created_at' => $now,
+        ]);
+
+        return $plainToken;
+    }
+
+    /**
+     * Validates and consumes a single-use professional activation token (48h TTL, constant-time `hash_equals`),
+     * deleting the token immediately upon consumption and revoking any prior sessions.
+     */
+    public function consumeActivationToken(
+        string $email,
+        string $plainToken,
+        string $newPassword,
+        ?string $quickPin = null,
+    ): User {
+        $normalizedEmail = strtolower(trim($email));
+        $incomingHash = hash('sha256', $plainToken);
+
+        $record = DB::table('user_activation_tokens')
+            ->whereRaw('LOWER(email) = ?', [$normalizedEmail])
+            ->first();
+
+        if (! $record) {
+            hash_equals(hash('sha256', 'invalid-activation-placeholder'), $incomingHash);
+            $this->securityAudit->record(
+                eventType: SecurityAuditService::EVENT_ACTIVATION_TOKEN_FAILED,
+                severity: SecurityAuditLog::SEVERITY_WARNING,
+                metadata: [
+                    'email_hint' => SensitiveDataSanitizerProcessor::maskIdentifier($normalizedEmail),
+                    'reason' => 'token_not_found',
+                ],
+            );
+
+            throw ValidationException::withMessages([
+                'token' => ['Link de ativação inválido ou expirado.'],
+            ]);
+        }
+
+        if (Carbon::parse($record->expires_at)->isPast()) {
+            DB::table('user_activation_tokens')->where('email', $record->email)->delete();
+            $this->securityAudit->record(
+                eventType: SecurityAuditService::EVENT_ACTIVATION_TOKEN_FAILED,
+                severity: SecurityAuditLog::SEVERITY_WARNING,
+                metadata: [
+                    'email_hint' => SensitiveDataSanitizerProcessor::maskIdentifier($normalizedEmail),
+                    'reason' => 'token_expired',
+                ],
+            );
+
+            throw ValidationException::withMessages([
+                'token' => ['Link de ativação expirado (validade de 48 horas). Solicite um novo convite ao administrador.'],
+            ]);
+        }
+
+        if (! hash_equals((string) $record->token_hash, $incomingHash)) {
+            $this->securityAudit->record(
+                eventType: SecurityAuditService::EVENT_ACTIVATION_TOKEN_FAILED,
+                severity: SecurityAuditLog::SEVERITY_WARNING,
+                metadata: [
+                    'email_hint' => SensitiveDataSanitizerProcessor::maskIdentifier($normalizedEmail),
+                    'reason' => 'token_mismatch',
+                ],
+            );
+
+            throw ValidationException::withMessages([
+                'token' => ['Link de ativação inválido ou expirado.'],
+            ]);
+        }
+
+        $user = User::whereRaw('LOWER(email) = ?', [$normalizedEmail])->first();
+        if (! $user || ! $user->isActive()) {
+            DB::table('user_activation_tokens')->where('email', $record->email)->delete();
+
+            throw ValidationException::withMessages([
+                'token' => ['Conta profissional não encontrada ou desativada.'],
+            ]);
+        }
+
+        return DB::transaction(function () use ($record, $user, $newPassword, $quickPin): User {
+            DB::table('user_activation_tokens')->where('email', $record->email)->delete();
+
+            $updates = [
+                'password' => $newPassword,
+                'email_verified_at' => $user->email_verified_at ?? now(),
+                'onboarding_completed_at' => now(),
+            ];
+
+            if ($quickPin !== null && trim($quickPin) !== '') {
+                $updates['quick_pin_hash'] = Hash::make(trim($quickPin));
+            }
+
+            $user->update($updates);
+            $user->tokens()->delete();
+            CacheKeys::forgetAuthUser($user->id);
+
+            return $user->refresh()->load(['roles.permissions', 'permissions']);
+        });
     }
 }

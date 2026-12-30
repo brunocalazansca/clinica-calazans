@@ -15,7 +15,10 @@ class ExamResultResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $isStaff = (bool) $request->user()?->isStaff();
+        $user = $request->user();
+        $isStaff = (bool) $user?->isStaff();
+        $isInternalUser = $isStaff || (bool) $user?->hasRole('medico');
+        $canExposePortalPassword = $isStaff && (bool) $this->getAttribute('expose_portal_password');
         $transactions = $isStaff && $this->relationLoaded('financialTransactions')
             ? $this->financialTransactions
             : null;
@@ -26,14 +29,14 @@ class ExamResultResource extends JsonResource
             'patient_name' => $this->whenLoaded('patient', fn () => $this->patient?->full_name),
             'patient_cpf' => $this->whenLoaded('patient', fn () => $this->patient?->cpf),
             'patient_username' => $this->whenLoaded('patient', fn () => $this->patient?->user?->username),
-            'patient_portal_password' => $this->whenLoaded(
-                'patient',
-                fn () => $isStaff ? $this->patient?->decryptedPortalPassword() : null,
+            'patient_portal_password' => $this->when(
+                $canExposePortalPassword && $this->relationLoaded('patient'),
+                fn () => $this->patient?->decryptedPortalPassword(),
             ),
             'doctor_id' => $this->doctor_id,
             'doctor_name' => $this->whenLoaded('doctor', fn () => $this->doctor?->full_name),
             'queue_entry_id' => $this->whenLoaded('queueEntry', fn () => $this->queueEntry?->id),
-            'uploaded_by' => $this->uploaded_by,
+            'uploaded_by' => $this->when($isInternalUser, $this->uploaded_by),
             'category' => $this->category,
             'title' => $this->title,
             'exam_date' => $this->exam_date?->toDateString(),

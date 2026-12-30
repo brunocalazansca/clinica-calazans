@@ -231,7 +231,10 @@ class ExamResultService
             }
             $this->cache->bumpMany($domains);
 
-            return $created->load(['patient.user', 'doctor', 'queueEntry', 'financialTransactions.examCatalog']);
+            $loaded = $created->load(['patient.user', 'doctor', 'queueEntry', 'financialTransactions.examCatalog']);
+            $loaded->setAttribute('expose_portal_password', true);
+
+            return $loaded;
         } catch (\Throwable $e) {
             if ($uploadedPath !== null) {
                 Storage::disk(self::DISK)->delete($uploadedPath);
@@ -259,6 +262,14 @@ class ExamResultService
     public function attachResult(User $user, string $id, UploadedFile $file, ?string $notes = null): ExamResult
     {
         $exam = $this->examResults->findOrFail($id);
+
+        if ($user->hasRole('medico') && ! $user->isStaff() && $exam->doctor_id !== null) {
+            $ownDoctor = $this->doctors->findByUserId($user->id);
+            if ($ownDoctor === null || $exam->doctor_id !== $ownDoctor->id) {
+                throw new AuthorizationException('Apenas o médico responsável pode anexar ou substituir o laudo deste exame.');
+            }
+        }
+
         $oldPath = $exam->file_path;
 
         $extension = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'pdf');

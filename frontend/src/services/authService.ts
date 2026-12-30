@@ -93,7 +93,7 @@ export const authService = {
 
   async forgotPassword(email: string): Promise<{ message: string; dev_token?: string }> {
     const { data } = await api.post<
-      ApiEnvelope<{ email: string; reset_token_issued: boolean; dev_token?: string }>
+      ApiEnvelope<{ email: string; dev_token?: string }>
     >("/auth/forgot-password", { email });
     return {
       message:

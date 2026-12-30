@@ -65,7 +65,7 @@ class ClinicalDocumentService
         $doctorId = (string) $data['doctor_id'];
         if ($actor->hasRole('medico') && ! $actor->isStaff()) {
             $ownDoctor = $this->doctors->findByUserId($actor->id);
-            if ($ownDoctor !== null && $doctorId !== $ownDoctor->id) {
+            if ($ownDoctor === null || $doctorId !== $ownDoctor->id) {
                 throw new AuthorizationException('Você só pode emitir documentos vinculados ao seu próprio CRM.');
             }
         }
@@ -116,7 +116,7 @@ class ClinicalDocumentService
 
         if ($actor->hasRole('medico') && ! $actor->isStaff()) {
             $ownDoctor = $this->doctors->findByUserId($actor->id);
-            if ($ownDoctor !== null && $document->doctor_id !== $ownDoctor->id) {
+            if ($ownDoctor === null || $document->doctor_id !== $ownDoctor->id) {
                 throw new AuthorizationException('Você só pode editar os seus próprios documentos clínicos.');
             }
         }
@@ -137,7 +137,7 @@ class ClinicalDocumentService
 
         if ($actor->hasRole('medico') && ! $actor->isStaff()) {
             $ownDoctor = $this->doctors->findByUserId($actor->id);
-            if ($ownDoctor !== null && $document->doctor_id !== $ownDoctor->id) {
+            if ($ownDoctor === null || $document->doctor_id !== $ownDoctor->id) {
                 throw new AuthorizationException('Você só pode excluir os seus próprios documentos clínicos.');
             }
         }

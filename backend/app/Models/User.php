@@ -52,6 +52,7 @@ class User extends Authenticatable
         'password',
         'quick_pin_hash',
         'remember_token',
+        'google_id',
     ];
 
     /**

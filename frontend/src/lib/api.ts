@@ -183,6 +183,13 @@ export async function resetPatientPortalPassword(
   return res.data;
 }
 
+export async function getExamProtocolRecord(examId: string): Promise<Row> {
+  const res = await apiFetch<ApiEnvelope<Row>>(
+    `/exams/${encodeURIComponent(examId)}?include_portal_credentials=1`,
+  );
+  return res.data;
+}
+
 export async function signUp(payload: {
   email: string;
   password: string;

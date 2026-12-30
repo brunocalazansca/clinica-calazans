@@ -97,6 +97,7 @@ import {
   getAvailableSlots,
   getClinicMetrics,
   getExamFileUrl,
+  getExamProtocolRecord,
   getLeaveCalendar,
   getModuleRecords,
   punchClock,
@@ -354,6 +355,21 @@ export function ClinicModule({
   }
 
   const canManagePatientPortal = data.role === "admin" || data.role === "recepcao";
+
+  async function handlePrintExamProtocol(row: Row) {
+    try {
+      let targetRow = row;
+      if (!data.demo && canManagePatientPortal && !row["patient_portal_password"] && row.id) {
+        targetRow = await getExamProtocolRecord(row.id);
+      }
+      await examRequestProtocolPdf(buildExamProtocolFromRow(targetRow));
+      toast.success("Protocolo de exame gerado em PDF.");
+    } catch (e) {
+      toast.error(
+        e instanceof Error ? e.message : "Não foi possível gerar o protocolo do exame.",
+      );
+    }
+  }
 
   async function handleResetPortalPassword(patientRow: Row) {
     setResettingPortalId(patientRow.id);
@@ -1507,8 +1523,7 @@ export function ClinicModule({
                   label: "Imprimir protocolo",
                   icon: Printer,
                   onClick: (row) => {
-                    void examRequestProtocolPdf(buildExamProtocolFromRow(row));
-                    toast.success("Protocolo de exame gerado em PDF.");
+                    void handlePrintExamProtocol(row);
                   },
                 });
                 if (r["status"] === "Em análise" && canReleaseExamResults) {
@@ -1725,8 +1740,7 @@ export function ClinicModule({
                   size="sm"
                   variant="outline"
                   onClick={() => {
-                    void examRequestProtocolPdf(buildExamProtocolFromRow(detailRow));
-                    toast.success("Protocolo de exame gerado em PDF.");
+                    void handlePrintExamProtocol(detailRow);
                   }}
                 >
                   <Printer className="h-3.5 w-3.5" />

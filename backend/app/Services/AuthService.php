@@ -2,11 +2,17 @@
 
 namespace App\Services;
 
+use App\Logging\SensitiveDataSanitizerProcessor;
 use App\Models\Employee;
 use App\Models\Patient;
+use App\Models\SecurityAuditLog;
 use App\Models\User;
 use App\Support\CacheKeys;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -18,9 +24,16 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 
 class AuthService
 {
+    public const PASSWORD_RESET_TTL_MINUTES = 30;
+
+    public const OAUTH_STATE_COOKIE = 'calazans_oauth_state';
+
+    public const OAUTH_STATE_TTL_MINUTES = 10;
+
     public function __construct(
         private readonly PatientCredentialService $patientCredentials,
         private readonly DefaultAdminService $defaultAdmin,
+        private readonly SecurityAuditService $securityAudit,
     ) {}
     /**
      * @param  array{name: string, email: string, password: string, cpf?: string|null, phone?: string|null}  $data
@@ -96,22 +109,38 @@ class AuthService
         $user = $this->resolveUserForLogin($identifier);
 
         if (! $user) {
+            $this->securityAudit->recordLoginFailure($identifier, 'user_not_found');
+
             throw ValidationException::withMessages([
                 'identifier' => ['E-mail, usuário, CPF ou senha incorretos.'],
             ]);
         }
 
         if (! $user->isActive()) {
+            $this->securityAudit->record(
+                eventType: SecurityAuditService::EVENT_LOGIN_BLOCKED_INACTIVE,
+                severity: SecurityAuditLog::SEVERITY_WARNING,
+                metadata: [
+                    'identifier_hint' => SensitiveDataSanitizerProcessor::maskIdentifier($identifier),
+                    'source' => 'password_login',
+                ],
+                actor: $user,
+            );
+
             throw new AuthorizationException('Sua conta está desativada. Entre em contato com a administração.');
         }
 
         if ($user->password === null || $user->password === '') {
+            $this->securityAudit->recordLoginFailure($identifier, 'oauth_only_account', $user);
+
             throw ValidationException::withMessages([
                 'identifier' => ['Esta conta utiliza login com Google. Clique em "Continuar com Google" ou use "Esqueci minha senha".'],
             ]);
         }
 
         if (! Hash::check($password, $user->password)) {
+            $this->securityAudit->recordLoginFailure($identifier, 'invalid_password', $user);
+
             throw ValidationException::withMessages([
                 'identifier' => ['E-mail, usuário, CPF ou senha incorretos.'],
             ]);
@@ -167,19 +196,118 @@ class AuthService
             ->first();
     }
 
+    /**
+     * Generates a cryptographically signed, single-use OAuth CSRF state token bound
+     * to an HttpOnly SameSite=Lax browser cookie with a 10-minute TTL.
+     *
+     * @return array{state: string, cookie_hash: string}
+     */
+    public function issueOAuthState(): array
+    {
+        $nonce = Str::random(48);
+        $cookieHash = hash('sha256', $nonce);
+        $expiresAt = now()->addMinutes(self::OAUTH_STATE_TTL_MINUTES);
+
+        Cache::put('oauth_state:'.$cookieHash, true, $expiresAt);
+
+        $state = Crypt::encryptString((string) json_encode([
+            'nonce' => $nonce,
+            'exp' => $expiresAt->getTimestamp(),
+        ]));
+
+        return [
+            'state' => $state,
+            'cookie_hash' => $cookieHash,
+        ];
+    }
+
+    /**
+     * Verifies OAuth CSRF state signature, 10-minute expiration, constant-time browser
+     * cookie binding (`hash_equals`), and single-use replay protection.
+     */
+    public function verifyOAuthState(Request $request): void
+    {
+        $stateParam = trim((string) $request->query('state', ''));
+        $cookieHash = trim((string) $request->cookie(self::OAUTH_STATE_COOKIE, ''));
+
+        if ($stateParam === '' || $cookieHash === '') {
+            $this->failOAuthState('missing_state_or_cookie', $request);
+        }
+
+        try {
+            /** @var mixed $decoded */
+            $decoded = json_decode(Crypt::decryptString($stateParam), true);
+        } catch (DecryptException) {
+            $decoded = null;
+        }
+
+        if (! is_array($decoded) || empty($decoded['nonce']) || empty($decoded['exp'])) {
+            $this->failOAuthState('invalid_state_signature', $request);
+        }
+
+        if ((int) $decoded['exp'] < now()->getTimestamp()) {
+            $expectedExpiredHash = hash('sha256', (string) $decoded['nonce']);
+            Cache::forget('oauth_state:'.$expectedExpiredHash);
+            $this->failOAuthState('expired_state', $request);
+        }
+
+        $expectedHash = hash('sha256', (string) $decoded['nonce']);
+        if (! hash_equals($expectedHash, $cookieHash)) {
+            $this->failOAuthState('browser_cookie_mismatch', $request);
+        }
+
+        if (Cache::pull('oauth_state:'.$expectedHash) !== true) {
+            $this->failOAuthState('replayed_or_unknown_state', $request);
+        }
+    }
+
+    private function failOAuthState(string $reason, Request $request): never
+    {
+        $this->securityAudit->record(
+            eventType: SecurityAuditService::EVENT_OAUTH_STATE_FAILED,
+            severity: SecurityAuditLog::SEVERITY_WARNING,
+            metadata: ['reason' => $reason],
+            request: $request,
+        );
+
+        throw new AuthorizationException(
+            'Sessão de autenticação inválida ou expirada. Inicie o login com Google novamente.',
+        );
+    }
+
     public function googleRedirect(): RedirectResponse
     {
         /** @var \Laravel\Socialite\Two\AbstractProvider $driver */
         $driver = Socialite::driver('google');
+        $issued = $this->issueOAuthState();
 
-        return $driver->stateless()->redirect();
+        $req = app()->bound('request') ? request() : null;
+        $forwardedProto = strtolower(trim(explode(',', (string) $req?->header('X-Forwarded-Proto', ''))[0] ?? ''));
+        $secureCookie = app()->isProduction() || (bool) $req?->isSecure() || $forwardedProto === 'https';
+
+        $response = $driver->stateless()->with(['state' => $issued['state']])->redirect();
+        $response->headers->setCookie(cookie(
+            name: self::OAUTH_STATE_COOKIE,
+            value: $issued['cookie_hash'],
+            minutes: self::OAUTH_STATE_TTL_MINUTES,
+            path: '/api/auth/google',
+            domain: null,
+            secure: $secureCookie,
+            httpOnly: true,
+            raw: false,
+            sameSite: 'lax',
+        ));
+
+        return $response;
     }
 
     /**
      * @return array{user: User, token: string, needs_onboarding: bool}
      */
-    public function googleCallback(): array
+    public function googleCallback(?Request $request = null): array
     {
+        $this->verifyOAuthState($request ?? request());
+
         /** @var \Laravel\Socialite\Two\AbstractProvider $driver */
         $driver = Socialite::driver('google');
         $socialUser = $driver->stateless()->user();
@@ -250,6 +378,13 @@ class AuthService
             }
 
             if ($user && ! $user->isActive()) {
+                $this->securityAudit->record(
+                    eventType: SecurityAuditService::EVENT_LOGIN_BLOCKED_INACTIVE,
+                    severity: SecurityAuditLog::SEVERITY_WARNING,
+                    metadata: ['source' => 'google_oauth'],
+                    actor: $user,
+                );
+
                 throw new AuthorizationException('Sua conta está desativada. Entre em contato com a administração.');
             }
 
@@ -339,7 +474,14 @@ class AuthService
 
     public function setupPin(User $user, string $pin, ?string $currentPassword = null): User
     {
-        if ($currentPassword !== null && ! Hash::check($currentPassword, $user->password)) {
+        if ($currentPassword !== null && ! Hash::check($currentPassword, (string) $user->password)) {
+            $this->securityAudit->record(
+                eventType: SecurityAuditService::EVENT_PIN_FAILED,
+                severity: SecurityAuditLog::SEVERITY_WARNING,
+                metadata: ['reason' => 'invalid_current_password_on_setup'],
+                actor: $user,
+            );
+
             throw ValidationException::withMessages([
                 'password' => ['Senha atual incorreta.'],
             ]);
@@ -357,12 +499,26 @@ class AuthService
     public function verifyPin(User $user, string $pin): bool
     {
         if (empty($user->quick_pin_hash)) {
+            $this->securityAudit->record(
+                eventType: SecurityAuditService::EVENT_PIN_FAILED,
+                severity: SecurityAuditLog::SEVERITY_WARNING,
+                metadata: ['reason' => 'pin_not_configured'],
+                actor: $user,
+            );
+
             throw ValidationException::withMessages([
                 'pin' => ['Nenhum PIN rápido configurado para este usuário.'],
             ]);
         }
 
         if (! Hash::check($pin, $user->quick_pin_hash)) {
+            $this->securityAudit->record(
+                eventType: SecurityAuditService::EVENT_PIN_FAILED,
+                severity: SecurityAuditLog::SEVERITY_WARNING,
+                metadata: ['reason' => 'invalid_pin'],
+                actor: $user,
+            );
+
             throw ValidationException::withMessages([
                 'pin' => ['PIN incorreto. Tente novamente.'],
             ]);
@@ -372,35 +528,46 @@ class AuthService
     }
 
     /**
-     * Generates a password reset token stored hashed in password_reset_tokens.
+     * Generates a single-use password reset token stored ONLY as a SHA-256 hex digest
+     * (`hash('sha256', $plainToken)`) with a strict 30-minute TTL and a generic anti-enumeration response.
      *
-     * @return array{email: string, reset_token_issued: bool, dev_token?: string}
+     * @return array{email: string, dev_token?: string}
      */
     public function forgotPassword(string $email): array
     {
-        $user = User::where('email', $email)->first();
+        $normalizedEmail = strtolower(trim($email));
+        $user = User::whereRaw('LOWER(email) = ?', [$normalizedEmail])->first();
 
-        if (! $user) {
-            return [
-                'email' => $email,
-                'reset_token_issued' => false,
-            ];
+        $payload = [
+            'email' => $normalizedEmail,
+        ];
+
+        if (! $user || ! $user->isActive()) {
+            // Perform equivalent SHA-256 work and return identical generic payload to prevent account enumeration.
+            hash('sha256', Str::random(64));
+
+            return $payload;
         }
 
         $plainToken = Str::random(64);
+        $canonicalEmail = strtolower((string) $user->email);
 
-        DB::table('password_reset_tokens')->updateOrInsert(
-            ['email' => $user->email],
-            [
-                'token' => Hash::make($plainToken),
-                'created_at' => now(),
+        DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?', [$canonicalEmail])->delete();
+        DB::table('password_reset_tokens')->insert([
+            'email' => $canonicalEmail,
+            'token' => hash('sha256', $plainToken),
+            'created_at' => now(),
+        ]);
+
+        $this->securityAudit->record(
+            eventType: SecurityAuditService::EVENT_PASSWORD_RESET_REQUESTED,
+            severity: SecurityAuditLog::SEVERITY_INFO,
+            metadata: [
+                'email_hint' => SensitiveDataSanitizerProcessor::maskIdentifier($canonicalEmail),
+                'expires_in_minutes' => $this->passwordResetTtlMinutes(),
             ],
+            actor: $user,
         );
-
-        $payload = [
-            'email' => $user->email,
-            'reset_token_issued' => true,
-        ];
 
         if (app()->environment(['local', 'testing'])) {
             $payload['dev_token'] = $plainToken;
@@ -411,34 +578,100 @@ class AuthService
 
     public function resetPassword(string $email, string $token, string $newPassword): void
     {
-        $record = DB::table('password_reset_tokens')->where('email', $email)->first();
+        $normalizedEmail = strtolower(trim($email));
+        $incomingHash = hash('sha256', $token);
+        $record = DB::table('password_reset_tokens')
+            ->whereRaw('LOWER(email) = ?', [$normalizedEmail])
+            ->first();
 
-        if (! $record || ! Hash::check($token, (string) $record->token)) {
+        if (! $record) {
+            hash_equals(hash('sha256', 'invalid-placeholder-token'), $incomingHash);
+            $this->securityAudit->record(
+                eventType: SecurityAuditService::EVENT_PASSWORD_RESET_FAILED,
+                severity: SecurityAuditLog::SEVERITY_WARNING,
+                metadata: [
+                    'email_hint' => SensitiveDataSanitizerProcessor::maskIdentifier($normalizedEmail),
+                    'reason' => 'token_not_found',
+                ],
+            );
+
             throw ValidationException::withMessages([
                 'token' => ['Token de recuperação inválido ou expirado.'],
             ]);
         }
 
-        $createdAt = \Illuminate\Support\Carbon::parse($record->created_at);
-        if ($createdAt->addMinutes(60)->isPast()) {
-            DB::table('password_reset_tokens')->where('email', $email)->delete();
+        $createdAt = Carbon::parse($record->created_at);
+        if ($createdAt->copy()->addMinutes($this->passwordResetTtlMinutes())->isPast()) {
+            DB::table('password_reset_tokens')->where('email', $record->email)->delete();
+            $this->securityAudit->record(
+                eventType: SecurityAuditService::EVENT_PASSWORD_RESET_FAILED,
+                severity: SecurityAuditLog::SEVERITY_WARNING,
+                metadata: [
+                    'email_hint' => SensitiveDataSanitizerProcessor::maskIdentifier($normalizedEmail),
+                    'reason' => 'token_expired',
+                ],
+            );
+
             throw ValidationException::withMessages([
                 'token' => ['Token de recuperação expirado. Solicite um novo link.'],
             ]);
         }
 
-        $user = User::where('email', $email)->first();
-        if (! $user) {
+        if (! hash_equals((string) $record->token, $incomingHash)) {
+            $this->securityAudit->record(
+                eventType: SecurityAuditService::EVENT_PASSWORD_RESET_FAILED,
+                severity: SecurityAuditLog::SEVERITY_WARNING,
+                metadata: [
+                    'email_hint' => SensitiveDataSanitizerProcessor::maskIdentifier($normalizedEmail),
+                    'reason' => 'token_mismatch',
+                ],
+            );
+
             throw ValidationException::withMessages([
-                'email' => ['Usuário não encontrado.'],
+                'token' => ['Token de recuperação inválido ou expirado.'],
             ]);
         }
 
-        $user->update(['password' => $newPassword]);
-        $user->tokens()->delete();
-        CacheKeys::forgetAuthUser($user->id);
-        Patient::where('user_id', $user->id)->update(['portal_password_encrypted' => null]);
-        DB::table('password_reset_tokens')->where('email', $email)->delete();
+        $user = User::whereRaw('LOWER(email) = ?', [$normalizedEmail])->first();
+        if (! $user || ! $user->isActive()) {
+            DB::table('password_reset_tokens')->where('email', $record->email)->delete();
+            $this->securityAudit->record(
+                eventType: SecurityAuditService::EVENT_PASSWORD_RESET_FAILED,
+                severity: SecurityAuditLog::SEVERITY_WARNING,
+                metadata: [
+                    'email_hint' => SensitiveDataSanitizerProcessor::maskIdentifier($normalizedEmail),
+                    'reason' => 'inactive_or_missing_user',
+                ],
+            );
+
+            throw ValidationException::withMessages([
+                'token' => ['Token de recuperação inválido ou expirado.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($record, $user, $newPassword): void {
+            // Single-use: consume token immediately before mutating credentials
+            DB::table('password_reset_tokens')->where('email', $record->email)->delete();
+
+            $user->update(['password' => $newPassword]);
+            $user->tokens()->delete();
+            CacheKeys::forgetAuthUser($user->id);
+            Patient::where('user_id', $user->id)->update(['portal_password_encrypted' => null]);
+        });
+
+        $this->securityAudit->record(
+            eventType: SecurityAuditService::EVENT_PASSWORD_RESET_COMPLETED,
+            severity: SecurityAuditLog::SEVERITY_INFO,
+            metadata: ['revoked_all_tokens' => true],
+            actor: $user,
+        );
+    }
+
+    private function passwordResetTtlMinutes(): int
+    {
+        $configured = (int) config('auth.passwords.users.expire', self::PASSWORD_RESET_TTL_MINUTES);
+
+        return max(1, min(60, $configured));
     }
 
     /**

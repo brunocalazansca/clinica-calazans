@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Patient;
+use App\Models\SecurityAuditLog;
 use App\Models\User;
 use App\Repositories\Contracts\PatientRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -13,6 +14,7 @@ class PatientService
     public function __construct(
         private readonly PatientRepositoryInterface $patients,
         private readonly PatientCredentialService $credentials,
+        private readonly SecurityAuditService $securityAudit,
     ) {}
 
     /**
@@ -79,7 +81,16 @@ class PatientService
     public function resetPortalPassword(string $id): array
     {
         $patient = $this->patients->findOrFail($id);
+        $credentials = $this->credentials->resetPortalPassword($patient);
 
-        return $this->credentials->resetPortalPassword($patient);
+        $this->securityAudit->record(
+            eventType: SecurityAuditService::EVENT_PATIENT_PORTAL_PASSWORD_RESET,
+            severity: SecurityAuditLog::SEVERITY_INFO,
+            metadata: [
+                'patient_id' => $patient->id,
+            ],
+        );
+
+        return $credentials;
     }
 }

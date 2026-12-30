@@ -1,5 +1,19 @@
 <?php
 
+$configuredOrigins = array_values(array_unique(array_filter(
+    array_map(
+        static fn (?string $origin): string => rtrim(trim((string) $origin), '/'),
+        [
+            env('FRONTEND_URL'),
+            ...explode(',', (string) env('CORS_ALLOWED_ORIGINS', '')),
+            ...(in_array(env('APP_ENV', 'production'), ['local', 'testing'], true)
+                ? ['http://localhost:5173', 'http://127.0.0.1:5173']
+                : []),
+        ],
+    ),
+    static fn (string $origin): bool => $origin !== '' && $origin !== '*',
+)));
+
 return [
 
     /*
@@ -7,8 +21,8 @@ return [
     | Cross-Origin Resource Sharing (CORS) Configuration
     |--------------------------------------------------------------------------
     |
-    | Allows the React SPA frontend (Vite local dev and production FRONTEND_URL)
-    | to communicate with the Laravel API using Bearer tokens or Sanctum cookies.
+    | Strictly restricts cross-origin API requests to FRONTEND_URL (and optional
+    | explicit comma-separated CORS_ALLOWED_ORIGINS). Wildcard '*' is blocked.
     |
     */
 
@@ -16,15 +30,7 @@ return [
 
     'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 
-    'allowed_origins' => array_values(array_unique(array_filter(array_map(
-        static fn (?string $origin): string => rtrim(trim((string) $origin), '/'),
-        [
-            'http://localhost:5173',
-            'http://127.0.0.1:5173',
-            env('FRONTEND_URL'),
-            ...explode(',', (string) env('CORS_ALLOWED_ORIGINS', '')),
-        ],
-    )))),
+    'allowed_origins' => $configuredOrigins,
 
     'allowed_origins_patterns' => [],
 
@@ -33,7 +39,7 @@ return [
         'Content-Type',
         'Accept',
         'X-Requested-With',
-        'X-XSRF-TOKEN',
+        'X-CSRF-TOKEN',
     ],
 
     'exposed_headers' => [

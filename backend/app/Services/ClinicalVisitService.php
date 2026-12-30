@@ -76,12 +76,10 @@ class ClinicalVisitService
         $doctorId = (string) $data['doctor_id'];
         if ($user->hasRole('medico') && ! $user->isStaff()) {
             $ownDoctor = $this->doctors->findByUserId($user->id);
-            if ($ownDoctor !== null) {
-                if ($doctorId !== $ownDoctor->id) {
-                    throw new AuthorizationException('Você só pode registrar atendimentos vinculados ao seu próprio CRM.');
-                }
-                $doctorId = $ownDoctor->id;
+            if ($ownDoctor === null || $doctorId !== $ownDoctor->id) {
+                throw new AuthorizationException('Você só pode registrar atendimentos vinculados ao seu próprio CRM.');
             }
+            $doctorId = $ownDoctor->id;
         }
 
         $visit = $this->visits->create([
@@ -126,7 +124,7 @@ class ClinicalVisitService
 
         if ($user->hasRole('medico') && ! $user->isStaff()) {
             $ownDoctor = $this->doctors->findByUserId($user->id);
-            if ($ownDoctor !== null && $visit->doctor_id !== $ownDoctor->id) {
+            if ($ownDoctor === null || $visit->doctor_id !== $ownDoctor->id) {
                 throw new AuthorizationException('Você só pode editar os seus próprios atendimentos.');
             }
         }
@@ -162,7 +160,7 @@ class ClinicalVisitService
 
         if ($user->hasRole('medico') && ! $user->isStaff()) {
             $ownDoctor = $this->doctors->findByUserId($user->id);
-            if ($ownDoctor !== null && $visit->doctor_id !== $ownDoctor->id) {
+            if ($ownDoctor === null || $visit->doctor_id !== $ownDoctor->id) {
                 throw new AuthorizationException('Você só pode excluir os seus próprios atendimentos.');
             }
         }

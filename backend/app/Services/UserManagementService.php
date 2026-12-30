@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\MedicationMovement;
+use App\Models\SecurityAuditLog;
 use App\Models\User;
 use App\Support\CacheKeys;
 use App\Support\DomainCache;
@@ -16,6 +17,7 @@ class UserManagementService
 {
     public function __construct(
         private readonly DomainCache $cache,
+        private readonly SecurityAuditService $securityAudit,
     ) {}
 
     /**
@@ -83,9 +85,20 @@ class UserManagementService
                 }
             }
 
+            $previousRoles = $user->getRoleNames()->values()->all();
             Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
             $user->syncRoles([$role]);
             CacheKeys::forgetAuthUser($user->id);
+
+            $this->securityAudit->record(
+                eventType: SecurityAuditService::EVENT_USER_ROLE_CHANGED,
+                severity: SecurityAuditLog::SEVERITY_WARNING,
+                metadata: [
+                    'target_user_id' => $user->id,
+                    'previous_roles' => $previousRoles,
+                    'new_role' => $role,
+                ],
+            );
 
             return $user->refresh()->load(['roles.permissions', 'permissions']);
         });
@@ -121,6 +134,15 @@ class UserManagementService
             }
 
             CacheKeys::forgetAuthUser($user->id);
+
+            $this->securityAudit->record(
+                eventType: SecurityAuditService::EVENT_USER_STATUS_CHANGED,
+                severity: SecurityAuditLog::SEVERITY_WARNING,
+                metadata: [
+                    'target_user_id' => $user->id,
+                    'active' => $active,
+                ],
+            );
 
             return $user->refresh()->load(['roles.permissions', 'permissions']);
         });
@@ -176,6 +198,7 @@ class UserManagementService
                 }
             }
 
+            $deletedRoles = $user->getRoleNames()->values()->all();
             $user->tokens()->delete();
             $user->syncRoles([]);
             $user->syncPermissions([]);
@@ -189,6 +212,18 @@ class UserManagementService
                 DomainCache::DOMAIN_PATIENTS,
             ]);
             CacheKeys::forgetDoctors();
+
+            if ($deleted) {
+                $this->securityAudit->record(
+                    eventType: SecurityAuditService::EVENT_USER_DELETED,
+                    severity: SecurityAuditLog::SEVERITY_CRITICAL,
+                    metadata: [
+                        'target_user_id' => $userId,
+                        'target_roles' => $deletedRoles,
+                    ],
+                    actor: $actor,
+                );
+            }
 
             return $deleted;
         });

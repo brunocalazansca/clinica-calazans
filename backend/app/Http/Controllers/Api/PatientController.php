@@ -50,7 +50,10 @@ class PatientController extends Controller
         return $this->cache->rememberApiResponse(
             DomainCache::DOMAIN_PATIENTS,
             'patients.show',
-            ['id' => $patient],
+            [
+                'id' => $patient,
+                'rbac' => DomainCache::userScope($request->user()),
+            ],
             fn (): array => [
                 'data' => (new PatientResource($this->patients->find($patient)))->resolve($request),
             ],

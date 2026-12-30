@@ -20,11 +20,13 @@ use App\Http\Controllers\Api\PatientController;
 use App\Http\Controllers\Api\QueueController;
 use App\Http\Controllers\Api\RecordCorrectionController;
 use App\Http\Controllers\Api\SalaryAdvanceController;
+use App\Http\Controllers\Api\SecurityAuditController;
 use App\Http\Controllers\Api\TimeTrackingController;
 use App\Http\Controllers\Api\UserManagementController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/health', HealthController::class);
+Route::get('/health', HealthController::class)
+    ->middleware('throttle:api-general');
 
 /*
 |--------------------------------------------------------------------------
@@ -32,28 +34,42 @@ Route::get('/health', HealthController::class);
 |--------------------------------------------------------------------------
 */
 Route::prefix('auth')->group(function (): void {
-    Route::post('/register', [AuthController::class, 'register']);
-    Route::post('/login', [AuthController::class, 'login']);
-    Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
-    Route::post('/reset-password', [AuthController::class, 'resetPassword']);
-    Route::get('/google', [AuthController::class, 'googleRedirect']);
-    Route::get('/google/callback', [AuthController::class, 'googleCallback']);
+    Route::post('/register', [AuthController::class, 'register'])
+        ->middleware('throttle:auth-register');
+    Route::post('/login', [AuthController::class, 'login'])
+        ->middleware('throttle:auth-login');
+    Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])
+        ->middleware('throttle:auth-password-reset');
+    Route::post('/reset-password', [AuthController::class, 'resetPassword'])
+        ->middleware('throttle:auth-password-reset');
+    Route::get('/google', [AuthController::class, 'googleRedirect'])
+        ->middleware('throttle:api-general');
+    Route::get('/google/callback', [AuthController::class, 'googleCallback'])
+        ->middleware('throttle:api-general');
 
     Route::middleware('auth:sanctum')->group(function (): void {
-        Route::get('/me', [AuthController::class, 'me']);
-        Route::post('/logout', [AuthController::class, 'logout']);
-        Route::post('/pin/setup', [AuthController::class, 'setupPin']);
-        Route::post('/pin/verify', [AuthController::class, 'verifyPin']);
+        Route::post('/logout', [AuthController::class, 'logout'])
+            ->middleware('throttle:api-general');
+
+        Route::middleware(['active', 'role:admin|recepcao|medico|paciente'])->group(function (): void {
+            Route::get('/me', [AuthController::class, 'me'])
+                ->middleware('throttle:api-general');
+            Route::post('/pin/setup', [AuthController::class, 'setupPin'])
+                ->middleware('throttle:auth-pin');
+            Route::post('/pin/verify', [AuthController::class, 'verifyPin'])
+                ->middleware('throttle:auth-pin');
+        });
     });
 });
 
 /*
 |--------------------------------------------------------------------------
-| Rotas Protegidas por Sanctum + Perfis (admin, recepcao, medico, paciente)
+| Rotas Protegidas por Sanctum + Conta Ativa + Perfis (admin, recepcao, medico, paciente)
 |--------------------------------------------------------------------------
 */
-Route::middleware('auth:sanctum')->group(function (): void {
-    Route::get('/user', [AuthController::class, 'me']);
+Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(function (): void {
+    Route::get('/user', [AuthController::class, 'me'])
+        ->middleware('role:admin|recepcao|medico|paciente');
 
     // Dashboard (/api/dashboard)
     Route::prefix('dashboard')
@@ -141,13 +157,13 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/{exam}/open', [ExamResultController::class, 'open'])
             ->middleware('role:admin|recepcao|medico|paciente');
         Route::post('/', [ExamResultController::class, 'store'])
-            ->middleware('role:admin|recepcao');
+            ->middleware(['role:admin|recepcao', 'throttle:uploads']);
         Route::post('/{exam}/result', [ExamResultController::class, 'attachResult'])
-            ->middleware('role:admin|recepcao|medico');
+            ->middleware(['role:admin|recepcao|medico', 'throttle:uploads']);
         Route::put('/{exam}', [ExamResultController::class, 'update'])
-            ->middleware('role:admin|recepcao');
+            ->middleware(['role:admin|recepcao', 'throttle:uploads']);
         Route::post('/{exam}', [ExamResultController::class, 'update'])
-            ->middleware('role:admin|recepcao');
+            ->middleware(['role:admin|recepcao', 'throttle:uploads']);
         Route::delete('/{exam}', [ExamResultController::class, 'destroy'])
             ->middleware('role:admin');
     });
@@ -228,6 +244,13 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::patch('/{user}/status', [UserManagementController::class, 'updateStatus']);
             Route::delete('/{user}/role', [UserManagementController::class, 'destroyRole']);
             Route::delete('/{user}', [UserManagementController::class, 'destroy']);
+        });
+
+    // Monitoramento e Auditoria de Segurança (/api/security) — exclusivo admin
+    Route::prefix('security')
+        ->middleware('role:admin')
+        ->group(function (): void {
+            Route::get('/audit-logs', [SecurityAuditController::class, 'index']);
         });
 
     // Fila de Atendimento (/api/queue) — populada automaticamente pelo cadastro de exames (admin, recepção e médico)

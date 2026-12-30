@@ -62,9 +62,12 @@ class AppointmentController extends Controller
         return $this->cache->rememberApiResponse(
             [DomainCache::DOMAIN_APPOINTMENTS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS],
             'appointments.show',
-            ['id' => $appointment],
+            [
+                'id' => $appointment,
+                'rbac' => DomainCache::userScope($request->user()),
+            ],
             fn (): array => [
-                'data' => (new AppointmentResource($this->appointments->find($appointment)))->resolve($request),
+                'data' => (new AppointmentResource($this->appointments->findForUser($request->user(), $appointment)))->resolve($request),
             ],
         );
     }

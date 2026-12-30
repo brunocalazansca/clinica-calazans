@@ -48,6 +48,27 @@ class AppointmentService
         return $this->appointments->findOrFail($id)->load(['patient', 'doctor']);
     }
 
+    public function findForUser(User $user, string $id): Appointment
+    {
+        $appointment = $this->find($id);
+
+        if (! $user->isStaff()) {
+            if ($user->hasRole('medico')) {
+                $ownDoctor = $this->doctors->findByUserId($user->id);
+                if ($ownDoctor === null || $appointment->doctor_id !== $ownDoctor->id) {
+                    throw new AuthorizationException('Você só pode visualizar os seus próprios agendamentos.');
+                }
+            } else {
+                $ownPatient = $this->patients->findByUserId($user->id);
+                if ($ownPatient === null || $appointment->patient_id !== $ownPatient->id) {
+                    throw new AuthorizationException('Você só pode visualizar os seus próprios agendamentos.');
+                }
+            }
+        }
+
+        return $appointment;
+    }
+
     /**
      * @return array<int, array{slot: string, service: string}>
      */

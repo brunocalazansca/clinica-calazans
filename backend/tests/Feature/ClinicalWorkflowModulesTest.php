@@ -294,6 +294,7 @@ class ClinicalWorkflowModulesTest extends TestCase
 
         $patient = Patient::create(['full_name' => 'Lucas Rocha', 'cpf' => '404.404.404-04']);
         $doctor = Doctor::create([
+            'user_id' => $doctorUser->id,
             'full_name' => 'Dra. Helena Silva',
             'crm' => 'CRM-DF 77889',
             'specialty' => 'Clínica Médica',

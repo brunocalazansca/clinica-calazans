@@ -63,6 +63,7 @@ return [
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
             'replace_placeholders' => true,
+            'processors' => [\App\Logging\SensitiveDataSanitizerProcessor::class],
         ],
 
         'daily' => [
@@ -71,6 +72,17 @@ return [
             'level' => env('LOG_LEVEL', 'debug'),
             'max_files' => env('LOG_DAILY_DAYS', 14),
             'replace_placeholders' => true,
+            'processors' => [\App\Logging\SensitiveDataSanitizerProcessor::class],
+        ],
+
+        'security' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/security.log'),
+            'level' => env('LOG_SECURITY_LEVEL', 'info'),
+            'days' => (int) env('LOG_SECURITY_DAYS', 30),
+            'max_files' => (int) env('LOG_SECURITY_DAYS', 30),
+            'replace_placeholders' => true,
+            'processors' => [\App\Logging\SensitiveDataSanitizerProcessor::class],
         ],
 
         'monthly' => [
@@ -79,6 +91,7 @@ return [
             'level' => env('LOG_LEVEL', 'debug'),
             'max_files' => 3,
             'replace_placeholders' => true,
+            'processors' => [\App\Logging\SensitiveDataSanitizerProcessor::class],
         ],
 
         'slack' => [
@@ -110,7 +123,10 @@ return [
                 'stream' => 'php://stderr',
             ],
             'formatter' => env('LOG_STDERR_FORMATTER'),
-            'processors' => [PsrLogMessageProcessor::class],
+            'processors' => [
+                PsrLogMessageProcessor::class,
+                \App\Logging\SensitiveDataSanitizerProcessor::class,
+            ],
         ],
 
         'syslog' => [

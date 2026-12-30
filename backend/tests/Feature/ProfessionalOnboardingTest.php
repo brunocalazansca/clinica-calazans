@@ -183,7 +183,10 @@ class ProfessionalOnboardingTest extends TestCase
         $provider->shouldReceive('user')->andReturn($socialUser);
         Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
 
-        $oauthRes = $this->getJson('/api/auth/google/callback')
+        $oauthState1 = app(\App\Services\AuthService::class)->issueOAuthState();
+        $oauthRes = $this->withCredentials()
+            ->withUnencryptedCookie(\App\Services\AuthService::OAUTH_STATE_COOKIE, $oauthState1['cookie_hash'])
+            ->getJson('/api/auth/google/callback?state='.urlencode($oauthState1['state']))
             ->assertOk()
             ->assertJsonPath('data.needs_onboarding', false)
             ->assertJsonPath('data.user.role', 'medico')
@@ -315,7 +318,10 @@ class ProfessionalOnboardingTest extends TestCase
         $empProvider->shouldReceive('user')->andReturn($socialEmp);
         Socialite::shouldReceive('driver')->with('google')->once()->andReturn($empProvider);
 
-        $this->getJson('/api/auth/google/callback')
+        $oauthState2 = app(\App\Services\AuthService::class)->issueOAuthState();
+        $this->withCredentials()
+            ->withUnencryptedCookie(\App\Services\AuthService::OAUTH_STATE_COOKIE, $oauthState2['cookie_hash'])
+            ->getJson('/api/auth/google/callback?state='.urlencode($oauthState2['state']))
             ->assertOk()
             ->assertJsonPath('data.user.id', $employeeUserId)
             ->assertJsonPath('data.user.role', 'recepcao')
@@ -363,7 +369,10 @@ class ProfessionalOnboardingTest extends TestCase
         $docProvider->shouldReceive('user')->andReturn($socialDoc);
         Socialite::shouldReceive('driver')->with('google')->once()->andReturn($docProvider);
 
-        $this->getJson('/api/auth/google/callback')
+        $oauthState3 = app(\App\Services\AuthService::class)->issueOAuthState();
+        $this->withCredentials()
+            ->withUnencryptedCookie(\App\Services\AuthService::OAUTH_STATE_COOKIE, $oauthState3['cookie_hash'])
+            ->getJson('/api/auth/google/callback?state='.urlencode($oauthState3['state']))
             ->assertOk()
             ->assertJsonPath('data.user.id', $doctorUserId)
             ->assertJsonPath('data.user.role', 'medico')
@@ -409,7 +418,10 @@ class ProfessionalOnboardingTest extends TestCase
         $legacyProvider->shouldReceive('user')->andReturn($socialLegacy);
         Socialite::shouldReceive('driver')->with('google')->once()->andReturn($legacyProvider);
 
-        $this->getJson('/api/auth/google/callback')
+        $oauthState4 = app(\App\Services\AuthService::class)->issueOAuthState();
+        $this->withCredentials()
+            ->withUnencryptedCookie(\App\Services\AuthService::OAUTH_STATE_COOKIE, $oauthState4['cookie_hash'])
+            ->getJson('/api/auth/google/callback?state='.urlencode($oauthState4['state']))
             ->assertOk()
             ->assertJsonPath('data.user.id', $legacyUser->id)
             ->assertJsonPath('data.user.role', 'recepcao');

@@ -53,7 +53,10 @@ class DoctorController extends Controller
         return $this->cache->rememberApiResponse(
             DomainCache::DOMAIN_DOCTORS,
             'doctors.show',
-            ['id' => $doctor],
+            [
+                'id' => $doctor,
+                'rbac' => DomainCache::userScope($request->user()),
+            ],
             fn (): array => [
                 'data' => (new DoctorResource($this->doctors->find($doctor)))->resolve($request),
             ],

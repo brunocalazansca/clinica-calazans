@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Employee;
+use App\Models\SecurityAuditLog;
 use App\Models\TimeEntry;
 use App\Models\User;
 use App\Repositories\Contracts\EmployeeDayOffRepositoryInterface;
@@ -23,6 +24,7 @@ class TimeTrackingService
         private readonly EmployeeRepositoryInterface $employees,
         private readonly EmployeeDayOffRepositoryInterface $daysOff,
         private readonly DomainCache $cache,
+        private readonly SecurityAuditService $securityAudit,
     ) {}
 
     /**
@@ -123,14 +125,26 @@ class TimeTrackingService
             'notes' => trim((string) $data['notes']),
         ];
 
-        if ($existing) {
-            return $this->timeEntries->update($existing, $payload)->load('employee');
-        }
+        $saved = $existing
+            ? $this->timeEntries->update($existing, $payload)->load('employee')
+            : $this->timeEntries->create(array_merge($payload, [
+                'employee_id' => $employee->id,
+                'entry_date' => $date,
+            ]))->load('employee');
 
-        return $this->timeEntries->create(array_merge($payload, [
-            'employee_id' => $employee->id,
-            'entry_date' => $date,
-        ]))->load('employee');
+        $this->securityAudit->record(
+            eventType: SecurityAuditService::EVENT_TIME_ENTRY_ADJUSTED,
+            severity: SecurityAuditLog::SEVERITY_WARNING,
+            metadata: [
+                'time_entry_id' => $saved->id,
+                'employee_id' => $employee->id,
+                'entry_date' => $date,
+                'overtime_minutes' => $overtime,
+            ],
+            actor: $admin,
+        );
+
+        return $saved;
     }
 
     /**

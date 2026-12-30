@@ -5,8 +5,11 @@ namespace App\Services;
 use App\Models\ClinicalDocument;
 use App\Models\ClinicalVisit;
 use App\Models\RecordCorrection;
+use App\Models\SecurityAuditLog;
 use App\Models\User;
+use App\Repositories\Contracts\DoctorRepositoryInterface;
 use App\Repositories\Contracts\RecordCorrectionRepositoryInterface;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -16,16 +19,23 @@ class CorrectionService
 {
     public function __construct(
         private readonly RecordCorrectionRepositoryInterface $corrections,
+        private readonly DoctorRepositoryInterface $doctors,
+        private readonly SecurityAuditService $securityAudit,
     ) {}
 
     /**
      * @param  array<string, mixed>  $filters
      * @return LengthAwarePaginator<int, RecordCorrection>
      */
-    public function list(array $filters, int $perPage = 25): LengthAwarePaginator
+    public function list(array $filters, int $perPage = 25, ?User $actor = null): LengthAwarePaginator
     {
         if (! empty($filters['correctable_type'])) {
             $filters['correctable_type'] = ReviewService::resolveType((string) $filters['correctable_type']);
+        }
+
+        if ($actor !== null && ! $actor->isStaff()) {
+            $ownDoctor = $this->doctors->findByUserId($actor->id);
+            $filters['doctor_id'] = $ownDoctor?->id ?? '00000000-0000-0000-0000-000000000000';
         }
 
         return $this->corrections->paginate($filters, $perPage);
@@ -49,6 +59,8 @@ class CorrectionService
             ]);
         }
 
+        $this->assertDoctorOwnership($actor, $target);
+
         $allowedFields = $this->allowedFieldsFor($target);
         $changes = Arr::only((array) ($data['changes'] ?? $data['new_snapshot'] ?? []), $allowedFields);
 
@@ -60,7 +72,7 @@ class CorrectionService
 
         $applyNow = (bool) ($data['apply_immediately'] ?? true);
 
-        return DB::transaction(function () use ($typeClass, $target, $changes, $data, $actor, $applyNow): RecordCorrection {
+        $created = DB::transaction(function () use ($typeClass, $target, $changes, $data, $actor, $applyNow): RecordCorrection {
             $previousSnapshot = $target->toAuditSnapshot();
             $newSnapshot = array_merge($previousSnapshot, $changes);
 
@@ -84,11 +96,27 @@ class CorrectionService
 
             return $correction->load(['requester', 'applier', 'correctable']);
         });
+
+        if ($applyNow) {
+            $this->securityAudit->record(
+                eventType: SecurityAuditService::EVENT_RECORD_CORRECTION_APPLIED,
+                severity: SecurityAuditLog::SEVERITY_INFO,
+                metadata: [
+                    'correction_id' => $created->id,
+                    'target_type' => class_basename($typeClass),
+                    'target_id' => $target->id,
+                    'changed_fields' => array_keys($changes),
+                ],
+                actor: $actor,
+            );
+        }
+
+        return $created;
     }
 
     public function apply(string $id, User $actor): RecordCorrection
     {
-        return DB::transaction(function () use ($id, $actor): RecordCorrection {
+        $applied = DB::transaction(function () use ($id, $actor): array {
             /** @var RecordCorrection $correction */
             $correction = $this->corrections->findOrFail($id);
 
@@ -106,6 +134,8 @@ class CorrectionService
                 ]);
             }
 
+            $this->assertDoctorOwnership($actor, $target);
+
             $allowedFields = $this->allowedFieldsFor($target);
             $previousSnapshot = $target->toAuditSnapshot();
             $changes = Arr::only((array) $correction->new_snapshot, $allowedFields);
@@ -122,8 +152,38 @@ class CorrectionService
             $target->fill($changes);
             $target->save();
 
-            return $correction->load(['requester', 'applier', 'correctable']);
+            return [
+                'correction' => $correction->load(['requester', 'applier', 'correctable']),
+                'target' => $target,
+                'changed_fields' => array_keys($changes),
+            ];
         });
+
+        $this->securityAudit->record(
+            eventType: SecurityAuditService::EVENT_RECORD_CORRECTION_APPLIED,
+            severity: SecurityAuditLog::SEVERITY_INFO,
+            metadata: [
+                'correction_id' => $applied['correction']->id,
+                'target_type' => class_basename($applied['target']::class),
+                'target_id' => $applied['target']->id,
+                'changed_fields' => $applied['changed_fields'],
+            ],
+            actor: $actor,
+        );
+
+        return $applied['correction'];
+    }
+
+    private function assertDoctorOwnership(User $actor, ClinicalVisit|ClinicalDocument $target): void
+    {
+        if ($actor->isStaff()) {
+            return;
+        }
+
+        $ownDoctor = $this->doctors->findByUserId($actor->id);
+        if ($ownDoctor === null || $target->doctor_id !== $ownDoctor->id) {
+            throw new AuthorizationException('Você só pode retificar os seus próprios registros clínicos.');
+        }
     }
 
     /**

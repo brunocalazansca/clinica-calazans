@@ -51,7 +51,7 @@ class AuthController extends Controller
     public function googleRedirect(): RedirectResponse
     {
         if (empty(config('services.google.client_id')) || empty(config('services.google.client_secret'))) {
-            $frontend = rtrim((string) config('app.frontend_url', env('FRONTEND_URL', 'http://localhost:5173')), '/');
+            $frontend = $this->trustedFrontendOrigin();
             $msg = urlencode('Login com Google ainda não configurado no servidor (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).');
 
             return redirect()->away("{$frontend}/entrar#oauth_error={$msg}");
@@ -62,26 +62,27 @@ class AuthController extends Controller
 
     public function googleCallback(Request $request): JsonResponse|RedirectResponse
     {
-        $frontend = rtrim((string) config('app.frontend_url', env('FRONTEND_URL', 'http://localhost:5173')), '/');
+        $frontend = $this->trustedFrontendOrigin();
+        $clearStateCookie = cookie()->forget(AuthService::OAUTH_STATE_COOKIE, '/api/auth/google');
 
         try {
-            $result = $this->authService->googleCallback();
+            $result = $this->authService->googleCallback($request);
         } catch (AuthorizationException $e) {
             if ($request->expectsJson()) {
-                return ApiResponse::forbidden($e->getMessage());
+                return ApiResponse::forbidden($e->getMessage())->withCookie($clearStateCookie);
             }
             $msg = urlencode($e->getMessage());
 
-            return redirect()->away("{$frontend}/entrar#oauth_error={$msg}");
+            return redirect()->away("{$frontend}/entrar#oauth_error={$msg}")->withCookie($clearStateCookie);
         } catch (\Throwable $e) {
             report($e);
 
             if ($request->expectsJson()) {
-                return ApiResponse::error('Falha na autenticação com Google.', 422);
+                return ApiResponse::error('Falha na autenticação com Google.', 422)->withCookie($clearStateCookie);
             }
             $msg = urlencode('Não foi possível concluir o login com Google. Tente novamente.');
 
-            return redirect()->away("{$frontend}/entrar#oauth_error={$msg}");
+            return redirect()->away("{$frontend}/entrar#oauth_error={$msg}")->withCookie($clearStateCookie);
         }
 
         if ($request->expectsJson()) {
@@ -90,12 +91,33 @@ class AuthController extends Controller
                 'token' => $result['token'],
                 'token_type' => 'Bearer',
                 'needs_onboarding' => false,
-            ], 'Autenticação via Google realizada com sucesso.');
+            ], 'Autenticação via Google realizada com sucesso.')->withCookie($clearStateCookie);
         }
 
         $token = urlencode($result['token']);
 
-        return redirect()->away("{$frontend}/entrar#token={$token}");
+        return redirect()->away("{$frontend}/entrar#token={$token}")->withCookie($clearStateCookie);
+    }
+
+    /**
+     * Resolves and sanitizes the trusted FRONTEND_URL origin from server configuration only,
+     * rejecting untrusted schemes, userinfo, or client-supplied redirect parameters (anti-Open Redirect).
+     */
+    private function trustedFrontendOrigin(): string
+    {
+        $configured = trim((string) config('app.frontend_url', 'http://localhost:5173'));
+        $parts = parse_url($configured);
+
+        $allowedSchemes = app()->isProduction() ? ['https'] : ['http', 'https'];
+        $scheme = isset($parts['scheme']) ? strtolower($parts['scheme']) : '';
+        $host = isset($parts['host']) ? strtolower($parts['host']) : '';
+        $port = isset($parts['port']) ? (int) $parts['port'] : null;
+
+        if (! in_array($scheme, $allowedSchemes, true) || $host === '' || isset($parts['user']) || isset($parts['pass'])) {
+            return app()->isProduction() ? 'https://localhost' : 'http://localhost:5173';
+        }
+
+        return "{$scheme}://{$host}".($port !== null ? ":{$port}" : '');
     }
 
     public function me(Request $request): JsonResponse

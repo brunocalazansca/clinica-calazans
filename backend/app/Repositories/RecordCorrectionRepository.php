@@ -2,6 +2,8 @@
 
 namespace App\Repositories;
 
+use App\Models\ClinicalDocument;
+use App\Models\ClinicalVisit;
 use App\Models\RecordCorrection;
 use App\Repositories\Contracts\RecordCorrectionRepositoryInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,6 +21,15 @@ class RecordCorrectionRepository extends EloquentBaseRepository implements Recor
     protected function applyFilters(Builder $query, array $filters): Builder
     {
         $query->with(['requester:id,name', 'applier:id,name', 'correctable']);
+
+        if (! empty($filters['doctor_id'])) {
+            $doctorId = (string) $filters['doctor_id'];
+            $query->whereHasMorph(
+                'correctable',
+                [ClinicalVisit::class, ClinicalDocument::class],
+                fn (Builder $q) => $q->where('doctor_id', $doctorId),
+            );
+        }
 
         if (! empty($filters['correctable_type'])) {
             $query->where('correctable_type', (string) $filters['correctable_type']);

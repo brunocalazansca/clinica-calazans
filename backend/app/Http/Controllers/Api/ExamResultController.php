@@ -48,6 +48,13 @@ class ExamResultController extends Controller
 
     public function show(Request $request, string $exam): JsonResponse
     {
+        if ($request->boolean('include_portal_credentials') && $request->user()?->isStaff()) {
+            $found = $this->examResults->findForUser($request->user(), $exam);
+            $found->setAttribute('expose_portal_password', true);
+
+            return ApiResponse::success(new ExamResultResource($found));
+        }
+
         return $this->cache->rememberApiResponse(
             [DomainCache::DOMAIN_EXAMS, DomainCache::DOMAIN_PATIENTS, DomainCache::DOMAIN_DOCTORS, DomainCache::DOMAIN_FINANCE],
             'exams.show',

@@ -23,11 +23,12 @@ class RecordCorrectionController extends Controller
         return $this->cache->rememberApiResponse(
             [DomainCache::DOMAIN_CORRECTIONS, DomainCache::DOMAIN_VISITS, DomainCache::DOMAIN_CLINICAL_DOCUMENTS],
             'corrections.index',
-            DomainCache::requestScope($request, ['correctable_type', 'correctable_id', 'pending']),
+            DomainCache::requestScope($request, ['correctable_type', 'correctable_id', 'pending'], $request->user()),
             function () use ($request): array {
                 $paginator = $this->corrections->list(
                     $request->only(['correctable_type', 'correctable_id', 'pending']),
                     (int) $request->integer('per_page', 25),
+                    $request->user(),
                 );
 
                 return [

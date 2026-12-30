@@ -1,14 +1,36 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 
 const srcDir = path.resolve(__dirname, "./src");
 
+const FORBIDDEN_VITE_SECRET_PATTERN =
+  /^VITE_.*(SECRET|PRIVATE|SERVICE_ROLE|PASSWORD|APP_KEY|AWS_ACCESS_KEY|CLIENT_SECRET)/i;
+
+function enforceNoFrontendSecrets(): Plugin {
+  return {
+    name: "calazans-no-frontend-secrets",
+    configResolved(resolved) {
+      const loaded = loadEnv(resolved.mode, resolved.envDir || process.cwd(), "VITE_");
+      const allKeys = new Set([...Object.keys(loaded), ...Object.keys(process.env)]);
+      for (const key of allKeys) {
+        if (FORBIDDEN_VITE_SECRET_PATTERN.test(key)) {
+          throw new Error(
+            `[SECURITY] Variável sensível "${key}" não pode usar o prefixo VITE_ pois seria exposta no bundle público do navegador.`,
+          );
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig({
+  envPrefix: ["VITE_"],
   plugins: [
+    enforceNoFrontendSecrets(),
     tanstackRouter({
       target: "react",
       autoCodeSplitting: true,
@@ -63,6 +85,7 @@ export default defineConfig({
     },
   },
   build: {
+    sourcemap: false,
     rollupOptions: {
       output: {
         manualChunks(id) {

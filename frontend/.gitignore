@@ -1,0 +1,30 @@
+# Dependencies & Build
+node_modules/
+dist/
+dist-ssr/
+.tanstack/
+.vercel/
+
+# Environment files (never commit real secrets)
+.env
+.env.*
+!.env.example
+
+# Logs, source maps, keys & backups
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.js.map
+*.css.map
+*.pem
+*.key
+*.crt
+*.p12
+*.sql
+*.dump
+*.bak
+*.zip
+.DS_Store
+Thumbs.db
