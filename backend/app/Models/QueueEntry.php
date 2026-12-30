@@ -11,12 +11,22 @@ class QueueEntry extends Model
 {
     use HasUuids;
 
+    public const ACTIVE_SERVICE_TYPES = [
+        'consulta',
+        'clinico',
+        'ultrassom',
+        'laboratorial',
+    ];
+
+    public const LEGACY_SERVICE_TYPES = [
+        'endoscopia',
+        'colonoscopia',
+    ];
+
     public const SERVICE_TYPES = [
         'consulta',
         'clinico',
         'ultrassom',
-        'endoscopia',
-        'colonoscopia',
         'laboratorial',
     ];
 

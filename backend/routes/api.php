@@ -5,7 +5,6 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CashClosingController;
 use App\Http\Controllers\Api\ClinicDashboardController;
 use App\Http\Controllers\Api\ClinicalDocumentController;
-use App\Http\Controllers\Api\ClinicalProtocolController;
 use App\Http\Controllers\Api\ClinicalVisitController;
 use App\Http\Controllers\Api\DayOffController;
 use App\Http\Controllers\Api\DoctorController;
@@ -256,17 +255,6 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::delete('/{visit}', [ClinicalVisitController::class, 'destroy']);
         });
     });
-
-    // Protocolos Clínicos (/api/protocols) — exclusivo admin e médico
-    Route::prefix('protocols')
-        ->middleware('role:admin|medico')
-        ->group(function (): void {
-            Route::get('/', [ClinicalProtocolController::class, 'index']);
-            Route::get('/{protocol}', [ClinicalProtocolController::class, 'show']);
-            Route::post('/', [ClinicalProtocolController::class, 'store']);
-            Route::put('/{protocol}', [ClinicalProtocolController::class, 'update']);
-            Route::delete('/{protocol}', [ClinicalProtocolController::class, 'destroy']);
-        });
 
     // Documentos Clínicos e Receituário (/api/clinical-documents)
     // Leitura/PDF: admin, médico e recepção (admin e recepção apenas visualizam/imprimem; médico vê apenas os próprios)

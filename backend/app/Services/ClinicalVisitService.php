@@ -21,6 +21,7 @@ class ClinicalVisitService
         private readonly ClinicalDocumentRepositoryInterface $documents,
         private readonly PatientRepositoryInterface $patients,
         private readonly DoctorRepositoryInterface $doctors,
+        private readonly ExamResultService $examResults,
     ) {}
 
     /**
@@ -106,6 +107,9 @@ class ClinicalVisitService
                     'started_at' => $queueEntry->started_at ?? now(),
                     'finished_at' => $targetStatus === 'finalizado' ? now() : $queueEntry->finished_at,
                 ]);
+                if ($targetStatus === 'finalizado' && $queueEntry->exam_result_id !== null) {
+                    $this->examResults->syncAfterAttendanceFinalized((string) $queueEntry->exam_result_id);
+                }
             }
         }
 
@@ -136,10 +140,16 @@ class ClinicalVisitService
         $updated = $this->visits->update($visit, $data);
 
         if ($updated->status === 'finalizado' && $updated->queue_entry_id) {
-            QueueEntry::where('id', $updated->queue_entry_id)->update([
-                'status' => 'finalizado',
-                'finished_at' => now(),
-            ]);
+            $queueEntry = QueueEntry::find($updated->queue_entry_id);
+            if ($queueEntry) {
+                $queueEntry->update([
+                    'status' => 'finalizado',
+                    'finished_at' => now(),
+                ]);
+                if ($queueEntry->exam_result_id !== null) {
+                    $this->examResults->syncAfterAttendanceFinalized((string) $queueEntry->exam_result_id);
+                }
+            }
         }
 
         return $updated->load(['patient', 'doctor', 'queueEntry', 'documents']);

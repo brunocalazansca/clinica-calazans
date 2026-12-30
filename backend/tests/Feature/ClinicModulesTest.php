@@ -85,29 +85,31 @@ class ClinicModulesTest extends TestCase
 
         Sanctum::actingAs($staff);
 
-        $upload = $this->post('/api/exams', [
+        // Create Laboratorial exam WITHOUT file -> starts as "Em análise"
+        $upload = $this->postJson('/api/exams', [
             'patient_id' => $patientA->id,
-            'category' => 'Ultrassom',
-            'title' => 'Ultrassom Abdominal',
+            'category' => 'Laboratorial',
+            'title' => 'Hemograma Completo',
             'exam_date' => '2026-12-24',
-            'status' => 'Em análise',
             'register_in_cash' => false,
-            'file' => UploadedFile::fake()->create('laudo.pdf', 120, 'application/pdf'),
-        ], ['Accept' => 'application/json']);
+        ]);
 
-        $upload->assertCreated();
+        $upload->assertCreated()->assertJsonPath('data.status', 'Em análise');
         $examId = $upload->json('data.id');
 
-        // Patient A cannot open while still "Em análise"
+        // Patient A cannot open or list while still "Em análise"
         Sanctum::actingAs($patientUserA);
         $this->getJson("/api/exams/{$examId}/open")->assertForbidden();
         $this->getJson('/api/exams')->assertOk()->assertJsonCount(0, 'data');
 
-        // Staff releases exam
+        // Staff attaches report file -> promotes to "Entregue"
         Sanctum::actingAs($staff);
-        $this->putJson("/api/exams/{$examId}", ['status' => 'Disponível'])
+        $this->post("/api/exams/{$examId}/result", [
+            'file' => UploadedFile::fake()->create('laudo.pdf', 120, 'application/pdf'),
+        ], ['Accept' => 'application/json'])
             ->assertOk()
-            ->assertJsonPath('data.status', 'Disponível');
+            ->assertJsonPath('data.status', 'Entregue')
+            ->assertJsonPath('data.has_file', true);
 
         // Patient B still cannot access Patient A's exam
         Sanctum::actingAs($patientUserB);

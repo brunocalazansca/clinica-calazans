@@ -75,7 +75,7 @@ class ClinicalHistoryAccessTest extends TestCase
             'category' => 'Laboratorial',
             'title' => 'Hemograma Dr. Bruno',
             'exam_date' => '2026-12-26',
-            'status' => 'Disponível',
+            'status' => 'Entregue',
         ]);
         ClinicalDocument::create([
             'visit_id' => $visitBruno->id,
@@ -104,7 +104,7 @@ class ClinicalHistoryAccessTest extends TestCase
             'category' => 'Ultrassom',
             'title' => 'Ultrassom Dr. Carlos',
             'exam_date' => '2026-12-26',
-            'status' => 'Disponível',
+            'status' => 'Entregue',
         ]);
         ClinicalDocument::create([
             'visit_id' => $visitCarlos->id,

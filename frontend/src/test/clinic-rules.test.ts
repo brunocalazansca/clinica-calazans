@@ -50,7 +50,6 @@ describe("Permissões das telas e escala", () => {
     expect(allowed("agenda", "medico")).toBe(true);
     expect(allowed("pacientes", "medico")).toBe(true);
     expect(allowed("visits", "medico")).toBe(true);
-    expect(allowed("protocols", "medico")).toBe(true);
     expect(allowed("clinical-documents", "medico")).toBe(true);
     expect(allowed("reviews", "medico")).toBe(true);
     expect(allowed("medications", "medico")).toBe(true);
@@ -91,7 +90,6 @@ describe("Permissões das telas e escala", () => {
     expect(hasCapability("admin", "canRemoveFromQueue")).toBe(true);
     expect(hasCapability("medico", "canRemoveFromQueue")).toBe(false);
     expect(hasCapability("paciente", "canRemoveFromQueue")).toBe(false);
-    expect(allowed("protocols", "recepcao")).toBe(false);
     expect(allowed("reviews", "recepcao")).toBe(false);
     expect(allowed("funcionarios", "recepcao")).toBe(false);
     expect(allowed("usuarios", "recepcao")).toBe(false);

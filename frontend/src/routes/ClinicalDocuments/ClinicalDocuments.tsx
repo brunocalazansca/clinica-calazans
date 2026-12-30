@@ -394,7 +394,6 @@ function ClinicalDocumentsPage() {
         visit_id: visitId,
         patient_id: patientId,
         doctor_id: effectiveDoctorId,
-        protocol_id: null,
         type: docType,
         title: resolvedTitle,
         content: composedContent.trim(),

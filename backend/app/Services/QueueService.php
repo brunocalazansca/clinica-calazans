@@ -39,9 +39,10 @@ class QueueService
     /**
      * Updates a queue entry status. When finalizing an entry linked to an exam (`exam_result_id`):
      * - Stamps `finished_at = now()` normally.
-     * - Leaves the linked exam in `Em análise` (RN-012) if no report file is attached.
      * - If a report file is attached in the same request, delegates to `ExamResultService::attachResult`
-     *   inside the same DB transaction (S3 private upload + promotion to `Disponível` + RN-015 cleanup).
+     *   inside the same DB transaction (S3 private upload + promotion to `Entregue`/`Enviado` + RN-015 cleanup).
+     * - Otherwise synchronizes via `syncAfterAttendanceFinalized` (`Laboratorial` stays `Em análise`,
+     *   `Ultrassom`/`Clínico` without file stays/becomes `Realizado`).
      *
      * @param  array<string, mixed>  $data
      */
@@ -78,14 +79,13 @@ class QueueService
             /** @var QueueEntry $saved */
             $saved = $this->queue->update($entry, $payload);
 
-            if (
-                $nextStatus === 'finalizado'
-                && $saved->exam_result_id !== null
-                && $file !== null
-                && $actor !== null
-            ) {
-                $examNotes = isset($data['exam_notes']) ? (string) $data['exam_notes'] : null;
-                $this->examResults->attachResult($actor, (string) $saved->exam_result_id, $file, $examNotes);
+            if ($nextStatus === 'finalizado' && $saved->exam_result_id !== null) {
+                if ($file !== null && $actor !== null) {
+                    $examNotes = isset($data['exam_notes']) ? (string) $data['exam_notes'] : null;
+                    $this->examResults->attachResult($actor, (string) $saved->exam_result_id, $file, $examNotes);
+                } else {
+                    $this->examResults->syncAfterAttendanceFinalized((string) $saved->exam_result_id);
+                }
             }
 
             return $saved;

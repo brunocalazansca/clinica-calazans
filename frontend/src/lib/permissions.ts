@@ -10,7 +10,6 @@ export type ModuleKey =
   | "queue"
   | "visits"
   | "clinical-documents"
-  | "protocols"
   | "reviews"
   | "medications"
   | "financeiro"
@@ -63,7 +62,6 @@ const ALL_MODULES: ReadonlyArray<ModuleKey> = [
   "queue",
   "visits",
   "clinical-documents",
-  "protocols",
   "reviews",
   "medications",
   "financeiro",
@@ -172,7 +170,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       "queue",
       "visits",
       "clinical-documents",
-      "protocols",
       "reviews",
       "medications",
     ],
@@ -180,7 +177,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       "queue",
       "visits",
       "clinical-documents",
-      "protocols",
       "reviews",
       "medications",
     ],

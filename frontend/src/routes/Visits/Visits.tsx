@@ -41,6 +41,7 @@ import { formatDoctorCrm } from "@/lib/clinic-identity";
 import { clinicalDocumentPdf, clinicalVisitPdf } from "@/lib/clinic-pdf";
 import {
   enforceModuleAccess,
+  invalidateClinicTable,
   requireAuth,
   useClinic,
   useLookupTable,
@@ -200,6 +201,9 @@ function VisitsPage() {
       void queryClient.invalidateQueries({ queryKey: ["patient-clinical-history", patientId] });
       void queryClient.invalidateQueries({ queryKey: ["clinical-queue"] });
       void queryClient.invalidateQueries({ queryKey: ["clinical-visits"] });
+      if (saved.status === "finalizado") {
+        invalidateClinicTable(queryClient, "exam_results");
+      }
       toast.success(
         saved.status === "finalizado"
           ? "Atendimento finalizado e registrado no prontuário."

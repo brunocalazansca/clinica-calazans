@@ -18,8 +18,6 @@ final class CacheKeys
 
     public const TTL_DOCTOR_SCHEDULES = 900; // 15 minutes
 
-    public const TTL_PROTOCOLS = 1800; // 30 minutes
-
     public const TTL_MEDICATIONS_SUMMARY = 300; // 5 minutes
 
     public const TTL_AUTH_USER = 300; // 5 minutes
@@ -44,11 +42,6 @@ final class CacheKeys
     public static function doctorSchedulesActive(): string
     {
         return 'doctor_schedules:active';
-    }
-
-    public static function protocolsActive(): string
-    {
-        return 'protocols:active';
     }
 
     public static function medicationsSummary(string $day, string $scope = 'all'): string
@@ -101,11 +94,6 @@ final class CacheKeys
     public static function forgetDoctorSchedules(): void
     {
         Cache::forget(self::doctorSchedulesActive());
-    }
-
-    public static function forgetProtocols(): void
-    {
-        Cache::forget(self::protocolsActive());
     }
 
     public static function forgetMedicationsSummary(?string $day = null): void

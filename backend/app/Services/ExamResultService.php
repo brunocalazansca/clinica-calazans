@@ -118,6 +118,8 @@ class ExamResultService
 
         $data['exam_date'] = ! empty($data['exam_date']) ? $data['exam_date'] : now($tz)->toDateString();
 
+        $category = (string) $data['category'];
+
         if ($file !== null) {
             $extension = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'pdf');
             $uploadedPath = sprintf('%s/%s.%s', $data['patient_id'], Str::uuid(), $extension);
@@ -131,22 +133,23 @@ class ExamResultService
                 ],
             );
             $data['file_path'] = $uploadedPath;
-            $status = (string) ($data['status'] ?? 'Disponível');
+            $status = ExamResult::uploadedStatusForCategory($category);
+            $now = now();
+            $data['released_at'] = $now;
+            if ($status === ExamResult::STATUS_DELIVERED) {
+                $data['delivered_at'] = $now;
+            }
         } else {
-            // Without an attached report file, exams always start as "Em análise".
+            // Status is always derived server-side from category when no file is attached:
+            // Laboratorial -> "Em análise"; Ultrassom/Ultrassonografia/Clínico -> "Realizado".
             $data['file_path'] = null;
-            $status = 'Em análise';
+            $status = ExamResult::withoutFileStatusForCategory($category);
+            $data['released_at'] = null;
+            $data['delivered_at'] = null;
         }
 
         $data['uploaded_by'] = $user->id;
         $data['status'] = $status;
-
-        if (in_array($status, ['Disponível', 'Entregue'], true) && empty($data['released_at'])) {
-            $data['released_at'] = now();
-        }
-        if ($status === 'Entregue' && empty($data['delivered_at'])) {
-            $data['delivered_at'] = now();
-        }
 
         try {
             $created = DB::transaction(function () use (
@@ -240,15 +243,14 @@ class ExamResultService
             'Laboratorial' => 'laboratorial',
             'Clínico' => 'clinico',
             'Ultrassom', 'Ultrassonografia' => 'ultrassom',
-            'Endoscopia' => 'endoscopia',
-            'Colonoscopia' => 'colonoscopia',
             default => 'laboratorial',
         };
     }
 
     /**
-     * Attaches (or replaces) the exam result file in private S3 storage
-     * and automatically promotes the exam status to "Disponível".
+     * Attaches (or replaces) the exam result file in private S3 storage and promotes status by category:
+     * - Laboratorial -> "Entregue"
+     * - Ultrassom / Ultrassonografia / legacy image -> "Enviado"
      */
     public function attachResult(User $user, string $id, UploadedFile $file, ?string $notes = null): ExamResult
     {
@@ -268,12 +270,18 @@ class ExamResultService
             ],
         );
 
+        $now = now();
+        $targetStatus = ExamResult::uploadedStatusForCategory((string) $exam->category);
         $updates = [
             'file_path' => $uploadedPath,
-            'status' => 'Disponível',
-            'released_at' => $exam->released_at ?? now(),
+            'status' => $targetStatus,
+            'released_at' => $exam->released_at ?? $now,
             'uploaded_by' => $user->id,
         ];
+
+        if ($targetStatus === ExamResult::STATUS_DELIVERED) {
+            $updates['delivered_at'] = $exam->delivered_at ?? $now;
+        }
 
         if ($notes !== null && trim($notes) !== '') {
             $updates['notes'] = trim($notes);
@@ -285,12 +293,54 @@ class ExamResultService
                 Storage::disk(self::DISK)->delete($oldPath);
             }
 
+            $this->cache->bumpMany([
+                DomainCache::DOMAIN_EXAMS,
+                DomainCache::DOMAIN_QUEUE,
+                DomainCache::DOMAIN_DASHBOARD,
+            ]);
+
             return $updated;
         } catch (\Throwable $e) {
             Storage::disk(self::DISK)->delete($uploadedPath);
 
             throw $e;
         }
+    }
+
+    /**
+     * Synchronizes linked exam status after its attendance is finalized without a newly uploaded file:
+     * - Laboratorial stays untouched ("Em análise" until PDF upload, or "Entregue" if already uploaded).
+     * - Ultrassom / Ultrassonografia / Clínico without file stays/becomes "Realizado" (released_at null).
+     * - Any exam that already has an attached file keeps its uploaded status ("Entregue" / "Enviado").
+     */
+    public function syncAfterAttendanceFinalized(string $id): ExamResult
+    {
+        $exam = $this->examResults->findOrFail($id);
+
+        if (ExamResult::isLaboratoryCategory((string) $exam->category)) {
+            return $exam->load(['patient.user', 'doctor']);
+        }
+
+        if ($exam->file_path !== null) {
+            $targetStatus = ExamResult::uploadedStatusForCategory((string) $exam->category);
+            if ($exam->status !== $targetStatus) {
+                $exam = $this->examResults->update($exam, [
+                    'status' => $targetStatus,
+                    'released_at' => $exam->released_at ?? now(),
+                ]);
+            }
+
+            return $exam->load(['patient.user', 'doctor']);
+        }
+
+        if ($exam->status !== ExamResult::STATUS_PERFORMED || $exam->released_at !== null) {
+            $exam = $this->examResults->update($exam, [
+                'status' => ExamResult::STATUS_PERFORMED,
+                'released_at' => null,
+            ]);
+        }
+
+        return $exam->load(['patient.user', 'doctor']);
     }
 
     /**
@@ -301,6 +351,21 @@ class ExamResultService
         $exam = $this->examResults->findOrFail($id);
         $oldPath = $exam->file_path;
         $uploadedPath = null;
+
+        $nextCategory = (string) ($data['category'] ?? $exam->category);
+        $willHaveFile = ($file !== null) || ($exam->file_path !== null);
+
+        if ($file !== null && ! array_key_exists('status', $data)) {
+            $nextStatus = ExamResult::uploadedStatusForCategory($nextCategory);
+        } elseif (! array_key_exists('status', $data) && array_key_exists('category', $data) && $nextCategory !== $exam->category) {
+            $nextStatus = $willHaveFile
+                ? ExamResult::uploadedStatusForCategory($nextCategory)
+                : ExamResult::withoutFileStatusForCategory($nextCategory);
+        } else {
+            $nextStatus = (string) ($data['status'] ?? $exam->status);
+        }
+
+        $this->assertValidStatusForCategory($nextCategory, $nextStatus, $willHaveFile);
 
         if ($file !== null) {
             $extension = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'pdf');
@@ -318,12 +383,15 @@ class ExamResultService
             $data['file_path'] = $uploadedPath;
         }
 
-        $nextStatus = (string) ($data['status'] ?? $exam->status);
-        if (in_array($nextStatus, ['Disponível', 'Entregue'], true) && $exam->released_at === null) {
-            $data['released_at'] = now();
-        }
-        if ($nextStatus === 'Entregue' && $exam->delivered_at === null) {
-            $data['delivered_at'] = now();
+        $data['status'] = $nextStatus;
+
+        if (in_array($nextStatus, ExamResult::RELEASED_STATUSES, true)) {
+            if ($exam->released_at === null) {
+                $data['released_at'] = now();
+            }
+            if ($nextStatus === ExamResult::STATUS_DELIVERED && $exam->delivered_at === null) {
+                $data['delivered_at'] = now();
+            }
         }
 
         try {
@@ -332,6 +400,12 @@ class ExamResultService
                 Storage::disk(self::DISK)->delete($oldPath);
             }
 
+            $this->cache->bumpMany([
+                DomainCache::DOMAIN_EXAMS,
+                DomainCache::DOMAIN_QUEUE,
+                DomainCache::DOMAIN_DASHBOARD,
+            ]);
+
             return $updated;
         } catch (\Throwable $e) {
             if ($uploadedPath !== null) {
@@ -339,6 +413,33 @@ class ExamResultService
             }
 
             throw $e;
+        }
+    }
+
+    private function assertValidStatusForCategory(string $category, string $status, bool $hasFile): void
+    {
+        $allowed = ExamResult::allowedStatusesForCategory($category);
+
+        if (! in_array($status, $allowed, true)) {
+            $message = ExamResult::isLaboratoryCategory($category)
+                ? 'Exames laboratoriais aceitam apenas os status "Em análise" ou "Entregue".'
+                : 'Exames de ultrassonografia aceitam apenas os status "Realizado" ou "Enviado".';
+
+            throw ValidationException::withMessages(['status' => [$message]]);
+        }
+
+        if (in_array($status, ExamResult::RELEASED_STATUSES, true) && ! $hasFile) {
+            throw ValidationException::withMessages([
+                'status' => ["Não é possível definir o status \"{$status}\" sem um arquivo digital anexado."],
+            ]);
+        }
+
+        if (! in_array($status, ExamResult::RELEASED_STATUSES, true) && $hasFile) {
+            $expected = ExamResult::uploadedStatusForCategory($category);
+
+            throw ValidationException::withMessages([
+                'status' => ["Exames com arquivo anexado devem permanecer com o status \"{$expected}\"."],
+            ]);
         }
     }
 
@@ -394,7 +495,7 @@ class ExamResultService
 
         if (! $exam->file_path) {
             throw ValidationException::withMessages([
-                'file_path' => ['Este exame ainda não possui arquivo anexado.'],
+                'file_path' => ['Este exame foi realizado e entregue presencialmente; não há arquivo digital anexado.'],
             ]);
         }
 
@@ -439,7 +540,7 @@ class ExamResultService
         }
 
         $patient = $this->patients->findByUserId($user->id);
-        if ($patient && $exam->patient_id === $patient->id && $exam->status !== 'Em análise') {
+        if ($patient && $exam->patient_id === $patient->id && $exam->status !== ExamResult::STATUS_IN_ANALYSIS) {
             return;
         }
 

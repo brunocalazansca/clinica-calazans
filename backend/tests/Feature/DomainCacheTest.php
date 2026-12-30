@@ -107,7 +107,7 @@ class DomainCacheTest extends TestCase
             'title' => 'Hemograma Exclusivo A',
             'category' => 'Laboratorial',
             'exam_date' => now()->toDateString(),
-            'status' => 'Disponível',
+            'status' => 'Entregue',
             'released_at' => now(),
             'uploaded_by' => $userA->id,
         ]);
@@ -117,7 +117,7 @@ class DomainCacheTest extends TestCase
             'title' => 'Ultrassom Exclusivo B',
             'category' => 'Ultrassom',
             'exam_date' => now()->toDateString(),
-            'status' => 'Disponível',
+            'status' => 'Entregue',
             'released_at' => now(),
             'uploaded_by' => $userB->id,
         ]);
@@ -145,7 +145,7 @@ class DomainCacheTest extends TestCase
             'title' => 'Laudo Privado',
             'category' => 'Laboratorial',
             'exam_date' => now()->toDateString(),
-            'status' => 'Disponível',
+            'status' => 'Entregue',
             'released_at' => now(),
             'file_path' => 'p1/laudo.pdf',
             'uploaded_by' => $patientUser->id,

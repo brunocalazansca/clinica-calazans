@@ -1,13 +1,10 @@
 import { api, isDemoSession, type ApiEnvelope } from "./api";
 import { clinicalDemoStore } from "./clinicalDemoStore";
 
-export type QueueServiceType =
-  | "consulta"
-  | "clinico"
-  | "ultrassom"
-  | "endoscopia"
-  | "colonoscopia"
-  | "laboratorial";
+export type ActiveQueueServiceType = "consulta" | "clinico" | "ultrassom" | "laboratorial";
+
+/** Includes legacy read-only types (`endoscopia`, `colonoscopia`) for historical records. */
+export type QueueServiceType = ActiveQueueServiceType | "endoscopia" | "colonoscopia";
 
 export type QueuePriority = "normal" | "prioritario" | "urgente";
 

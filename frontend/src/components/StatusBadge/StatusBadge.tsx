@@ -6,7 +6,7 @@ export type StatusTone = "success" | "warning" | "info" | "danger" | "neutral";
 function resolveStatusTone(value: string): StatusTone {
   if (
     [
-      "Disponível",
+      "Entregue",
       "Confirmado",
       "Aprovado",
       "aprovado",
@@ -42,7 +42,7 @@ function resolveStatusTone(value: string): StatusTone {
   }
   if (
     [
-      "Entregue",
+      "Enviado",
       "Em atendimento",
       "em_atendimento",
       "Chamado",

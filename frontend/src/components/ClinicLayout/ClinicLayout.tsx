@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Bell,
-  BookOpenText,
   CalendarDays,
   ChevronDown,
   ClipboardCheck,
@@ -37,7 +36,6 @@ import { modules, today } from "@/lib/clinic";
 import { canAccessModule, getRoleLabel, hasCapability } from "@/lib/permissions";
 import { dashboardQuery, STATIC_CATALOG_STALE_TIME, useClinic } from "@/lib/clinic-query";
 import { medicationsService } from "@/services/medicationsService";
-import { protocolsService } from "@/services/protocolsService";
 import { queueService } from "@/services/queueService";
 import { reviewsService } from "@/services/reviewsService";
 import { clinicalDocumentsService } from "@/services/clinicalDocumentsService";
@@ -61,7 +59,6 @@ type DirectPath =
   | "/queue"
   | "/visits"
   | "/clinical-documents"
-  | "/protocols"
   | "/reviews"
   | "/medications";
 
@@ -105,12 +102,6 @@ const navGroups: ReadonlyArray<{ heading: string; items: ReadonlyArray<NavItem> 
         label: "Receituário e Docs",
         icon: FilePenLine,
         directTo: "/clinical-documents",
-      },
-      {
-        slug: "protocols",
-        label: "Protocolos",
-        icon: BookOpenText,
-        directTo: "/protocols",
       },
       {
         slug: "reviews",
@@ -165,7 +156,6 @@ const searchableModules: ReadonlyArray<{
   { slug: "queue", label: "Fila de Atendimento", directTo: "/queue" },
   { slug: "visits", label: "Prontuários", directTo: "/visits" },
   { slug: "clinical-documents", label: "Receituário e Docs", directTo: "/clinical-documents" },
-  { slug: "protocols", label: "Protocolos Clínicos", directTo: "/protocols" },
   { slug: "reviews", label: "Revisões e Correções", directTo: "/reviews" },
   { slug: "medications", label: "Medicamentos/Materiais", directTo: "/medications" },
   { slug: "financeiro", label: "Lançamentos do dia" },
@@ -245,14 +235,6 @@ export function ClinicLayout({
           queryKey: ["clinical-queue"],
           queryFn: () => queueService.list(),
           staleTime: 20_000,
-        });
-        return;
-      }
-      if (slug === "protocols") {
-        void query.prefetchQuery({
-          queryKey: ["clinical-protocols"],
-          queryFn: () => protocolsService.list(),
-          staleTime: STATIC_CATALOG_STALE_TIME,
         });
         return;
       }

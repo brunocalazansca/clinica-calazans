@@ -5,12 +5,10 @@ namespace App\Providers;
 use App\Repositories\AppointmentRepository;
 use App\Repositories\CashClosingRepository;
 use App\Repositories\ClinicalDocumentRepository;
-use App\Repositories\ClinicalProtocolRepository;
 use App\Repositories\ClinicalVisitRepository;
 use App\Repositories\Contracts\AppointmentRepositoryInterface;
 use App\Repositories\Contracts\CashClosingRepositoryInterface;
 use App\Repositories\Contracts\ClinicalDocumentRepositoryInterface;
-use App\Repositories\Contracts\ClinicalProtocolRepositoryInterface;
 use App\Repositories\Contracts\ClinicalVisitRepositoryInterface;
 use App\Repositories\Contracts\DoctorRepositoryInterface;
 use App\Repositories\Contracts\DoctorScheduleRepositoryInterface;
@@ -64,7 +62,6 @@ class RepositoryServiceProvider extends ServiceProvider
         SalaryAdvanceRepositoryInterface::class => SalaryAdvanceRepository::class,
         QueueEntryRepositoryInterface::class => QueueEntryRepository::class,
         ClinicalVisitRepositoryInterface::class => ClinicalVisitRepository::class,
-        ClinicalProtocolRepositoryInterface::class => ClinicalProtocolRepository::class,
         ClinicalDocumentRepositoryInterface::class => ClinicalDocumentRepository::class,
         DocumentReviewRepositoryInterface::class => DocumentReviewRepository::class,
         RecordCorrectionRepositoryInterface::class => RecordCorrectionRepository::class,

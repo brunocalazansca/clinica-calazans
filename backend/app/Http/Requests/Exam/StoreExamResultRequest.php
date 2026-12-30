@@ -73,7 +73,7 @@ class StoreExamResultRequest extends FormRequest
         return [
             'patient_id' => ['required', 'uuid', 'exists:patients,id'],
             'doctor_id' => ['nullable', 'uuid', 'exists:doctors,id'],
-            'category' => ['required', Rule::in(ExamResult::CATEGORIES)],
+            'category' => ['required', Rule::in(ExamResult::ACTIVE_CATEGORIES)],
             'title' => ['required', 'string', 'max:2000'],
             'exam_date' => ['nullable', 'date'],
             'status' => ['sometimes', Rule::in(ExamResult::STATUSES)],

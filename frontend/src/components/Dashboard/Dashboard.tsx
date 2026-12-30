@@ -138,7 +138,7 @@ export function Dashboard() {
     exams.filter(
       (r) =>
         String(r["released_at"] ?? r["exam_date"]).slice(0, 10) === d &&
-        r["status"] !== "Em análise",
+        ["Entregue", "Enviado"].includes(String(r["status"])),
     ).length;
 
   const appointmentsTotal = dash?.appointments_today?.total ?? appointments.length;

@@ -64,7 +64,6 @@ export interface CreateClinicalDocumentPayload {
   visit_id?: string | null;
   patient_id: string;
   doctor_id: string;
-  protocol_id?: string | null;
   type: ClinicalDocumentType;
   title?: string;
   content?: string;
@@ -108,9 +107,6 @@ export const clinicalDocumentsService = {
 
   async create(payload: CreateClinicalDocumentPayload): Promise<ClinicalDocumentItem> {
     if (isDemoSession()) {
-      const protocol = payload.protocol_id
-        ? clinicalDemoStore.protocols.find((p) => p.id === payload.protocol_id)
-        : undefined;
       const now = new Date().toISOString();
       const created: ClinicalDocumentItem = {
         id: `doc-${Date.now()}`,
@@ -122,8 +118,8 @@ export const clinicalDocumentsService = {
         doctor_crm: payload.doctor_crm ?? null,
         doctor_specialty: payload.doctor_specialty ?? null,
         type: payload.type,
-        title: payload.title || protocol?.title || "Documento Clínico",
-        content: payload.content || protocol?.content_template || "",
+        title: payload.title || "Documento Clínico",
+        content: payload.content || "",
         pdf_settings: payload.pdf_settings ?? { paper: "a4", show_header: true, show_signature: true },
         issued_at: now,
         created_by: 1,
@@ -139,7 +135,6 @@ export const clinicalDocumentsService = {
       visit_id: payload.visit_id ?? null,
       patient_id: payload.patient_id,
       doctor_id: payload.doctor_id,
-      protocol_id: payload.protocol_id ?? null,
       type: payload.type,
       title: payload.title,
       content: payload.content,

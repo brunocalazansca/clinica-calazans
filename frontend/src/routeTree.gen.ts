@@ -14,7 +14,6 @@ import { Route as ModuleModuleRouteImport } from './routes/Module/Module'
 import { Route as ClinicalDocumentsClinicalDocumentsRouteImport } from './routes/ClinicalDocuments/ClinicalDocuments'
 import { Route as LoginLoginRouteImport } from './routes/Login/Login'
 import { Route as MedicationsMedicationsRouteImport } from './routes/Medications/Medications'
-import { Route as ProtocolsProtocolsRouteImport } from './routes/Protocols/Protocols'
 import { Route as QueueQueueRouteImport } from './routes/Queue/Queue'
 import { Route as ResetPasswordResetPasswordRouteImport } from './routes/ResetPassword/ResetPassword'
 import { Route as ReviewsReviewsRouteImport } from './routes/Reviews/Reviews'
@@ -46,11 +45,6 @@ const MedicationsMedicationsRoute = MedicationsMedicationsRouteImport.update({
   path: '/medications',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ProtocolsProtocolsRoute = ProtocolsProtocolsRouteImport.update({
-  id: '/protocols',
-  path: '/protocols',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const QueueQueueRoute = QueueQueueRouteImport.update({
   id: '/queue',
   path: '/queue',
@@ -79,7 +73,6 @@ export interface FileRoutesByFullPath {
   '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
   '/login': typeof LoginLoginRoute
   '/medications': typeof MedicationsMedicationsRoute
-  '/protocols': typeof ProtocolsProtocolsRoute
   '/queue': typeof QueueQueueRoute
   '/reset-password': typeof ResetPasswordResetPasswordRoute
   '/reviews': typeof ReviewsReviewsRoute
@@ -91,7 +84,6 @@ export interface FileRoutesByTo {
   '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
   '/login': typeof LoginLoginRoute
   '/medications': typeof MedicationsMedicationsRoute
-  '/protocols': typeof ProtocolsProtocolsRoute
   '/queue': typeof QueueQueueRoute
   '/reset-password': typeof ResetPasswordResetPasswordRoute
   '/reviews': typeof ReviewsReviewsRoute
@@ -104,7 +96,6 @@ export interface FileRoutesById {
   '/clinical-documents': typeof ClinicalDocumentsClinicalDocumentsRoute
   '/login': typeof LoginLoginRoute
   '/medications': typeof MedicationsMedicationsRoute
-  '/protocols': typeof ProtocolsProtocolsRoute
   '/queue': typeof QueueQueueRoute
   '/reset-password': typeof ResetPasswordResetPasswordRoute
   '/reviews': typeof ReviewsReviewsRoute
@@ -118,7 +109,6 @@ export interface FileRouteTypes {
     | '/clinical-documents'
     | '/login'
     | '/medications'
-    | '/protocols'
     | '/queue'
     | '/reset-password'
     | '/reviews'
@@ -130,7 +120,6 @@ export interface FileRouteTypes {
     | '/clinical-documents'
     | '/login'
     | '/medications'
-    | '/protocols'
     | '/queue'
     | '/reset-password'
     | '/reviews'
@@ -142,7 +131,6 @@ export interface FileRouteTypes {
     | '/clinical-documents'
     | '/login'
     | '/medications'
-    | '/protocols'
     | '/queue'
     | '/reset-password'
     | '/reviews'
@@ -155,7 +143,6 @@ export interface RootRouteChildren {
   ClinicalDocumentsClinicalDocumentsRoute: typeof ClinicalDocumentsClinicalDocumentsRoute
   LoginLoginRoute: typeof LoginLoginRoute
   MedicationsMedicationsRoute: typeof MedicationsMedicationsRoute
-  ProtocolsProtocolsRoute: typeof ProtocolsProtocolsRoute
   QueueQueueRoute: typeof QueueQueueRoute
   ResetPasswordResetPasswordRoute: typeof ResetPasswordResetPasswordRoute
   ReviewsReviewsRoute: typeof ReviewsReviewsRoute
@@ -199,13 +186,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MedicationsMedicationsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/protocols': {
-      id: '/protocols'
-      path: '/protocols'
-      fullPath: '/protocols'
-      preLoaderRoute: typeof ProtocolsProtocolsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/queue': {
       id: '/queue'
       path: '/queue'
@@ -244,7 +224,6 @@ const rootRouteChildren: RootRouteChildren = {
     ClinicalDocumentsClinicalDocumentsRoute,
   LoginLoginRoute: LoginLoginRoute,
   MedicationsMedicationsRoute: MedicationsMedicationsRoute,
-  ProtocolsProtocolsRoute: ProtocolsProtocolsRoute,
   QueueQueueRoute: QueueQueueRoute,
   ResetPasswordResetPasswordRoute: ResetPasswordResetPasswordRoute,
   ReviewsReviewsRoute: ReviewsReviewsRoute,

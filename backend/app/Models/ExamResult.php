@@ -14,6 +14,26 @@ class ExamResult extends Model
 
     public const CLINICAL_FIXED_PRICE = 150.00;
 
+    public const STATUS_IN_ANALYSIS = 'Em análise';
+
+    public const STATUS_DELIVERED = 'Entregue';
+
+    public const STATUS_PERFORMED = 'Realizado';
+
+    public const STATUS_SENT = 'Enviado';
+
+    public const ACTIVE_CATEGORIES = [
+        'Laboratorial',
+        'Ultrassonografia',
+        'Ultrassom',
+        'Clínico',
+    ];
+
+    public const LEGACY_CATEGORIES = [
+        'Endoscopia',
+        'Colonoscopia',
+    ];
+
     public const CATEGORIES = [
         'Laboratorial',
         'Clínico',
@@ -24,10 +44,61 @@ class ExamResult extends Model
     ];
 
     public const STATUSES = [
-        'Em análise',
-        'Disponível',
-        'Entregue',
+        self::STATUS_IN_ANALYSIS,
+        self::STATUS_DELIVERED,
+        self::STATUS_PERFORMED,
+        self::STATUS_SENT,
     ];
+
+    public const RELEASED_STATUSES = [
+        self::STATUS_DELIVERED,
+        self::STATUS_SENT,
+    ];
+
+    public static function isLaboratoryCategory(string $category): bool
+    {
+        return $category === 'Laboratorial';
+    }
+
+    public static function isUltrasoundCategory(string $category): bool
+    {
+        return in_array($category, ['Ultrassom', 'Ultrassonografia'], true);
+    }
+
+    public static function isLegacyDiscontinuedCategory(string $category): bool
+    {
+        return in_array($category, self::LEGACY_CATEGORIES, true);
+    }
+
+    /**
+     * Canonical status when an exam is created/held WITHOUT an attached report file.
+     */
+    public static function withoutFileStatusForCategory(string $category): string
+    {
+        return self::isLaboratoryCategory($category)
+            ? self::STATUS_IN_ANALYSIS
+            : self::STATUS_PERFORMED;
+    }
+
+    /**
+     * Canonical status when an exam HAS an attached report file.
+     */
+    public static function uploadedStatusForCategory(string $category): string
+    {
+        return self::isLaboratoryCategory($category)
+            ? self::STATUS_DELIVERED
+            : self::STATUS_SENT;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function allowedStatusesForCategory(string $category): array
+    {
+        return self::isLaboratoryCategory($category)
+            ? [self::STATUS_IN_ANALYSIS, self::STATUS_DELIVERED]
+            : [self::STATUS_PERFORMED, self::STATUS_SENT];
+    }
 
     protected $fillable = [
         'patient_id',

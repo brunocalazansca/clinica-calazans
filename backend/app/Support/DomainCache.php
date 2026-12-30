@@ -52,8 +52,6 @@ final class DomainCache
 
     public const DOMAIN_VISITS = 'visits';
 
-    public const DOMAIN_PROTOCOLS = 'protocols';
-
     public const DOMAIN_CLINICAL_DOCUMENTS = 'clinical_documents';
 
     public const DOMAIN_REVIEWS = 'reviews';

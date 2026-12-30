@@ -104,8 +104,6 @@ const SERVICE_LABELS: Record<QueueServiceType, string> = {
 
 const IMAGE_SERVICE_TYPES: ReadonlySet<QueueServiceType> = new Set([
   "ultrassom",
-  "endoscopia",
-  "colonoscopia",
 ]);
 
 const ALLOWED_REPORT_TYPES = ["application/pdf", "image/jpeg", "image/png"];
@@ -206,7 +204,7 @@ function QueuePage() {
   }
 
   const statusMutation = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       id,
       status,
     }: {
@@ -214,7 +212,40 @@ function QueuePage() {
       status: QueueStatus;
       successMessage?: string;
       openChartFor?: QueueEntryItem;
-    }) => queueService.updateStatus(id, { status }),
+    }) => {
+      const updated = await queueService.updateStatus(id, { status });
+      if (clinic.demo && status === "finalizado" && updated.exam_result_id) {
+        const isLab = updated.service_type === "laboratorial";
+        if (!isLab) {
+          queryClient.setQueryData<ClinicData>(["clinic"], (old) =>
+            old
+              ? {
+                  ...old,
+                  rows: {
+                    ...old.rows,
+                    exam_results: old.rows.exam_results.map((r) =>
+                      r.id === updated.exam_result_id
+                        ? {
+                            ...r,
+                            status: r["has_file"] || r["file_path"] ? "Enviado" : "Realizado",
+                          }
+                        : r,
+                    ),
+                  },
+                }
+              : old,
+          );
+          const demoEntry = clinicalDemoStore.queue.find((q) => q.id === id);
+          if (demoEntry?.exam_result) {
+            demoEntry.exam_result = {
+              ...demoEntry.exam_result,
+              status: demoEntry.exam_result.has_file ? "Enviado" : "Realizado",
+            };
+          }
+        }
+      }
+      return updated;
+    },
     onSuccess: (updated, vars) => {
       invalidateQueueAndExams();
       toast.success(vars.successMessage ?? `Status atualizado para "${STATUS_LABELS[updated.status]}".`);
@@ -233,8 +264,10 @@ function QueuePage() {
       entry: QueueEntryItem;
       file: File | null;
     }) => {
-      if (file && entry.exam_result_id) {
+      if (entry.exam_result_id) {
         if (clinic.demo) {
+          const nowIso = new Date().toISOString();
+          const nextStatus = file ? "Enviado" : "Realizado";
           queryClient.setQueryData<ClinicData>(["clinic"], (old) =>
             old
               ? {
@@ -245,11 +278,17 @@ function QueuePage() {
                       r.id === entry.exam_result_id
                         ? {
                             ...r,
-                            status: "Disponível",
-                            has_file: true,
-                            file_name: file.name,
-                            file_path: `demo/${file.name}`,
-                            released_at: new Date().toISOString(),
+                            status: nextStatus,
+                            ...(file
+                              ? {
+                                  has_file: true,
+                                  file_name: file.name,
+                                  file_path: `demo/${file.name}`,
+                                  released_at: r["released_at"] ?? nowIso,
+                                }
+                              : {
+                                  released_at: null,
+                                }),
                           }
                         : r,
                     ),
@@ -261,12 +300,12 @@ function QueuePage() {
           if (demoEntry?.exam_result) {
             demoEntry.exam_result = {
               ...demoEntry.exam_result,
-              status: "Disponível",
-              has_file: true,
+              status: nextStatus,
+              has_file: Boolean(file || demoEntry.exam_result.has_file),
             };
           }
-        } else {
-          // Upload report via existing POST /api/exams/{exam}/result (S3 private + auto-release)
+        } else if (file) {
+          // Upload report via existing POST /api/exams/{exam}/result (S3 private + Enviado)
           await uploadExamResultFile(entry.exam_result_id, file);
         }
       }
@@ -277,11 +316,11 @@ function QueuePage() {
       invalidateQueueAndExams();
       if (vars.file) {
         toast.success(
-          `Atendimento finalizado e laudo de "${vars.entry.exam_result?.title ?? "exame"}" liberado no Portal do Paciente!`,
+          `Atendimento finalizado e laudo de "${vars.entry.exam_result?.title ?? "exame"}" enviado para o Portal do Paciente!`,
         );
       } else {
         toast.success(
-          'Atendimento finalizado. O exame permanece em "Em análise" na aba Lançar Resultados.',
+          'Atendimento finalizado como "Realizado". Você pode enviar o arquivo depois em Exames e laudos se precisar.',
         );
       }
       closeFinalizeDialog();
@@ -424,33 +463,33 @@ function QueuePage() {
   }
 
   function handleFinalizeClick(entry: QueueEntryItem) {
-    // 1. Linked image exam without report yet -> quick 2-option modal
+    // 1. Linked ultrasound exam without report yet -> quick 2-option modal
     if (isPendingImageExam(entry)) {
       setReportFile(null);
       setFinalizeExamEntry(entry);
       return;
     }
 
-    // 2. Laboratorial collection -> finish directly, keeping exam in "Em análise"
+    // 2. Laboratorial collection -> finish directly, keeping exam as "Em análise"
     if (entry.service_type === "laboratorial") {
       statusMutation.mutate({
         id: entry.id,
         status: "finalizado",
         successMessage:
-          'Coleta finalizada. O exame segue em Exames e Laudos como "Em análise" aguardando o resultado.',
+          'Coleta finalizada. O exame permanece em Exames e laudos como "Em análise" aguardando o resultado.',
       });
       return;
     }
 
-    // 3. Linked exam without report file (e.g. Clínico) -> finish directly
+    // 3. Linked exam without report file (e.g. Clínico) -> finish directly as "Realizado"
     if (entry.exam_result_id && !entry.exam_result?.has_file) {
       statusMutation.mutate({
         id: entry.id,
         status: "finalizado",
         successMessage:
           entry.service_type === "clinico"
-            ? "Atendimento clínico finalizado com sucesso."
-            : 'Atendimento finalizado. O exame permanece em "Em análise" na aba Lançar Resultados.',
+            ? 'Atendimento clínico finalizado como "Realizado".'
+            : 'Atendimento finalizado como "Realizado".',
       });
       return;
     }
@@ -461,7 +500,7 @@ function QueuePage() {
         id: entry.id,
         status: "finalizado",
         successMessage:
-          "Atendimento finalizado. O laudo do exame já está disponível no Portal do Paciente.",
+          "Atendimento finalizado. O laudo já está liberado no Portal do Paciente.",
       });
       return;
     }
@@ -875,7 +914,7 @@ function QueuePage() {
           </TooltipProvider>
         </section>
 
-        {/* Smart Finalization Dialog for Linked Image Exams (Ultrassom, Endoscopia, Colonoscopia) */}
+        {/* Smart Finalization Dialog for Linked Ultrasound Exams */}
         <Dialog
           open={Boolean(finalizeExamEntry)}
           onOpenChange={(open) => {
@@ -886,10 +925,10 @@ function QueuePage() {
         >
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Finalizar atendimento do exame</DialogTitle>
+              <DialogTitle>Finalizar atendimento de ultrassonografia</DialogTitle>
               <DialogDescription>
-                Escolha se deseja já anexar e liberar o laudo para o Portal do Paciente agora ou
-                lançá-lo depois em Exames e Laudos.
+                Finalize como Realizado (entrega presencial) ou anexe agora o arquivo digital para
+                enviar ao Portal do Paciente.
               </DialogDescription>
             </DialogHeader>
 
@@ -901,7 +940,7 @@ function QueuePage() {
                       {finalizeExamEntry.exam_result?.category ??
                         SERVICE_LABELS[finalizeExamEntry.service_type]}
                     </span>
-                    <StatusBadge value={finalizeExamEntry.exam_result?.status ?? "Em análise"} />
+                    <StatusBadge value={finalizeExamEntry.exam_result?.status ?? "Realizado"} />
                   </div>
                   <strong className={styles.finalizePatient}>
                     {finalizeExamEntry.patient_name ?? "Paciente"}
@@ -986,7 +1025,7 @@ function QueuePage() {
                 <div className={styles.finalizeFooter}>
                   <Button
                     type="button"
-                    variant="outline"
+                    variant={reportFile ? "outline" : "default"}
                     disabled={finalizeWithReportMutation.isPending}
                     onClick={() =>
                       finalizeWithReportMutation.mutate({
@@ -1000,10 +1039,11 @@ function QueuePage() {
                     ) : (
                       <CheckCircle2 className="h-4 w-4" />
                     )}
-                    Finalizar e lançar laudo depois
+                    Finalizar como Realizado
                   </Button>
                   <Button
                     type="button"
+                    variant={reportFile ? "default" : "outline"}
                     disabled={!reportFile || finalizeWithReportMutation.isPending}
                     onClick={() =>
                       finalizeWithReportMutation.mutate({
@@ -1017,7 +1057,7 @@ function QueuePage() {
                     ) : (
                       <Upload className="h-4 w-4" />
                     )}
-                    Finalizar e anexar laudo agora
+                    Anexar e enviar agora
                   </Button>
                 </div>
               </div>

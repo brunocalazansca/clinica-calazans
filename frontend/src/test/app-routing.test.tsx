@@ -22,7 +22,6 @@ describe("App routing", () => {
       "/queue",
       "/visits",
       "/clinical-documents",
-      "/protocols",
       "/reviews",
       "/medications",
     ]) {
@@ -30,7 +29,9 @@ describe("App routing", () => {
       expect(matches.at(-1)?.routeId).toBe(path);
     }
 
-    const removed = router.matchRoutes("/complete-registration");
-    expect(removed.at(-1)?.routeId).not.toBe("/complete-registration");
+    for (const removedPath of ["/complete-registration", "/protocols"]) {
+      const removed = router.matchRoutes(removedPath);
+      expect(removed.at(-1)?.routeId).not.toBe(removedPath);
+    }
   });
 });

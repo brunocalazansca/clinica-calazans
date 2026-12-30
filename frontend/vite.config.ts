@@ -24,7 +24,6 @@ export default defineConfig({
             path: "/clinical-documents",
             file: "ClinicalDocuments/ClinicalDocuments.tsx",
           },
-          { type: "route", path: "/protocols", file: "Protocols/Protocols.tsx" },
           { type: "route", path: "/reviews", file: "Reviews/Reviews.tsx" },
           { type: "route", path: "/medications", file: "Medications/Medications.tsx" },
           { type: "route", path: "/login", file: "Login/Login.tsx" },

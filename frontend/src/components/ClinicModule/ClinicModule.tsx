@@ -36,6 +36,7 @@ import {
   DialogTitle,
 } from "@/components/Dialog/Dialog";
 import { Input } from "@/components/Input/Input";
+import { Label } from "@/components/Label/Label";
 import { DateInput } from "@/components/DateInput/DateInput";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/Popover/Popover";
 import {
@@ -88,6 +89,7 @@ import {
   scheduleMatches,
   today,
   totals,
+  type ClinicData,
   type Row,
 } from "@/lib/clinic";
 import {
@@ -101,6 +103,7 @@ import {
   resetPatientPortalPassword,
   saveClinicRecord,
   updateUserStatus,
+  uploadExamResultFile,
 } from "@/lib/api";
 import { maskCpfPreview } from "@/lib/masks";
 import { cn } from "@/lib/utils";
@@ -190,6 +193,9 @@ export function ClinicModule({
   const [printingExamProtocol, setPrintingExamProtocol] = useState(false);
   const [examTab, setExamTab] = useState<"solicitacoes" | "lancar">("solicitacoes");
   const [pendingFocusPatientId, setPendingFocusPatientId] = useState<string | null>(null);
+  const [examUploadTarget, setExamUploadTarget] = useState<Row | null>(null);
+  const [examUploadFile, setExamUploadFile] = useState<File | null>(null);
+  const [uploadingExamFile, setUploadingExamFile] = useState(false);
   const [resettingPortalId, setResettingPortalId] = useState<string | null>(null);
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
@@ -239,6 +245,70 @@ export function ClinicModule({
         : [],
     [slug, data.demo, data.rows.exam_results, pendingExamsQuery.data],
   );
+
+  async function handleQuickExamUpload() {
+    if (!examUploadTarget || !examUploadFile) {
+      toast.error("Selecione um arquivo PDF, JPG ou PNG antes de enviar.");
+      return;
+    }
+    if (!["application/pdf", "image/jpeg", "image/png"].includes(examUploadFile.type)) {
+      toast.error("Formato inválido. Selecione um arquivo PDF, JPG ou PNG.");
+      return;
+    }
+    if (examUploadFile.size > 10 * 1024 * 1024) {
+      toast.error("O arquivo excede o limite de 10 MB.");
+      return;
+    }
+
+    setUploadingExamFile(true);
+    try {
+      const isLab = examUploadTarget["category"] === "Laboratorial";
+      const nextStatus = isLab ? "Entregue" : "Enviado";
+
+      if (data.demo) {
+        const nowIso = new Date().toISOString();
+        query.setQueryData<ClinicData>(["clinic"], (old) =>
+          old
+            ? {
+                ...old,
+                rows: {
+                  ...old.rows,
+                  exam_results: old.rows.exam_results.map((r) =>
+                    r.id === examUploadTarget.id
+                      ? {
+                          ...r,
+                          status: nextStatus,
+                          has_file: true,
+                          file_name: examUploadFile.name,
+                          file_path: `demo/${examUploadFile.name}`,
+                          released_at: r["released_at"] ?? nowIso,
+                          ...(isLab ? { delivered_at: r["delivered_at"] ?? nowIso } : {}),
+                        }
+                      : r,
+                  ),
+                },
+              }
+            : old,
+        );
+      } else {
+        await uploadExamResultFile(examUploadTarget.id, examUploadFile);
+        invalidateClinicTable(query, "exam_results");
+        void query.invalidateQueries({ queryKey: ["clinical-queue"] });
+        void query.invalidateQueries({ queryKey: ["queue"] });
+        void query.invalidateQueries({ queryKey: ["dashboard"] });
+      }
+
+      toast.success(
+        `Arquivo de "${String(examUploadTarget["title"])}" enviado com status "${nextStatus}".`,
+      );
+      setExamUploadTarget(null);
+      setExamUploadFile(null);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível enviar o arquivo do exame.");
+    } finally {
+      setUploadingExamFile(false);
+    }
+  }
 
   function buildExamProtocolFromRow(row: Row): ExamRequestProtocolInput {
     const pid = String(row["patient_id"] ?? "");
@@ -416,9 +486,11 @@ export function ClinicModule({
             .toLowerCase()
             .includes(filters.q.toLowerCase())) &&
         (!filters.status || r["status"] === filters.status) &&
+        !(slug === "portal" && r["status"] === "Em análise") &&
         (!filters.category ||
           r["category"] === filters.category ||
-          r["financial_category"] === filters.category) &&
+          r["financial_category"] === filters.category ||
+          (filters.category === "Ultrassonografia" && r["category"] === "Ultrassom")) &&
         (!filters.payment || r["payment_method"] === filters.payment) &&
         (!filters.employee || r["employee_id"] === filters.employee)
       );
@@ -733,13 +805,18 @@ export function ClinicModule({
           ) : (
             <div className={styles.examGrid}>
               {rows.map((r) => {
-                const locked = r["status"] === "Em análise";
+                const hasFile = Boolean(r["has_file"] || r["file_path"]);
+                const isPerformedOnly = !hasFile;
                 const isLoading = busyRowId === r.id;
                 return (
                   <article key={r.id} className={styles.examCard}>
                     <div>
                       <div className={styles.examCardTop}>
-                        <StatusBadge value={r["status"]} />
+                        {isPerformedOnly ? (
+                          <span className={styles.performedLabel}>Realizado</span>
+                        ) : (
+                          <StatusBadge value={r["status"]} />
+                        )}
                         <span className={styles.examDate}>{formatDateBr(r["exam_date"])}</span>
                       </div>
                       <h3 className={styles.examTitle}>{String(r["title"])}</h3>
@@ -747,32 +824,39 @@ export function ClinicModule({
                         {String(r["category"])} · {String(r["doctor_name"] ?? "Corpo clínico")}
                       </p>
                     </div>
-                    <div className={styles.examActions}>
-                      <Button
-                        className={styles.examPrimaryBtn}
-                        disabled={isLoading || locked}
-                        onClick={() => {
-                          void examFile(r, true);
-                        }}
-                      >
-                        {isLoading ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Download className="h-4 w-4" />
-                        )}
-                        Baixar Laudo
-                      </Button>
-                      <Button
-                        variant="outline"
-                        disabled={isLoading || locked}
-                        onClick={() => {
-                          void examFile(r, false);
-                        }}
-                      >
-                        <Eye className="h-4 w-4" />
-                        Visualizar
-                      </Button>
-                    </div>
+                    {hasFile ? (
+                      <div className={styles.examActions}>
+                        <Button
+                          className={styles.examPrimaryBtn}
+                          disabled={isLoading}
+                          onClick={() => {
+                            void examFile(r, true);
+                          }}
+                        >
+                          {isLoading ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Download className="h-4 w-4" />
+                          )}
+                          Baixar Laudo
+                        </Button>
+                        <Button
+                          variant="outline"
+                          disabled={isLoading}
+                          onClick={() => {
+                            void examFile(r, false);
+                          }}
+                        >
+                          <Eye className="h-4 w-4" />
+                          Visualizar
+                        </Button>
+                      </div>
+                    ) : (
+                      <p className={styles.performedPortalNote}>
+                        Exame realizado e entregue presencialmente. Caso precise de cópia digital,
+                        solicite na recepção.
+                      </p>
+                    )}
                   </article>
                 );
               })}
@@ -1209,7 +1293,7 @@ export function ClinicModule({
                       value={filters.status ?? ""}
                       options={
                         slug === "resultados"
-                          ? ["Em análise", "Disponível", "Entregue"]
+                          ? ["Em análise", "Entregue", "Realizado", "Enviado"]
                           : slug === "agenda"
                             ? ["Solicitado", "Confirmado", "Em atendimento", "Concluído", "Cancelado"]
                             : slug === "vales"
@@ -1292,9 +1376,8 @@ export function ClinicModule({
             columns={columns}
             loading={!data.demo && list.isPending}
             primaryAction={(r) => {
-              if (slug === "resultados" && r["status"] === "Em análise") {
-                const hasAttachedFile = Boolean(r["has_file"] || r["file_path"]);
-                if (!hasAttachedFile && canReleaseExamResults) {
+              if (slug === "resultados") {
+                if (r["status"] === "Em análise" && canReleaseExamResults) {
                   return (
                     <Button
                       size="xs"
@@ -1309,17 +1392,7 @@ export function ClinicModule({
                     </Button>
                   );
                 }
-                if (hasAttachedFile && write) {
-                  return (
-                    <Button
-                      size="xs"
-                      disabled={update.isPending}
-                      onClick={() => update.mutate({ r, status: "Disponível" })}
-                    >
-                      Liberar
-                    </Button>
-                  );
-                }
+                return null;
               }
               if (slug === "caixa") {
                 const isBusy = busyRowId === r.id;
@@ -1401,9 +1474,9 @@ export function ClinicModule({
                     toast.success("Protocolo de exame gerado em PDF.");
                   },
                 });
-                if (!hasAttachedFile && canReleaseExamResults) {
+                if (r["status"] === "Em análise" && canReleaseExamResults) {
                   actions.push({
-                    label: "Anexar / liberar laudo",
+                    label: "Lançar laudo",
                     icon: Upload,
                     onClick: (row) => {
                       setPendingFocusPatientId(String(row["patient_id"] ?? ""));
@@ -1411,13 +1484,41 @@ export function ClinicModule({
                     },
                   });
                 }
-                if (write && r["status"] === "Disponível") {
+                if (!hasAttachedFile && r["status"] !== "Em análise" && canReleaseExamResults) {
                   actions.push({
-                    label: "Marcar como entregue",
-                    icon: CheckCircle2,
-                    disabled: update.isPending,
-                    onClick: (row) => update.mutate({ r: row, status: "Entregue" }),
+                    label: "Enviar arquivo",
+                    icon: Upload,
+                    onClick: (row) => {
+                      setExamUploadFile(null);
+                      setExamUploadTarget(row);
+                    },
                   });
+                }
+                if (hasAttachedFile) {
+                  actions.push({
+                    label: "Visualizar laudo",
+                    icon: Eye,
+                    onClick: (row) => {
+                      void examFile(row, false);
+                    },
+                  });
+                  actions.push({
+                    label: "Baixar laudo",
+                    icon: Download,
+                    onClick: (row) => {
+                      void examFile(row, true);
+                    },
+                  });
+                  if (canReleaseExamResults) {
+                    actions.push({
+                      label: "Substituir arquivo",
+                      icon: Upload,
+                      onClick: (row) => {
+                        setExamUploadFile(null);
+                        setExamUploadTarget(row);
+                      },
+                    });
+                  }
                 }
               }
 
@@ -1646,6 +1747,86 @@ export function ClinicModule({
         onClose={() => setPortalCredentials(null)}
       />
 
+      {/* Quick Upload / Replace Exam File Dialog (for Realizado -> Enviado or replacing file) */}
+      <Dialog
+        open={Boolean(examUploadTarget)}
+        onOpenChange={(open) => {
+          if (!open && !uploadingExamFile) {
+            setExamUploadTarget(null);
+            setExamUploadFile(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {examUploadTarget && (examUploadTarget["has_file"] || examUploadTarget["file_path"])
+                ? "Substituir arquivo do laudo"
+                : "Enviar arquivo do laudo"}
+            </DialogTitle>
+            <DialogDescription>
+              {examUploadTarget && examUploadTarget["category"] === "Laboratorial"
+                ? "Anexe o arquivo PDF, JPG ou PNG. O status será mantido/atualizado para Entregue no Portal do Paciente."
+                : "Anexe o arquivo PDF, JPG ou PNG. O status será atualizado para Enviado e liberado no Portal do Paciente."}
+            </DialogDescription>
+          </DialogHeader>
+          {examUploadTarget && (
+            <div className={styles.quickUploadBody}>
+              <div className={styles.quickUploadMeta}>
+                <strong>{String(examUploadTarget["title"] ?? "Exame")}</strong>
+                <span>
+                  {String(examUploadTarget["patient_name"] ?? "Paciente")} ·{" "}
+                  {String(examUploadTarget["category"] ?? "")}
+                </span>
+              </div>
+              <div className={styles.choiceField}>
+                <Label htmlFor="quick-exam-file">Arquivo do laudo (PDF, JPG ou PNG · até 10 MB)</Label>
+                <Input
+                  id="quick-exam-file"
+                  type="file"
+                  accept="application/pdf,image/jpeg,image/png"
+                  onChange={(e) => setExamUploadFile(e.target.files?.[0] ?? null)}
+                />
+              </div>
+              <div className={styles.quickUploadActions}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={uploadingExamFile}
+                  onClick={() => {
+                    setExamUploadTarget(null);
+                    setExamUploadFile(null);
+                  }}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  disabled={!examUploadFile || uploadingExamFile}
+                  onClick={() => {
+                    void handleQuickExamUpload();
+                  }}
+                >
+                  {uploadingExamFile ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Enviando…
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="h-4 w-4" />
+                      {examUploadTarget["has_file"] || examUploadTarget["file_path"]
+                        ? "Substituir arquivo"
+                        : "Enviar arquivo"}
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {/* Post-Creation Exam Request Protocol Modal */}
       <Dialog
         open={Boolean(examProtocolModal)}
@@ -1850,7 +2031,36 @@ function buildColumns(
           ),
         },
         { key: "exam_date", label: "Data", render: (r) => formatDateBr(r["exam_date"]) },
-        { key: "status", label: "Status", render: (r) => <StatusBadge value={r["status"]} /> },
+        {
+          key: "status",
+          label: "Status",
+          render: (r) => {
+            const status = String(r["status"] ?? "—");
+            const downloadedAt = r["downloaded_at"];
+            const viewedAt = r["viewed_at"];
+            if (status === "Realizado") {
+              return <span className={styles.performedLabel}>Realizado</span>;
+            }
+            const receiptLabel = downloadedAt ? "Baixado" : viewedAt ? "Visualizado" : null;
+            const receiptTitle = downloadedAt
+              ? `Baixado pelo paciente em ${formatDateTimeBr(downloadedAt)}`
+              : viewedAt
+                ? `Visualizado pelo paciente em ${formatDateTimeBr(viewedAt)}`
+                : undefined;
+
+            return (
+              <div className={styles.statusCellStack}>
+                <StatusBadge value={status} />
+                {receiptLabel && (
+                  <span className={styles.receiptHint} title={receiptTitle}>
+                    <Eye className="h-3 w-3 shrink-0" />
+                    {receiptLabel}
+                  </span>
+                )}
+              </div>
+            );
+          },
+        },
         {
           key: "document",
           label: "Documento",
@@ -2270,6 +2480,7 @@ function buildDetailItems(
           : []),
         { label: "Liberado em", value: formatDateTime(row["released_at"]) },
         { label: "Visualizado pelo paciente", value: formatDateTime(row["viewed_at"]) },
+        { label: "Baixado pelo paciente", value: formatDateTime(row["downloaded_at"]) },
         { label: "Observações", value: String(row["notes"] ?? "Sem observações") },
       ];
     }

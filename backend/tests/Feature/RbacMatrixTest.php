@@ -122,10 +122,8 @@ class RbacMatrixTest extends TestCase
         $this->getJson('/api/visits')->assertOk();
         $this->getJson("/api/patients/{$patient->id}/clinical-history")->assertOk();
 
-        // Blocked: Visit writes, protocols, reviews, corrections
+        // Blocked: Visit writes, reviews, corrections
         $this->postJson('/api/visits', [])->assertForbidden();
-        $this->getJson('/api/protocols')->assertForbidden();
-        $this->postJson('/api/protocols', [])->assertForbidden();
         $this->getJson('/api/reviews')->assertForbidden();
         $this->getJson('/api/corrections')->assertForbidden();
 
@@ -187,7 +185,6 @@ class RbacMatrixTest extends TestCase
         $this->getJson("/api/patients/{$patient->id}/clinical-history")->assertOk();
         $this->getJson('/api/queue')->assertOk();
         $this->getJson('/api/visits')->assertOk();
-        $this->getJson('/api/protocols')->assertOk();
         $this->getJson('/api/clinical-documents')->assertOk();
         $this->getJson('/api/reviews')->assertOk();
         $this->getJson('/api/corrections')->assertOk();
@@ -235,7 +232,6 @@ class RbacMatrixTest extends TestCase
         $this->getJson('/api/salary-advances')->assertForbidden();
         $this->getJson('/api/queue')->assertForbidden();
         $this->getJson('/api/visits')->assertForbidden();
-        $this->getJson('/api/protocols')->assertForbidden();
         $this->getJson('/api/clinical-documents')->assertForbidden();
         $this->getJson('/api/reviews')->assertForbidden();
         $this->getJson('/api/corrections')->assertForbidden();

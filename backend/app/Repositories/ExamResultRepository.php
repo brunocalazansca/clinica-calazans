@@ -40,11 +40,11 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
         }
 
         if (! empty($filters['exclude_in_analysis'])) {
-            $query->where('status', '!=', 'Em análise');
+            $query->where('status', '!=', ExamResult::STATUS_IN_ANALYSIS);
         }
 
         if (! empty($filters['category'])) {
-            if ($filters['category'] === 'Ultrassonografia') {
+            if (ExamResult::isUltrasoundCategory((string) $filters['category'])) {
                 $query->whereIn('category', ['Ultrassonografia', 'Ultrassom']);
             } else {
                 $query->where('category', $filters['category']);
@@ -76,6 +76,7 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
         $nextDay = date('Y-m-d', strtotime($date.' +1 day')).' 00:00:00';
 
         return $this->newQuery()
+            ->whereIn('status', ExamResult::RELEASED_STATUSES)
             ->whereNotNull('released_at')
             ->where('released_at', '>=', $start)
             ->where('released_at', '<', $nextDay)
@@ -85,7 +86,7 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
     public function countInAnalysis(): int
     {
         return $this->newQuery()
-            ->where('status', 'Em análise')
+            ->where('status', ExamResult::STATUS_IN_ANALYSIS)
             ->count();
     }
 
@@ -97,12 +98,18 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
 
         if ($query->getConnection()->getDriverName() === 'pgsql') {
             $row = $query
-                ->selectRaw('COUNT(*) FILTER (WHERE released_at >= ? AND released_at < ?) as released_on_date', [$start, $nextDay])
+                ->selectRaw(
+                    "COUNT(*) FILTER (WHERE status IN ('Entregue', 'Enviado') AND released_at >= ? AND released_at < ?) as released_on_date",
+                    [$start, $nextDay],
+                )
                 ->selectRaw("COUNT(*) FILTER (WHERE status = 'Em análise') as in_analysis")
                 ->first();
         } else {
             $row = $query
-                ->selectRaw('COALESCE(SUM(CASE WHEN released_at >= ? AND released_at < ? THEN 1 ELSE 0 END), 0) as released_on_date', [$start, $nextDay])
+                ->selectRaw(
+                    "COALESCE(SUM(CASE WHEN status IN ('Entregue', 'Enviado') AND released_at >= ? AND released_at < ? THEN 1 ELSE 0 END), 0) as released_on_date",
+                    [$start, $nextDay],
+                )
                 ->selectRaw("COALESCE(SUM(CASE WHEN status = 'Em análise' THEN 1 ELSE 0 END), 0) as in_analysis")
                 ->first();
         }

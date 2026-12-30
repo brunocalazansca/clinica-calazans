@@ -22,7 +22,6 @@ class StoreClinicalDocumentRequest extends FormRequest
             'visit_id' => ['nullable', 'uuid', 'exists:clinical_visits,id'],
             'patient_id' => ['required', 'uuid', 'exists:patients,id'],
             'doctor_id' => ['required', 'uuid', 'exists:doctors,id'],
-            'protocol_id' => ['nullable', 'uuid', 'exists:clinical_protocols,id'],
             'type' => ['required', Rule::in(ClinicalDocument::TYPES)],
             'title' => ['nullable', 'string', 'max:255'],
             'content' => ['nullable', 'string'],

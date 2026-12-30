@@ -5,7 +5,6 @@ namespace App\Observers;
 use App\Models\Appointment;
 use App\Models\CashClosing;
 use App\Models\ClinicalDocument;
-use App\Models\ClinicalProtocol;
 use App\Models\ClinicalVisit;
 use App\Models\Doctor;
 use App\Models\DoctorSchedule;
@@ -51,7 +50,6 @@ final class DomainCacheObserver
         SalaryAdvance::class => DomainCache::DOMAIN_SALARY_ADVANCES,
         QueueEntry::class => DomainCache::DOMAIN_QUEUE,
         ClinicalVisit::class => DomainCache::DOMAIN_VISITS,
-        ClinicalProtocol::class => DomainCache::DOMAIN_PROTOCOLS,
         ClinicalDocument::class => DomainCache::DOMAIN_CLINICAL_DOCUMENTS,
         DocumentReview::class => DomainCache::DOMAIN_REVIEWS,
         RecordCorrection::class => DomainCache::DOMAIN_CORRECTIONS,
@@ -90,7 +88,6 @@ final class DomainCacheObserver
             ExamCatalog::class => CacheKeys::forgetExamCatalog(),
             Doctor::class => CacheKeys::forgetDoctors(),
             DoctorSchedule::class => CacheKeys::forgetDoctorSchedules(),
-            ClinicalProtocol::class => CacheKeys::forgetProtocols(),
             Medication::class, MedicationMovement::class => CacheKeys::forgetMedicationsSummary(),
             default => null,
         };

@@ -3,7 +3,6 @@ import { demoData } from "@/lib/clinic-demo";
 import { formatDateBr } from "@/lib/date";
 import type { QueueEntryItem } from "./queueService";
 import type { ClinicalVisitItem } from "./visitsService";
-import type { ClinicalProtocolItem } from "./protocolsService";
 import type { ClinicalDocumentItem } from "./clinicalDocumentsService";
 import type { DocumentReviewItem, RecordCorrectionItem } from "./reviewsService";
 
@@ -35,7 +34,7 @@ function createInitialStore() {
         id: base.rows.exam_results[0]?.id ?? "ex-demo-1",
         title: "Ultrassonografia Abdominal Total",
         category: "Ultrassonografia",
-        status: "Em análise",
+        status: "Realizado",
         has_file: false,
       },
       visit_id: null,
@@ -96,61 +95,6 @@ function createInitialStore() {
     },
   ];
 
-  const protocols: ClinicalProtocolItem[] = [
-    {
-      id: "prot-1",
-      title: "Consulta Clínica — Avaliação Inicial",
-      category: "consulta",
-      specialty: "Clínica Médica",
-      content_template:
-        "Queixa principal: [descrever]\nHistória da doença atual: Início, duração e fatores associados.\nExame físico: BEG, corado, hidratado, acianótico, anictérico. PA: ___x___ mmHg, FC: ___ bpm.\nConduta: Orientações gerais, solicitação de exames e retorno em 30 dias.",
-      active: true,
-      created_by: 1,
-      created_by_name: "Dr. Rafael Calazans",
-      created_at: nowIso,
-      updated_at: nowIso,
-    },
-    {
-      id: "prot-2",
-      title: "Receituário — Tratamento Dispepsia / Gastrite",
-      category: "receituario",
-      specialty: "Gastroenterologia",
-      content_template:
-        "USO ORAL\n\n1. Pantoprazol 40 mg ---------------- 1 caixa\n   Tomar 1 comprimido em jejum, 30 minutos antes do café da manhã, por 28 dias.\n\n2. Domperidona 10 mg ---------------- 1 caixa\n   Tomar 1 comprimido 15 minutos antes do almoço e jantar, se plenitude ou náuseas.\n\nOrientações: Evitar café em excesso, frituras e deitar logo após as refeições.",
-      active: true,
-      created_by: 1,
-      created_by_name: "Dra. Helena Vasconcelos",
-      created_at: nowIso,
-      updated_at: nowIso,
-    },
-    {
-      id: "prot-3",
-      title: "Laudo Padrão — Ultrassonografia de Abdome Total",
-      category: "ultrassom",
-      specialty: "Radiologia e Diagnóstico por Imagem",
-      content_template:
-        "ULTRASSONOGRAFIA DE ABDOME TOTAL\n\nFígado: Dimensões normais, contornos regulares e ecotextura homogênea.\nVesícula biliar: Normodistendida, paredes finas, sem cálculos no seu interior.\nPâncreas e baço: Aspecto ultrassonográfico preservado.\nRins: Tópicos, dimensões normais, relação córtico-medular preservada, sem dilatação pielocalicial.\n\nImpressão diagnóstica: Exame ultrassonográfico dentro dos limites da normalidade.",
-      active: true,
-      created_by: 1,
-      created_by_name: "Dr. Rafael Calazans",
-      created_at: nowIso,
-      updated_at: nowIso,
-    },
-    {
-      id: "prot-4",
-      title: "Atestado Médico Padrão",
-      category: "atestado",
-      specialty: "Clínica Médica",
-      content_template:
-        "Atesto, para os devidos fins, que o(a) paciente acima identificado(a) compareceu a esta unidade para atendimento médico nesta data, necessitando de afastamento de suas atividades laborais por ___ dia(s) a partir de hoje.",
-      active: true,
-      created_by: 1,
-      created_by_name: "Dr. Rafael Calazans",
-      created_at: nowIso,
-      updated_at: nowIso,
-    },
-  ];
-
   const visits: ClinicalVisitItem[] = [
     {
       id: "vis-1",
@@ -204,7 +148,8 @@ function createInitialStore() {
       doctor_specialty: String(d2?.["specialty"] ?? "Gastroenterologia"),
       type: "receituario",
       title: "Receituário — Tratamento Dispepsia / Gastrite",
-      content: protocols[1]!.content_template,
+      content:
+        "USO ORAL\n\n1. Pantoprazol 40 mg ---------------- 1 caixa\n   Tomar 1 comprimido em jejum, 30 minutos antes do café da manhã, por 28 dias.\n\n2. Domperidona 10 mg ---------------- 1 caixa\n   Tomar 1 comprimido 15 minutos antes do almoço e jantar, se plenitude ou náuseas.\n\nOrientações: Evitar café em excesso, frituras e deitar logo após as refeições.",
       pdf_settings: { paper: "a4", show_header: true, show_signature: true },
       issued_at: nowIso,
       created_by: 1,
@@ -255,7 +200,7 @@ function createInitialStore() {
     },
   ];
 
-  return { queue, protocols, visits, documents, reviews, corrections };
+  return { queue, visits, documents, reviews, corrections };
 }
 
 export const clinicalDemoStore = createInitialStore();

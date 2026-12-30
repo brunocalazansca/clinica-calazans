@@ -203,7 +203,7 @@ export const visitsService = {
           title: String(e["title"] ?? "Exame"),
           category: String(e["category"] ?? "Laboratorial"),
           exam_date: String(e["exam_date"] ?? today()),
-          status: String(e["status"] ?? "Disponível"),
+          status: String(e["status"] ?? "Entregue"),
           has_file: Boolean(e["has_file"] || e["file_path"]),
           doctor_id: e["doctor_id"] ? String(e["doctor_id"]) : null,
           doctor_name:

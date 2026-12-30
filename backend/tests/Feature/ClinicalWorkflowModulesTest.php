@@ -103,7 +103,7 @@ class ClinicalWorkflowModulesTest extends TestCase
         ])->assertOk()->assertJsonPath('data.status', 'finalizado');
     }
 
-    public function test_visits_protocols_documents_pdf_payload_and_patient_history(): void
+    public function test_visits_documents_pdf_payload_and_patient_history(): void
     {
         $doctorUser = $this->createUserWithRole('medico', ['name' => 'Dr. João Med']);
         Sanctum::actingAs($doctorUser);
@@ -116,13 +116,6 @@ class ClinicalWorkflowModulesTest extends TestCase
             'specialty' => 'Gastroenterologia',
             'active' => true,
         ]);
-
-        $protocol = $this->postJson('/api/protocols', [
-            'title' => 'Receituário Gastrite Leve',
-            'category' => 'receituario',
-            'specialty' => 'Gastroenterologia',
-            'content_template' => 'Omeprazol 20mg - tomar 1 cápsula em jejum por 30 dias.',
-        ])->assertCreated();
 
         $visit = $this->postJson('/api/visits', [
             'patient_id' => $patient->id,
@@ -139,8 +132,9 @@ class ClinicalWorkflowModulesTest extends TestCase
             'visit_id' => $visit->json('data.id'),
             'patient_id' => $patient->id,
             'doctor_id' => $doctor->id,
-            'protocol_id' => $protocol->json('data.id'),
             'type' => 'receituario',
+            'title' => 'Receituário Gastrite Leve',
+            'content' => 'Omeprazol 20mg - tomar 1 cápsula em jejum por 30 dias.',
         ])->assertCreated()
             ->assertJsonPath('data.title', 'Receituário Gastrite Leve');
 
@@ -154,6 +148,10 @@ class ClinicalWorkflowModulesTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data.visits')
             ->assertJsonCount(1, 'data.documents');
+
+        // Clinical protocols routes and table must no longer exist
+        $this->getJson('/api/protocols')->assertNotFound();
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('clinical_protocols'));
     }
 
     public function test_structured_clinical_document_types_persist_pdf_settings_and_enforce_immutability(): void
@@ -201,7 +199,7 @@ class ClinicalWorkflowModulesTest extends TestCase
             ->assertJsonPath('data.document.type', 'receituario_controle_especial')
             ->assertJsonPath('data.document.pdf_settings.patient_address', 'Qd 10 Lt 05 - Planaltina-GO')
             ->assertJsonPath('data.clinic.address', 'QD 09 LOTE 10 LOJA 02/03 – Santa Rita – Planaltina-GO')
-            ->assertJsonPath('data.clinic.phones', '(61) 3637-3733 / 9.8440-7548');
+            ->assertJsonPath('data.clinic.phones', '(61) 3637-3733');
 
         // 2. Atestado Médico with rest days & CID
         $medicalCert = $this->postJson('/api/clinical-documents', [

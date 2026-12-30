@@ -3,10 +3,8 @@
 namespace App\Services;
 
 use App\Models\ClinicalDocument;
-use App\Models\ClinicalProtocol;
 use App\Models\User;
 use App\Repositories\Contracts\ClinicalDocumentRepositoryInterface;
-use App\Repositories\Contracts\ClinicalProtocolRepositoryInterface;
 use App\Repositories\Contracts\DoctorRepositoryInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -16,7 +14,6 @@ class ClinicalDocumentService
 {
     public function __construct(
         private readonly ClinicalDocumentRepositoryInterface $documents,
-        private readonly ClinicalProtocolRepositoryInterface $protocols,
         private readonly DoctorRepositoryInterface $doctors,
     ) {}
 
@@ -76,16 +73,9 @@ class ClinicalDocumentService
         $title = $data['title'] ?? null;
         $content = $data['content'] ?? null;
 
-        if (! empty($data['protocol_id'])) {
-            /** @var ClinicalProtocol $protocol */
-            $protocol = $this->protocols->findOrFail((string) $data['protocol_id']);
-            $title = $title ?: $protocol->title;
-            $content = $content ?: $protocol->content_template;
-        }
-
         if (! $title || ! $content) {
             throw ValidationException::withMessages([
-                'content' => ['Informe o título e o conteúdo do documento ou selecione um protocolo clínico.'],
+                'content' => ['Informe o título e o conteúdo do documento clínico.'],
             ]);
         }
 

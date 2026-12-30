@@ -23,7 +23,17 @@ class StoreAppointmentRequest extends FormRequest
             'doctor_id' => ['required', 'uuid', 'exists:doctors,id'],
             'scheduled_date' => ['required', 'date'],
             'scheduled_time' => ['required', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
-            'exam_or_consult_type' => ['required', 'string', 'max:80'],
+            'exam_or_consult_type' => [
+                'required',
+                'string',
+                'max:80',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $normalized = mb_strtolower(trim((string) $value));
+                    if (in_array($normalized, ['endoscopia', 'colonoscopia'], true)) {
+                        $fail('A clínica não agenda Endoscopia ou Colonoscopia. Utilize Encaminhamento em Documentos Clínicos.');
+                    }
+                },
+            ],
             'status' => ['sometimes', Rule::in(Appointment::STATUSES)],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];

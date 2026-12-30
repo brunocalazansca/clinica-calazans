@@ -146,6 +146,8 @@ export function ExamPendingReleasePanel({
     setReleasingId(exam.id);
     try {
       if (data.demo) {
+        const isLab = exam["category"] === "Laboratorial";
+        const nowIso = new Date().toISOString();
         query.setQueryData<ClinicData>(["clinic"], (old) =>
           old
             ? {
@@ -156,11 +158,12 @@ export function ExamPendingReleasePanel({
                     r.id === exam.id
                       ? {
                           ...r,
-                          status: "Disponível",
+                          status: isLab ? "Entregue" : "Enviado",
                           has_file: true,
                           file_name: file.name,
                           file_path: `demo/${file.name}`,
-                          released_at: new Date().toISOString(),
+                          released_at: nowIso,
+                          ...(isLab ? { delivered_at: nowIso } : {}),
                         }
                       : r,
                   ),
@@ -171,6 +174,9 @@ export function ExamPendingReleasePanel({
       } else {
         await uploadExamResultFile(exam.id, file);
         invalidateClinicTable(query, "exam_results");
+        void query.invalidateQueries({ queryKey: ["clinical-queue"] });
+        void query.invalidateQueries({ queryKey: ["queue"] });
+        void query.invalidateQueries({ queryKey: ["dashboard"] });
       }
 
       clearFile(exam.id);
@@ -279,7 +285,7 @@ export function ExamPendingReleasePanel({
                 <div className={styles.cardTop}>
                   <div className={styles.examInfo}>
                     <div className={styles.examBadges}>
-                      <StatusBadge value="Em análise" />
+                      <StatusBadge value={String(exam["status"] ?? "Em análise")} />
                       <StatusBadge value={String(exam["category"] ?? "Exame")} tone="info" />
                     </div>
                     <h4 className={styles.examTitle}>{String(exam["title"])}</h4>

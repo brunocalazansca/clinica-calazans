@@ -234,7 +234,7 @@ export const fieldMap: Record<string, Field[]> = {
       key: "exam_or_consult_type",
       label: "Tipo",
       section: "Atendimento",
-      options: ["Consulta", "Ultrassom", "Endoscopia", "Colonoscopia"],
+      options: ["Consulta", "Ultrassom"],
     },
     {
       key: "status",
@@ -271,7 +271,7 @@ export const fieldMap: Record<string, Field[]> = {
       key: "status",
       label: "Status",
       section: "Dados do laudo",
-      options: ["Em análise", "Disponível", "Entregue"],
+      options: ["Em análise", "Entregue", "Realizado", "Enviado"],
     },
     {
       key: "notes",
@@ -527,7 +527,7 @@ export const fieldMap: Record<string, Field[]> = {
       key: "service_type",
       label: "Tipo de atendimento",
       section: "Configuração",
-      options: ["Consulta", "Ultrassom", "Endoscopia", "Colonoscopia"],
+      options: ["Consulta", "Ultrassom"],
     },
     {
       key: "slot_duration_minutes",
@@ -876,9 +876,9 @@ export function RecordForm({
           if (!file) {
             throw new Error("Selecione o arquivo do laudo antes de salvar.");
           }
-          payload["status"] = "Disponível";
+          payload["status"] = payload["category"] === "Laboratorial" ? "Entregue" : "Enviado";
         } else {
-          payload["status"] = "Em análise";
+          payload["status"] = payload["category"] === "Laboratorial" ? "Em análise" : "Realizado";
         }
         payload["send_to_queue"] = sendToQueue;
         if (sendToQueue) {
@@ -912,11 +912,27 @@ export function RecordForm({
           }
 
           const uploadFile = hasReportInHand ? file : null;
-          row["status"] = uploadFile ? "Disponível" : "Em análise";
+          const isLab = payload["category"] === "Laboratorial";
+          row["status"] = uploadFile
+            ? isLab
+              ? "Entregue"
+              : "Enviado"
+            : isLab
+              ? "Em análise"
+              : "Realizado";
           row["has_file"] = Boolean(uploadFile);
           row["file_name"] = uploadFile ? uploadFile.name : null;
           row["file_path"] = uploadFile ? `demo/${uploadFile.name}` : null;
-          if (uploadFile) row["released_at"] = new Date().toISOString();
+          if (uploadFile) {
+            const nowIso = new Date().toISOString();
+            row["released_at"] = nowIso;
+            if (isLab) {
+              row["delivered_at"] = nowIso;
+            }
+          } else {
+            row["released_at"] = null;
+            row["delivered_at"] = null;
+          }
 
           if (registerInCash) {
             if (payload["category"] === "Clínico" && selectedExamCatalogRows.length === 0) {
@@ -975,11 +991,7 @@ export function RecordForm({
                 ? "clinico"
                 : cat === "Ultrassonografia" || cat === "Ultrassom"
                   ? "ultrassom"
-                  : cat === "Endoscopia"
-                    ? "endoscopia"
-                    : cat === "Colonoscopia"
-                      ? "colonoscopia"
-                      : "laboratorial";
+                  : "laboratorial";
             const pat = data.rows.patients.find((p) => p.id === String(payload["patient_id"] ?? ""));
             const doc = data.rows.doctors.find((d) => d.id === String(payload["doctor_id"] ?? ""));
             clinicalDemoStore.queue.unshift({
@@ -1134,6 +1146,11 @@ export function RecordForm({
             upsertLookupTableRow(query, module.table, saved.row);
           }
           invalidateClinicTable(query, module.table);
+          if (slug === "resultados") {
+            void query.invalidateQueries({ queryKey: ["clinical-queue"] });
+            void query.invalidateQueries({ queryKey: ["queue"] });
+            void query.invalidateQueries({ queryKey: ["dashboard"] });
+          }
           if (slug === "funcionarios" || slug === "medicos") {
             invalidateClinicTable(query, "user_roles");
           }
@@ -1208,7 +1225,16 @@ export function RecordForm({
             : savedDoctorId
               ? String(resolveName(data, "doctors", savedDoctorId) ?? "") || null
               : null,
-          status: String(saved.row["status"] ?? (hasReportInHand ? "Disponível" : "Em análise")),
+          status: String(
+            saved.row["status"] ??
+              (values["category"] === "Laboratorial"
+                ? hasReportInHand
+                  ? "Entregue"
+                  : "Em análise"
+                : hasReportInHand
+                  ? "Enviado"
+                  : "Realizado"),
+          ),
           notes: saved.row["notes"]
             ? String(saved.row["notes"])
             : values["notes"]
@@ -1473,7 +1499,12 @@ export function RecordForm({
                                   <SelectValue placeholder="Selecione" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {f.options.map((o) => (
+                                  {(slug === "resultados" && f.key === "status"
+                                    ? values["category"] === "Laboratorial"
+                                      ? ["Em análise", "Entregue"]
+                                      : ["Realizado", "Enviado"]
+                                    : f.options
+                                  ).map((o) => (
                                     <SelectItem key={o} value={o}>
                                       {f.key === "role"
                                         ? getRoleLabel(o)
@@ -1748,9 +1779,37 @@ export function RecordForm({
                   <div>
                     <Label htmlFor="has-report-in-hand">Já possuo o laudo em mãos</Label>
                     <p className={styles.uploadHint}>
-                      {hasReportInHand
-                        ? "Anexe o arquivo abaixo para liberar o resultado imediatamente no Portal do Paciente."
-                        : "O exame nascerá como Em análise para anexar o laudo depois na aba Lançar Resultados."}
+                      {hasReportInHand ? (
+                        selectedExamCategory === "Laboratorial" ? (
+                          <>
+                            Anexe o arquivo abaixo para salvar como <strong>Entregue</strong> e
+                            liberar imediatamente no Portal do Paciente.
+                          </>
+                        ) : (
+                          <>
+                            Anexe o arquivo abaixo para salvar como <strong>Enviado</strong> e
+                            liberar imediatamente no Portal do Paciente.
+                          </>
+                        )
+                      ) : selectedExamCategory === "Laboratorial" ? (
+                        <>
+                          Será salvo como <strong>Em análise</strong> e aparecerá em Lançar
+                          Resultados até o anexo do PDF.
+                        </>
+                      ) : selectedExamCategory === "Ultrassonografia" ||
+                        selectedExamCategory === "Ultrassom" ? (
+                        <>
+                          Será salvo como <strong>Realizado</strong>. Você pode enviar o arquivo
+                          depois se precisar.
+                        </>
+                      ) : selectedExamCategory === "Clínico" ? (
+                        <>
+                          Será salvo como <strong>Realizado</strong>. O paciente entra
+                          automaticamente na Fila de Atendimento.
+                        </>
+                      ) : (
+                        "Selecione a categoria do exame para ver o fluxo de status."
+                      )}
                     </p>
                   </div>
                   <Switch
