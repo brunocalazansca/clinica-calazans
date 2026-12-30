@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  abbreviateUltrassonografia,
   formatDoctorShortName,
   formatDoctorTooltip,
   formatPatientShortName,
@@ -52,5 +53,24 @@ describe("formatPatientShortName", () => {
   it("handles empty input safely", () => {
     expect(formatPatientShortName("")).toBe("—");
     expect(formatPatientShortName(undefined)).toBe("—");
+  });
+});
+
+describe("abbreviateUltrassonografia", () => {
+  it("replaces Ultrassonografia with USG case-insensitively", () => {
+    expect(abbreviateUltrassonografia("Ultrassonografia das Mamas")).toBe("USG das Mamas");
+    expect(abbreviateUltrassonografia("Ultrassonografia Transvaginal")).toBe("USG Transvaginal");
+    expect(abbreviateUltrassonografia("ultrassonografia abdominal total")).toBe(
+      "USG abdominal total",
+    );
+    expect(abbreviateUltrassonografia("ULTRASSONOGRAFIA OBSTÉTRICA")).toBe("USG OBSTÉTRICA");
+  });
+
+  it("replaces multiple occurrences and preserves unrelated exam names", () => {
+    expect(
+      abbreviateUltrassonografia("Ultrassonografia das Mamas · Ultrassonografia Pélvica"),
+    ).toBe("USG das Mamas · USG Pélvica");
+    expect(abbreviateUltrassonografia("Hemograma Completo")).toBe("Hemograma Completo");
+    expect(abbreviateUltrassonografia(null)).toBe("");
   });
 });

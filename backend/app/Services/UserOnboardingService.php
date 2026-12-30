@@ -19,9 +19,8 @@ class UserOnboardingService
 
     /**
      * Registers a professional account directly from the administrator area
-     * (`recepcao` or `medico` ONLY — rejects `admin`) with complete personal data
-     * and quick PIN so the user can immediately sign in via Google OAuth
-     * (or with email/password when an optional password is provided).
+     * (`recepcao` or `medico` ONLY — rejects `admin`) with complete personal data,
+     * quick PIN and password so the user can sign in with email/password or Google OAuth.
      */
     public function registerProfessional(
         string $name,
@@ -30,7 +29,7 @@ class UserOnboardingService
         string $cpf,
         string $phone,
         string $quickPin,
-        ?string $password = null,
+        string $password,
     ): User {
         $normalizedRole = strtolower(trim($role));
 

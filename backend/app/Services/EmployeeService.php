@@ -43,12 +43,18 @@ class EmployeeService
             $quickPin = isset($data['quick_pin']) ? trim((string) $data['quick_pin']) : '';
             $password = isset($data['password']) && trim((string) $data['password']) !== ''
                 ? (string) $data['password']
-                : null;
+                : '';
             $role = isset($data['role']) && trim((string) $data['role']) !== ''
                 ? trim((string) $data['role'])
                 : 'recepcao';
 
-            unset($data['phone'], $data['quick_pin'], $data['password'], $data['role']);
+            unset(
+                $data['phone'],
+                $data['quick_pin'],
+                $data['password'],
+                $data['password_confirmation'],
+                $data['role'],
+            );
 
             if (empty($data['user_id']) && ! empty($data['email'])) {
                 $user = $this->onboarding->registerProfessional(

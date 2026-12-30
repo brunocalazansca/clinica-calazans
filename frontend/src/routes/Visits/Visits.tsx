@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { z } from "zod";
 import {
-  BookOpenText,
   CheckCircle2,
   ClipboardList,
   Download,
@@ -24,7 +23,6 @@ import { LoadingSkeleton } from "@/components/LoadingSkeleton/LoadingSkeleton";
 import { StatusBadge } from "@/components/StatusBadge/StatusBadge";
 import { Button } from "@/components/Button/Button";
 import { Input } from "@/components/Input/Input";
-import { DateInput } from "@/components/DateInput/DateInput";
 import { Label } from "@/components/Label/Label";
 import { Textarea } from "@/components/Textarea/Textarea";
 import {
@@ -34,12 +32,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/Select/Select";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/Dialog/Dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/Tabs/Tabs";
 import { getExamFileUrl } from "@/lib/api";
 import { clinicHead } from "@/lib/clinic-head";
@@ -50,14 +42,13 @@ import { clinicalDocumentPdf, clinicalVisitPdf } from "@/lib/clinic-pdf";
 import {
   enforceModuleAccess,
   requireAuth,
-  STATIC_CATALOG_STALE_TIME,
   useClinic,
   useLookupTable,
 } from "@/lib/clinic-query";
 import { hasCapability } from "@/lib/permissions";
 import { clinicalDocumentsService } from "@/services/clinicalDocumentsService";
 import { visitsService, type ClinicalVisitItem } from "@/services/visitsService";
-import { protocolsService, type ClinicalProtocolItem } from "@/services/protocolsService";
+import { cn } from "@/lib/utils";
 import styles from "./Visits.module.scss";
 
 export const Route = createFileRoute("/visits")({
@@ -123,9 +114,6 @@ function VisitsPage() {
   const [diagnosis, setDiagnosis] = useState("");
   const [conduct, setConduct] = useState("");
   const [status, setStatus] = useState<"rascunho" | "finalizado" | "em_revisao">("rascunho");
-
-  const [protocolDialogOpen, setProtocolDialogOpen] = useState(false);
-  const [protocolQuery, setProtocolQuery] = useState("");
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -150,13 +138,6 @@ function VisitsPage() {
     queryKey: ["patient-clinical-history", patientId, clinic.role, clinic.userId],
     enabled: Boolean(patientId),
     queryFn: () => visitsService.getPatientHistory(patientId),
-  });
-
-  const protocolsQuery = useQuery({
-    queryKey: ["clinical-protocols", "active"],
-    enabled: canEditVisits && protocolDialogOpen,
-    staleTime: STATIC_CATALOG_STALE_TIME,
-    queryFn: () => protocolsService.list({ active: true }),
   });
 
   // In demo mode, mirror the backend doctor-only scoping on patient history
@@ -273,19 +254,6 @@ function VisitsPage() {
     setStatus("rascunho");
   }
 
-  function applyProtocol(protocol: ClinicalProtocolItem) {
-    setAnamnesis((prev) =>
-      prev
-        ? `${prev}\n\n[${protocol.title}]\n${protocol.content_template}`
-        : protocol.content_template,
-    );
-    if (!conduct.trim()) {
-      setConduct(`Protocolo aplicado: ${protocol.title}`);
-    }
-    setProtocolDialogOpen(false);
-    toast.success(`Protocolo "${protocol.title}" aplicado ao atendimento.`);
-  }
-
   async function handlePrintVisit(visit: ClinicalVisitItem) {
     setBusyActionId(`visit-${visit.id}`);
     try {
@@ -361,9 +329,15 @@ function VisitsPage() {
   }
 
   const isLocked = editingId !== null && status === "finalizado";
-  const filteredProtocols = (protocolsQuery.data ?? []).filter((p) =>
-    p.title.toLowerCase().includes(protocolQuery.toLowerCase()),
-  );
+  const effectiveDoctorId = ownDoctor?.id ?? doctorId;
+  const selectedPatientName =
+    String(patients.find((p) => p.id === patientId)?.["full_name"] ?? "").trim() ||
+    history?.patient.full_name ||
+    "Paciente não selecionado";
+  const selectedDoctorName =
+    String(doctors.find((d) => d.id === effectiveDoctorId)?.["full_name"] ?? "").trim() ||
+    (isDoctorRole ? clinic.name : "") ||
+    "Médico não informado";
 
   return (
     <ClinicLayout active="visits" title="Prontuários">
@@ -379,19 +353,6 @@ function VisitsPage() {
             canEditVisits
               ? "Registre a evolução clínica à esquerda com o histórico dos seus atendimentos à direita"
               : "Visualize e imprima o histórico completo de consultas, exames e documentos dos pacientes"
-          }
-          secondaryAction={
-            canEditVisits ? (
-              <Button
-                variant="outline"
-                className={styles.protocolTriggerBtn}
-                onClick={() => setProtocolDialogOpen(true)}
-                disabled={isLocked}
-              >
-                <BookOpenText className="h-4 w-4" />
-                Aplicar Protocolo
-              </Button>
-            ) : undefined
           }
           action={
             canEditVisits ? (
@@ -445,48 +406,23 @@ function VisitsPage() {
                 <div className={styles.rowThree}>
                   <div className={styles.field}>
                     <Label>Paciente</Label>
-                    <Select value={patientId} onValueChange={setPatientId} disabled={isLocked}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione o paciente" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {patients.map((p) => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {String(p["full_name"])}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <div className={styles.readonlyBox} title={selectedPatientName}>
+                      <span className={styles.readonlyBoxText}>{selectedPatientName}</span>
+                    </div>
                   </div>
 
                   <div className={styles.field}>
                     <Label>Médico</Label>
-                    <Select
-                      value={ownDoctor?.id ?? doctorId}
-                      onValueChange={setDoctorId}
-                      disabled={isLocked || Boolean(ownDoctor)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione o médico" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {doctors.map((d) => (
-                          <SelectItem key={d.id} value={d.id}>
-                            {String(d["full_name"])}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <div className={styles.readonlyBox} title={selectedDoctorName}>
+                      <span className={styles.readonlyBoxText}>{selectedDoctorName}</span>
+                    </div>
                   </div>
 
                   <div className={styles.field}>
-                    <Label htmlFor="visit-date">Data</Label>
-                    <DateInput
-                      id="visit-date"
-                      value={visitDate}
-                      disabled={isLocked}
-                      onChange={setVisitDate}
-                    />
+                    <Label>Data</Label>
+                    <div className={cn(styles.readonlyBox, styles.readonlyBoxDate)}>
+                      {formatDateBr(visitDate)}
+                    </div>
                   </div>
                 </div>
 
@@ -553,6 +489,7 @@ function VisitsPage() {
                   <Button
                     type="button"
                     variant="outline"
+                    className={styles.actionBtn}
                     onClick={() =>
                       void navigate({
                         to: "/clinical-documents",
@@ -570,7 +507,12 @@ function VisitsPage() {
 
                   {!isLocked && (
                     <div className={styles.btnGroup}>
-                      <Button type="submit" variant="outline" disabled={saveMutation.isPending}>
+                      <Button
+                        type="submit"
+                        variant="outline"
+                        className={styles.actionBtn}
+                        disabled={saveMutation.isPending}
+                      >
                         {saveMutation.isPending ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
                         ) : (
@@ -580,6 +522,7 @@ function VisitsPage() {
                       </Button>
                       <Button
                         type="button"
+                        className={styles.actionBtn}
                         disabled={saveMutation.isPending}
                         onClick={() => saveMutation.mutate("finalizado")}
                       >
@@ -913,45 +856,6 @@ function VisitsPage() {
             )}
           </aside>
         </div>
-
-        {/* Protocol Picker Modal (medico only) */}
-        {canEditVisits && (
-          <Dialog open={protocolDialogOpen} onOpenChange={setProtocolDialogOpen}>
-            <DialogContent>
-              <DialogTitle>Aplicar Protocolo Clínico</DialogTitle>
-              <DialogDescription>
-                Selecione um modelo padronizado para inserir automaticamente na evolução.
-              </DialogDescription>
-
-              <Input
-                placeholder="Buscar protocolo por título…"
-                value={protocolQuery}
-                onChange={(e) => setProtocolQuery(e.target.value)}
-              />
-
-              <div className={styles.protocolList}>
-                {filteredProtocols.length === 0 ? (
-                  <p className={styles.cardSub}>Nenhum protocolo ativo encontrado.</p>
-                ) : (
-                  filteredProtocols.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className={styles.protocolBtn}
-                      onClick={() => applyProtocol(p)}
-                    >
-                      <strong className={styles.protocolTitle}>{p.title}</strong>
-                      <span className={styles.protocolMeta}>
-                        {p.category} {p.specialty ? `· ${p.specialty}` : ""}
-                      </span>
-                      <p className={styles.protocolPreview}>{p.content_template}</p>
-                    </button>
-                  ))
-                )}
-              </div>
-            </DialogContent>
-          </Dialog>
-        )}
       </motion.div>
     </ClinicLayout>
   );

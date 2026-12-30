@@ -87,6 +87,10 @@ describe("Permissões das telas e escala", () => {
     expect(canWrite("procedimentos", "recepcao")).toBe(false);
     expect(hasCapability("recepcao", "canCreateClinicalDocument")).toBe(false);
     expect(hasCapability("recepcao", "canOpenVisitFromQueue")).toBe(false);
+    expect(hasCapability("recepcao", "canRemoveFromQueue")).toBe(true);
+    expect(hasCapability("admin", "canRemoveFromQueue")).toBe(true);
+    expect(hasCapability("medico", "canRemoveFromQueue")).toBe(false);
+    expect(hasCapability("paciente", "canRemoveFromQueue")).toBe(false);
     expect(allowed("protocols", "recepcao")).toBe(false);
     expect(allowed("reviews", "recepcao")).toBe(false);
     expect(allowed("funcionarios", "recepcao")).toBe(false);

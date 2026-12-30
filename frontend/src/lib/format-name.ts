@@ -98,3 +98,13 @@ export function formatPatientShortName(
 
   return `${first} ${last}`;
 }
+
+/**
+ * Replaces the word "Ultrassonografia" (case-insensitive) with "USG"
+ * for compact table display in the frontend without mutating stored data.
+ */
+export function abbreviateUltrassonografia(value: string | null | undefined): string {
+  const clean = normalizeSpaces(value);
+  if (!clean) return "";
+  return clean.replace(/\bultrassonografia\b/gi, "USG");
+}

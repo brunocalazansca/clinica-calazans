@@ -91,13 +91,13 @@
     border-color: var(--color-border);
   }
 
-  html,
-  body {
+  html {
     max-width: 100%;
-    overflow-x: hidden;
   }
 
   body {
+    max-width: 100%;
+    overflow-x: clip;
     margin: 0;
     background-color: var(--color-background);
     color: var(--color-foreground);

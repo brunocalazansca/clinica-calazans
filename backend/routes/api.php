@@ -237,6 +237,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/', [QueueController::class, 'index']);
             Route::patch('/{entry}/status', [QueueController::class, 'updateStatus']);
             Route::post('/call-next', [QueueController::class, 'callNext']);
+            Route::delete('/{entry}', [QueueController::class, 'destroy'])
+                ->middleware('role:admin|recepcao');
         });
 
     // Prontuários e Atendimentos (/api/visits)

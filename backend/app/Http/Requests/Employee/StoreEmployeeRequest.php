@@ -24,7 +24,7 @@ class StoreEmployeeRequest extends FormRequest
             'email' => ['required_without:user_id', 'nullable', 'email', 'max:255'],
             'phone' => ['required_without:user_id', 'nullable', 'string', 'max:30'],
             'quick_pin' => ['required_without:user_id', 'nullable', 'regex:/^\d{4,6}$/'],
-            'password' => ['nullable', 'string', 'min:6', 'max:100'],
+            'password' => ['required_without:user_id', 'nullable', 'string', 'min:6', 'max:100', 'confirmed'],
             'role' => ['sometimes', 'nullable', 'string', Rule::in(['recepcao'])],
             'job_title' => ['sometimes', 'string', 'max:120'],
             'department' => ['sometimes', 'string', 'max:120'],
@@ -49,7 +49,9 @@ class StoreEmployeeRequest extends FormRequest
             'phone.required_without' => 'O telefone / WhatsApp é obrigatório para cadastrar o funcionário.',
             'quick_pin.required_without' => 'O PIN rápido é obrigatório para cadastrar o funcionário.',
             'quick_pin.regex' => 'O PIN rápido deve conter de 4 a 6 dígitos numéricos.',
+            'password.required_without' => 'A senha de acesso é obrigatória para cadastrar o funcionário.',
             'password.min' => 'A senha deve conter no mínimo 6 caracteres.',
+            'password.confirmed' => 'A confirmação de senha não confere.',
             'role.in' => 'O cadastro aceita apenas os perfis Recepção ou Médico.',
         ];
     }

@@ -46,6 +46,28 @@
     }
   }
 
+  .modalContent {
+    display: flex;
+    width: min(95vw, 44rem);
+    max-width: min(95vw, 44rem);
+    max-height: 90vh;
+    flex-direction: column;
+    gap: 0;
+    overflow: hidden;
+    padding: 0;
+  }
+
+  .modalHeader {
+    flex-shrink: 0;
+    border-bottom: 1px solid $color-border;
+    padding: 1rem 2.75rem 1rem 1.25rem;
+    text-align: left;
+
+    @media (min-width: 640px) {
+      padding: 1.25rem 3rem 1.25rem 1.5rem;
+    }
+  }
+
   .form {
     display: flex;
     min-height: 0;

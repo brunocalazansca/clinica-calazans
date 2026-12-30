@@ -8,7 +8,6 @@ import {
   BookOpenText,
   CalendarDays,
   ChevronDown,
-  CircleHelp,
   ClipboardCheck,
   ClipboardList,
   Clock3,
@@ -196,7 +195,6 @@ export function ClinicLayout({
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
-  const [help, setHelp] = useState(false);
   const [notifications, setNotifications] = useState(false);
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -523,52 +521,45 @@ export function ClinicLayout({
           ))}
         </nav>
 
-        <div className={styles.sidebarFooter}>
-          {hasCapability(data.role, "canPreviewPatientPortal") && (
-            <Link
-              to="/$module"
-              params={{ module: "portal" }}
-              title={collapsed ? "Portal do paciente" : undefined}
-              onClick={() => setMobile(false)}
-              className={cn(styles.navItem, collapsed && styles.navItemCollapsed)}
-            >
-              <ShieldCheck className={styles.navIcon} />
-              {!collapsed && (
-                <>
-                  <span className={styles.navLabel}>Portal do paciente</span>
-                  <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-slate-400" />
-                </>
-              )}
-            </Link>
-          )}
+        {(hasCapability(data.role, "canPreviewPatientPortal") ||
+          hasCapability(data.role, "canManageUsers")) && (
+          <div className={styles.sidebarFooter}>
+            {hasCapability(data.role, "canPreviewPatientPortal") && (
+              <Link
+                to="/$module"
+                params={{ module: "portal" }}
+                title={collapsed ? "Portal do paciente" : undefined}
+                onClick={() => setMobile(false)}
+                className={cn(styles.navItem, collapsed && styles.navItemCollapsed)}
+              >
+                <ShieldCheck className={styles.navIcon} />
+                {!collapsed && (
+                  <>
+                    <span className={styles.navLabel}>Portal do paciente</span>
+                    <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-slate-400" />
+                  </>
+                )}
+              </Link>
+            )}
 
-          {hasCapability(data.role, "canManageUsers") && (
-            <Link
-              to="/$module"
-              params={{ module: "usuarios" }}
-              title={collapsed ? "Gestão de usuários" : undefined}
-              onClick={() => setMobile(false)}
-              className={cn(
-                styles.navItem,
-                collapsed && styles.navItemCollapsed,
-                active === "usuarios" && styles.navItemActive,
-              )}
-            >
-              <Settings2 className={styles.navIcon} />
-              {!collapsed && <span className={styles.navLabel}>Gestão de usuários</span>}
-            </Link>
-          )}
-
-          <button
-            type="button"
-            title={collapsed ? "Central de ajuda" : undefined}
-            onClick={() => setHelp(true)}
-            className={cn(styles.navItem, collapsed && styles.navItemCollapsed)}
-          >
-            <CircleHelp className={styles.navIcon} />
-            {!collapsed && <span className={styles.navLabel}>Central de ajuda</span>}
-          </button>
-        </div>
+            {hasCapability(data.role, "canManageUsers") && (
+              <Link
+                to="/$module"
+                params={{ module: "usuarios" }}
+                title={collapsed ? "Gestão de usuários" : undefined}
+                onClick={() => setMobile(false)}
+                className={cn(
+                  styles.navItem,
+                  collapsed && styles.navItemCollapsed,
+                  active === "usuarios" && styles.navItemActive,
+                )}
+              >
+                <Settings2 className={styles.navIcon} />
+                {!collapsed && <span className={styles.navLabel}>Gestão de usuários</span>}
+              </Link>
+            )}
+          </div>
+        )}
       </aside>
 
       {mobile && (
@@ -727,39 +718,11 @@ export function ClinicLayout({
         </footer>
       </div>
 
-      <Dialog open={help} onOpenChange={setHelp}>
-        <DialogContent>
-          <DialogTitle>Central de ajuda</DialogTitle>
-          <DialogDescription>Atalhos rápidos para o dia a dia da clínica.</DialogDescription>
-          <div className={styles.helpList}>
-            <div className={styles.helpCard}>
-              <strong className={styles.helpTitle}>1. Atendimento e Exames</strong>
-              <p className={styles.helpText}>
-                Gerencie agenda, cadastre pacientes e libere laudos com acesso privado ao paciente.
-              </p>
-            </div>
-            <div className={styles.helpCard}>
-              <strong className={styles.helpTitle}>2. Financeiro e Caixa</strong>
-              <p className={styles.helpText}>
-                Os valores são calculados automaticamente pelo catálogo e conferidos no fechamento
-                diário.
-              </p>
-            </div>
-            <div className={styles.helpCard}>
-              <strong className={styles.helpTitle}>3. Ponto, Horas e Folgas</strong>
-              <p className={styles.helpText}>
-                Dias com ultrassom protegem automaticamente a cobertura mínima da recepção.
-              </p>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
       <Dialog open={notifications} onOpenChange={setNotifications}>
         <DialogContent>
           <DialogTitle>Pendências do dia</DialogTitle>
           <DialogDescription>Itens que aguardam ação da equipe.</DialogDescription>
-          <div className={styles.helpList}>
+          <div className={styles.notifList}>
             <div className={styles.notifCard}>
               <div>
                 <p className={styles.notifTitle}>Vales pendentes</p>

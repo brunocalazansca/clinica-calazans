@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\QueueEntry;
 use App\Models\User;
+use App\Repositories\Contracts\CashClosingRepositoryInterface;
+use App\Repositories\Contracts\FinancialTransactionRepositoryInterface;
 use App\Repositories\Contracts\QueueEntryRepositoryInterface;
 use App\Support\DomainCache;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -16,6 +18,8 @@ class QueueService
     public function __construct(
         private readonly QueueEntryRepositoryInterface $queue,
         private readonly ExamResultService $examResults,
+        private readonly FinancialTransactionRepositoryInterface $financialTransactions,
+        private readonly CashClosingRepositoryInterface $cashClosings,
         private readonly DomainCache $cache,
     ) {}
 
@@ -114,5 +118,53 @@ class QueueService
         }
 
         return $this->updateStatus($next->id, ['status' => 'chamado']);
+    }
+
+    /**
+     * Removes a patient entry from the attendance queue and reverses any financial
+     * transaction(s) linked to the same exam attendance, preserving closed cash integrity (RN-018).
+     *
+     * @return array{id: string, removed_financial_count: int, removed_financial_total: float}
+     */
+    public function remove(string $id): array
+    {
+        /** @var QueueEntry $entry */
+        $entry = $this->queue->findOrFail($id);
+
+        $linkedTransactions = $entry->exam_result_id !== null
+            ? $this->financialTransactions->getByExamResultId((string) $entry->exam_result_id)
+            : collect();
+
+        foreach ($linkedTransactions as $tx) {
+            if ($this->cashClosings->existsForDate($tx->transaction_date->toDateString())) {
+                throw ValidationException::withMessages([
+                    'transaction_date' => ['Não é possível remover este paciente da fila pois o caixa da data do recebimento já foi fechado.'],
+                ]);
+            }
+        }
+
+        $removedCount = $linkedTransactions->count();
+        $removedTotal = round((float) $linkedTransactions->sum('amount'), 2);
+
+        DB::transaction(function () use ($entry, $linkedTransactions): void {
+            foreach ($linkedTransactions as $tx) {
+                $this->financialTransactions->delete($tx);
+            }
+
+            $this->queue->delete($entry);
+        });
+
+        $this->cache->bumpMany([
+            DomainCache::DOMAIN_QUEUE,
+            DomainCache::DOMAIN_FINANCE,
+            DomainCache::DOMAIN_EXAMS,
+            DomainCache::DOMAIN_DASHBOARD,
+        ]);
+
+        return [
+            'id' => (string) $entry->id,
+            'removed_financial_count' => $removedCount,
+            'removed_financial_total' => $removedTotal,
+        ];
     }
 }

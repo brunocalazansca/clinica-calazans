@@ -109,6 +109,8 @@ describe("ClinicalDocumentPreview — folha única na tela e aviso discreto de 2
     expect(screen.getByText("Ana Clara")).toBeInTheDocument();
     expect(screen.getByText(/Dipirona 500mg/)).toBeInTheDocument();
     expect(screen.getByText("Assinatura e Carimbo do Médico")).toBeInTheDocument();
+    expect(screen.getByText("CRM-DF 12345")).toBeInTheDocument();
+    expect(screen.queryByText(/Clínica Médica/)).not.toBeInTheDocument();
     expect(screen.getByText(new RegExp(CLINIC_IDENTITY.address))).toBeInTheDocument();
   });
 
@@ -215,11 +217,15 @@ describe("buildClinicalDocumentPdfDoc — emissão automática em 2 vias (Farmá
     expect(page1).not.toContain("2ª VIA - PACIENTE");
     expect(page1).toContain("Ana Clara Mendes");
     expect(page1).toContain("Amoxicilina 500mg");
+    expect(page1).toContain("CRM-DF 12345");
+    expect(page1).not.toContain("Clínica Médica");
 
     expect(page2).toContain("2ª VIA - PACIENTE");
     expect(page2).not.toContain("1ª VIA - FARMÁCIA");
     expect(page2).toContain("Ana Clara Mendes");
     expect(page2).toContain("Amoxicilina 500mg");
+    expect(page2).toContain("CRM-DF 12345");
+    expect(page2).not.toContain("Clínica Médica");
   });
 
   it("gera Receituário de Controle Especial sempre em 2 vias, mesmo para registro legado sem include_second_via", async () => {

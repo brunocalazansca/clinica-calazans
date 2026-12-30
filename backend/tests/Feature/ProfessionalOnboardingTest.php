@@ -32,7 +32,7 @@ class ProfessionalOnboardingTest extends TestCase
         return $user;
     }
 
-    public function test_admin_registers_employees_and_doctors_completely_and_rejects_admin_role_or_missing_fields(): void
+    public function test_admin_registers_employees_and_doctors_requiring_confirmed_password_and_rejects_admin_role(): void
     {
         $admin = $this->createUserWithRole('admin');
         Sanctum::actingAs($admin);
@@ -44,6 +44,8 @@ class ProfessionalOnboardingTest extends TestCase
             'phone' => '(61) 99999-0001',
             'email' => 'admin.tentativa@calazans.med.br',
             'quick_pin' => '1234',
+            'password' => 'Senha123',
+            'password_confirmation' => 'Senha123',
             'role' => 'admin',
             'base_salary' => 3000,
             'expected_lunch_out' => '12:00',
@@ -51,12 +53,25 @@ class ProfessionalOnboardingTest extends TestCase
             'hire_date' => '2026-12-26',
         ])->assertUnprocessable()->assertJsonValidationErrors(['role']);
 
-        // Reject doctor creation without required registration fields (email, cpf, phone, quick_pin)
+        // Reject doctor creation without required registration fields (email, cpf, phone, quick_pin, password)
         $this->postJson('/api/schedules/doctors', [
             'full_name' => 'Dr. Incompleto',
             'crm' => 'CRM-DF 88888',
             'specialty' => 'Cardiologia',
-        ])->assertUnprocessable()->assertJsonValidationErrors(['email', 'cpf', 'phone', 'quick_pin']);
+        ])->assertUnprocessable()->assertJsonValidationErrors(['email', 'cpf', 'phone', 'quick_pin', 'password']);
+
+        // Reject mismatched password confirmation
+        $this->postJson('/api/schedules/doctors', [
+            'full_name' => 'Dr. Senha Divergente',
+            'crm' => 'CRM-DF 88889',
+            'specialty' => 'Cardiologia',
+            'cpf' => '111.111.111-88',
+            'phone' => '(61) 99999-0009',
+            'email' => 'dr.divergente@gmail.com',
+            'quick_pin' => '1234',
+            'password' => 'Senha123',
+            'password_confirmation' => 'OutraSenha',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['password']);
 
         // Reject `admin` role on doctor creation
         $this->postJson('/api/schedules/doctors', [
@@ -67,16 +82,20 @@ class ProfessionalOnboardingTest extends TestCase
             'phone' => '(61) 99999-0002',
             'email' => 'dr.tentativa@calazans.med.br',
             'quick_pin' => '1234',
+            'password' => 'Senha123',
+            'password_confirmation' => 'Senha123',
             'role' => 'admin',
         ])->assertUnprocessable()->assertJsonValidationErrors(['role']);
 
-        // Complete employee registration by admin (no password needed -> ready for Google login)
+        // Complete employee registration by admin
         $empRes = $this->postJson('/api/employees', [
             'full_name' => 'Camila Recepção',
             'cpf' => '222.222.222-22',
             'phone' => '(61) 98888-1111',
             'email' => 'camila@gmail.com',
             'quick_pin' => '2580',
+            'password' => 'Camila123',
+            'password_confirmation' => 'Camila123',
             'role' => 'recepcao',
             'base_salary' => 2600,
             'expected_lunch_out' => '12:00',
@@ -89,14 +108,14 @@ class ProfessionalOnboardingTest extends TestCase
         $this->assertNull($empRes->json('data.activation_url'));
 
         $empUser = User::findOrFail($empRes->json('data.user_id'));
-        $this->assertNull($empUser->password);
+        $this->assertTrue(Hash::check('Camila123', (string) $empUser->password));
         $this->assertTrue($empUser->hasRole('recepcao'));
         $this->assertNotNull($empUser->onboarding_completed_at);
         $this->assertSame('222.222.222-22', $empUser->cpf);
         $this->assertSame('(61) 98888-1111', $empUser->phone);
         $this->assertTrue(Hash::check('2580', (string) $empUser->quick_pin_hash));
 
-        // Complete doctor registration by admin (ready for Google login)
+        // Complete doctor registration by admin
         $docRes = $this->postJson('/api/schedules/doctors', [
             'full_name' => 'Dra. Beatriz Silva',
             'crm' => 'CRM-DF 54321',
@@ -105,6 +124,8 @@ class ProfessionalOnboardingTest extends TestCase
             'phone' => '(61) 97777-2222',
             'email' => 'beatriz@gmail.com',
             'quick_pin' => '4321',
+            'password' => 'Beatriz123',
+            'password_confirmation' => 'Beatriz123',
             'role' => 'medico',
         ])->assertCreated();
 
@@ -113,7 +134,7 @@ class ProfessionalOnboardingTest extends TestCase
         $this->assertNull($docRes->json('data.activation_url'));
 
         $docUser = User::findOrFail($docRes->json('data.user_id'));
-        $this->assertNull($docUser->password);
+        $this->assertTrue(Hash::check('Beatriz123', (string) $docUser->password));
         $this->assertTrue($docUser->hasRole('medico'));
         $this->assertNotNull($docUser->onboarding_completed_at);
         $this->assertSame('333.333.333-33', $docUser->cpf);
@@ -121,7 +142,7 @@ class ProfessionalOnboardingTest extends TestCase
         $this->assertTrue(Hash::check('4321', (string) $docUser->quick_pin_hash));
     }
 
-    public function test_admin_registered_doctor_and_employee_can_login_directly_via_google_without_onboarding_screen(): void
+    public function test_admin_registered_doctor_can_login_directly_via_google_and_password_without_onboarding_screen(): void
     {
         $admin = $this->createUserWithRole('admin');
         Sanctum::actingAs($admin);
@@ -134,15 +155,19 @@ class ProfessionalOnboardingTest extends TestCase
             'phone' => '(61) 96666-3333',
             'email' => 'gabriel.med@gmail.com',
             'quick_pin' => '9876',
+            'password' => 'Gabriel123',
+            'password_confirmation' => 'Gabriel123',
         ])->assertCreated();
 
         $docUserId = (int) $docRes->json('data.user_id');
 
-        // Password login without password set guides user to Google login
+        // Login with email/password works immediately
         $this->postJson('/api/auth/login', [
             'identifier' => 'gabriel.med@gmail.com',
-            'password' => 'qualquer123',
-        ])->assertUnprocessable()->assertJsonValidationErrors(['identifier']);
+            'password' => 'Gabriel123',
+        ])->assertOk()
+            ->assertJsonPath('data.user.role', 'medico')
+            ->assertJsonPath('data.user.needs_onboarding', false);
 
         // Simulate Google OAuth callback matching admin-registered doctor email
         $socialUser = new SocialiteUser;
@@ -165,7 +190,7 @@ class ProfessionalOnboardingTest extends TestCase
         $token = (string) $oauthRes->json('data.token');
         $this->assertNotEmpty($token);
 
-        // Quick PIN configured by admin already works immediately after Google login
+        // Quick PIN configured by admin works immediately after Google login
         $this->app['auth']->forgetGuards();
         $this->withHeader('Authorization', "Bearer {$token}")
             ->postJson('/api/auth/pin/verify', ['pin' => '9876'])
@@ -176,7 +201,7 @@ class ProfessionalOnboardingTest extends TestCase
         $this->postJson('/api/auth/complete-registration', [])->assertNotFound();
     }
 
-    public function test_admin_can_also_set_optional_password_and_deactivate_account_blocking_access(): void
+    public function test_admin_deactivation_revokes_tokens_and_blocks_login(): void
     {
         $admin = $this->createUserWithRole('admin');
         Sanctum::actingAs($admin);
@@ -188,6 +213,7 @@ class ProfessionalOnboardingTest extends TestCase
             'email' => 'fernanda@gmail.com',
             'quick_pin' => '1357',
             'password' => 'SenhaForte123',
+            'password_confirmation' => 'SenhaForte123',
             'base_salary' => 2500,
             'expected_lunch_out' => '12:00',
             'expected_clock_out' => '18:00',
@@ -196,7 +222,6 @@ class ProfessionalOnboardingTest extends TestCase
 
         $staffId = (int) $empRes->json('data.user_id');
 
-        // Login with optional password works directly
         $loginRes = $this->postJson('/api/auth/login', [
             'identifier' => 'fernanda@gmail.com',
             'password' => 'SenhaForte123',

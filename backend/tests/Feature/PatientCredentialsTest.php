@@ -37,6 +37,12 @@ class PatientCredentialsTest extends TestCase
         $recepcao = $this->createUserWithRole('recepcao');
         Sanctum::actingAs($recepcao);
 
+        // 0. Reject patient creation missing required birth_date or phone
+        $this->postJson('/api/patients', [
+            'full_name' => 'Paciente Incompleto',
+            'cpf' => '000.111.222-33',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['birth_date', 'phone']);
+
         // 1. Accents, cedilha & middle names => "joao.araujo", without email
         $res1 = $this->postJson('/api/patients', [
             'full_name' => 'João Pedro de Araújo',
@@ -72,6 +78,8 @@ class PatientCredentialsTest extends TestCase
         $resSingle = $this->postJson('/api/patients', [
             'full_name' => 'Conceição',
             'cpf' => '222.333.444-55',
+            'birth_date' => '1975-03-20',
+            'phone' => '(61) 98888-2222',
         ])->assertCreated();
         $resSingle->assertJsonPath('data.username', 'conceicao');
 
@@ -79,14 +87,20 @@ class PatientCredentialsTest extends TestCase
         $m1 = $this->postJson('/api/patients', [
             'full_name' => 'Maria Silva',
             'cpf' => '333.444.555-01',
+            'birth_date' => '1980-01-10',
+            'phone' => '(61) 98888-3331',
         ])->assertCreated();
         $m2 = $this->postJson('/api/patients', [
             'full_name' => 'Maria Aparecida Silva',
             'cpf' => '333.444.555-02',
+            'birth_date' => '1982-02-15',
+            'phone' => '(61) 98888-3332',
         ])->assertCreated();
         $m3 = $this->postJson('/api/patients', [
             'full_name' => 'Mária da Silva',
             'cpf' => '333.444.555-03',
+            'birth_date' => '1985-06-22',
+            'phone' => '(61) 98888-3333',
         ])->assertCreated();
 
         $m1->assertJsonPath('data.username', 'maria.silva');
@@ -103,6 +117,8 @@ class PatientCredentialsTest extends TestCase
         $created = $this->postJson('/api/patients', [
             'full_name' => 'José Carlos Mendonça',
             'cpf' => '456.789.123-00',
+            'birth_date' => '1988-09-14',
+            'phone' => '(61) 97777-4444',
             'email' => 'jose.mendonca@exemplo.com',
         ])->assertCreated();
 

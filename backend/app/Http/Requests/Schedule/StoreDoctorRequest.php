@@ -24,7 +24,7 @@ class StoreDoctorRequest extends FormRequest
             'cpf' => ['required_without:user_id', 'nullable', 'string', 'max:20'],
             'phone' => ['required_without:user_id', 'nullable', 'string', 'max:30'],
             'quick_pin' => ['required_without:user_id', 'nullable', 'regex:/^\d{4,6}$/'],
-            'password' => ['nullable', 'string', 'min:6', 'max:100'],
+            'password' => ['required_without:user_id', 'nullable', 'string', 'min:6', 'max:100', 'confirmed'],
             'role' => ['sometimes', 'nullable', 'string', Rule::in(['medico'])],
             'crm' => ['required', 'string', 'max:40', 'unique:doctors,crm'],
             'specialty' => ['required', 'string', 'max:150'],
@@ -44,7 +44,9 @@ class StoreDoctorRequest extends FormRequest
             'phone.required_without' => 'O telefone / WhatsApp é obrigatório para cadastrar o médico.',
             'quick_pin.required_without' => 'O PIN rápido é obrigatório para cadastrar o médico.',
             'quick_pin.regex' => 'O PIN rápido deve conter de 4 a 6 dígitos numéricos.',
+            'password.required_without' => 'A senha de acesso é obrigatória para cadastrar o médico.',
             'password.min' => 'A senha deve conter no mínimo 6 caracteres.',
+            'password.confirmed' => 'A confirmação de senha não confere.',
             'crm.unique' => 'Já existe um médico cadastrado com este CRM.',
             'role.in' => 'O cadastro aceita apenas os perfis Recepção ou Médico.',
         ];

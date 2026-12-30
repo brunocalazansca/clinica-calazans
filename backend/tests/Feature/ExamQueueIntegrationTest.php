@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\CashClosing;
 use App\Models\Doctor;
+use App\Models\ExamCatalog;
 use App\Models\ExamResult;
+use App\Models\FinancialTransaction;
 use App\Models\Patient;
 use App\Models\QueueEntry;
 use App\Models\User;
@@ -320,5 +323,137 @@ class ExamQueueIntegrationTest extends TestCase
         $this->assertSame('Disponível', $exam->status);
         $this->assertNotNull($exam->released_at);
         Storage::disk(ExamResultService::DISK)->assertExists((string) $exam->file_path);
+    }
+
+    public function test_removing_queue_entry_deletes_entry_and_reverses_linked_financial_transactions(): void
+    {
+        Storage::fake(ExamResultService::DISK);
+
+        $recepcao = $this->createUserWithRole('recepcao');
+        $medico = $this->createUserWithRole('medico');
+        $patient = Patient::create([
+            'full_name' => 'Fernanda Rocha',
+            'cpf' => '888.777.666-55',
+        ]);
+        $doctor = Doctor::create([
+            'user_id' => $medico->id,
+            'full_name' => 'Dr. Anderson Calazans',
+            'crm' => 'CRM-GO 12345',
+            'specialty' => 'Ultrassonografia',
+            'active' => true,
+        ]);
+        $hemograma = ExamCatalog::create([
+            'name' => 'Hemograma',
+            'financial_category' => 'Laboratorial',
+            'price_cash' => 25.00,
+            'price_cash_bundle' => 15.00,
+            'price_card' => 28.00,
+            'price_card_bundle' => 18.00,
+            'active' => true,
+        ]);
+        $glicemia = ExamCatalog::create([
+            'name' => 'Glicemia Jejum',
+            'financial_category' => 'Laboratorial',
+            'price_cash' => 30.00,
+            'price_cash_bundle' => 15.00,
+            'price_card' => 32.00,
+            'price_card_bundle' => 18.00,
+            'active' => true,
+        ]);
+
+        Sanctum::actingAs($recepcao);
+
+        // Create bundled lab exam -> auto-creates queue entry + 2 financial transactions totaling R$ 30,00
+        $created = $this->postJson('/api/exams', [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'category' => 'Laboratorial',
+            'title' => 'Hemograma · Glicemia Jejum',
+            'exam_catalog_ids' => [$hemograma->id, $glicemia->id],
+            'payment_method' => 'Dinheiro',
+            'transaction_date' => '2026-12-29',
+            'send_to_queue' => true,
+        ])->assertCreated();
+
+        $examId = (string) $created->json('data.id');
+        $queueId = (string) $created->json('data.queue_entry_id');
+
+        // Prime caches before removal
+        $this->getJson('/api/queue')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/finance/transactions?date=2026-12-29')->assertOk()->assertJsonCount(2, 'data');
+
+        // Medico is blocked from deleting queue entries / reversing finance
+        Sanctum::actingAs($medico);
+        $this->deleteJson("/api/queue/{$queueId}")->assertForbidden();
+        $this->assertSame(1, QueueEntry::count());
+        $this->assertSame(2, FinancialTransaction::where('exam_result_id', $examId)->count());
+
+        // Recepcao removes patient from queue -> queue entry + both financial transactions removed
+        Sanctum::actingAs($recepcao);
+        $this->deleteJson("/api/queue/{$queueId}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $queueId)
+            ->assertJsonPath('data.removed_financial_count', 2)
+            ->assertJsonPath('data.removed_financial_total', 30);
+
+        $this->assertSame(0, QueueEntry::count());
+        $this->assertSame(0, FinancialTransaction::where('exam_result_id', $examId)->count());
+
+        // Queue and finance API caches must reflect removal immediately
+        $this->getJson('/api/queue')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/finance/transactions?date=2026-12-29')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_removing_queue_entry_is_blocked_when_cash_for_transaction_date_is_closed(): void
+    {
+        Storage::fake(ExamResultService::DISK);
+
+        $admin = $this->createUserWithRole('admin');
+        $patient = Patient::create([
+            'full_name' => 'Gabriel Lima',
+            'cpf' => '999.888.777-66',
+        ]);
+        $usg = ExamCatalog::create([
+            'name' => 'Ultrassonografia das Mamas',
+            'financial_category' => 'Ultrassonografia',
+            'price_cash' => 160.00,
+            'price_card' => 180.00,
+            'active' => true,
+        ]);
+
+        Sanctum::actingAs($admin);
+
+        $created = $this->postJson('/api/exams', [
+            'patient_id' => $patient->id,
+            'category' => 'Ultrassonografia',
+            'title' => 'Ultrassonografia das Mamas',
+            'exam_catalog_ids' => [$usg->id],
+            'payment_method' => 'Dinheiro',
+            'transaction_date' => '2026-12-29',
+            'send_to_queue' => true,
+        ])->assertCreated();
+
+        $examId = (string) $created->json('data.id');
+        $queueId = (string) $created->json('data.queue_entry_id');
+
+        CashClosing::create([
+            'closing_date' => '2026-12-29',
+            'closed_by_user_id' => $admin->id,
+            'closed_by_name' => $admin->name,
+            'system_total_cash' => 160,
+            'system_total_card' => 0,
+            'declared_cash' => 160,
+            'declared_card' => 0,
+            'total_laboratorial' => 0,
+            'total_clinico' => 0,
+            'total_imagem' => 160,
+        ]);
+
+        $this->deleteJson("/api/queue/{$queueId}")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['transaction_date']);
+
+        $this->assertSame(1, QueueEntry::where('id', $queueId)->count());
+        $this->assertSame(1, FinancialTransaction::where('exam_result_id', $examId)->count());
     }
 }

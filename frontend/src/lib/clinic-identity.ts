@@ -32,7 +32,7 @@ export const CLINIC_IDENTITY: ClinicIdentityConfig = {
   name: "Calazans Medicina e Diagnóstico",
   subtitle: "Ultrassonografia · Exames Laboratoriais · Consultas Especializadas",
   phone: "(61) 3637-3733",
-  phones: "(61) 3637-3733 / 9.8440-7548",
+  phones: "(61) 3637-3733",
   address: "QD 09 LOTE 10 LOJA 02/03 – Santa Rita – Planaltina-GO",
   cityUf: "Planaltina-GO",
   logoUrl: "/calazans-logo.png",

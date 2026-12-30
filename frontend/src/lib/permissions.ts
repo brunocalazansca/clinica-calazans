@@ -39,6 +39,7 @@ export type CapabilityKey =
   | "canAccessClinicalHistory"
   | "canEditClinicalVisits"
   | "canOpenVisitFromQueue"
+  | "canRemoveFromQueue"
   | "canRequestReview"
   | "canPreviewPatientPortal";
 
@@ -100,6 +101,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       canAccessClinicalHistory: true,
       canEditClinicalVisits: false,
       canOpenVisitFromQueue: true,
+      canRemoveFromQueue: true,
       canRequestReview: true,
       canPreviewPatientPortal: true,
     },
@@ -153,6 +155,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       canAccessClinicalHistory: true,
       canEditClinicalVisits: false,
       canOpenVisitFromQueue: false,
+      canRemoveFromQueue: true,
       canRequestReview: false,
       canPreviewPatientPortal: true,
     },
@@ -196,6 +199,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       canAccessClinicalHistory: true,
       canEditClinicalVisits: true,
       canOpenVisitFromQueue: true,
+      canRemoveFromQueue: false,
       canRequestReview: true,
       canPreviewPatientPortal: false,
     },
@@ -220,6 +224,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissionConfig> = {
       canAccessClinicalHistory: false,
       canEditClinicalVisits: false,
       canOpenVisitFromQueue: false,
+      canRemoveFromQueue: false,
       canRequestReview: false,
       canPreviewPatientPortal: false,
     },

@@ -67,4 +67,11 @@ class QueueController extends Controller
 
         return ApiResponse::success(new QueueEntryResource($called), 'Próximo paciente chamado.');
     }
+
+    public function destroy(string $entry): JsonResponse
+    {
+        $result = $this->queue->remove($entry);
+
+        return ApiResponse::success($result, 'Paciente removido da fila de atendimento.');
+    }
 }

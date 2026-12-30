@@ -49,12 +49,20 @@ class DoctorService
             $quickPin = isset($data['quick_pin']) ? trim((string) $data['quick_pin']) : '';
             $password = isset($data['password']) && trim((string) $data['password']) !== ''
                 ? (string) $data['password']
-                : null;
+                : '';
             $role = isset($data['role']) && trim((string) $data['role']) !== ''
                 ? trim((string) $data['role'])
                 : 'medico';
 
-            unset($data['email'], $data['cpf'], $data['phone'], $data['quick_pin'], $data['password'], $data['role']);
+            unset(
+                $data['email'],
+                $data['cpf'],
+                $data['phone'],
+                $data['quick_pin'],
+                $data['password'],
+                $data['password_confirmation'],
+                $data['role'],
+            );
 
             if (empty($data['user_id']) && $email !== null) {
                 $user = $this->onboarding->registerProfessional(

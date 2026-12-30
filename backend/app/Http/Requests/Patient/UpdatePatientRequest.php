@@ -22,8 +22,8 @@ class UpdatePatientRequest extends FormRequest
         return [
             'full_name' => ['sometimes', 'required', 'string', 'max:255'],
             'cpf' => ['sometimes', 'required', 'string', 'max:20', Rule::unique('patients', 'cpf')->ignore($id)],
-            'birth_date' => ['nullable', 'date'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'birth_date' => ['sometimes', 'required', 'date'],
+            'phone' => ['sometimes', 'required', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:255'],
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
         ];

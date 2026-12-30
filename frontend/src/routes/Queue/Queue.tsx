@@ -15,6 +15,7 @@ import {
   Megaphone,
   Search,
   ShieldAlert,
+  Trash2,
   Upload,
   UserCheck,
   UserX,
@@ -52,11 +53,13 @@ import {
 } from "@/components/Select/Select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/Tabs/Tabs";
 import { InfoTooltip, TooltipProvider } from "@/components/Tooltip/Tooltip";
+import { ConfirmDialog } from "@/components/ConfirmDialog/ConfirmDialog";
 import { PinConfirmDialog } from "@/components/PinConfirmDialog/PinConfirmDialog";
 import { uploadExamResultFile } from "@/lib/api";
-import type { ClinicData } from "@/lib/clinic";
+import { money, type ClinicData } from "@/lib/clinic";
 import { clinicHead } from "@/lib/clinic-head";
 import {
+  abbreviateUltrassonografia,
   formatDoctorShortName,
   formatDoctorTooltip,
   formatPatientShortName,
@@ -155,12 +158,14 @@ function QueuePage() {
   const [doctorFilter, setDoctorFilter] = useState("all");
 
   const [pinAction, setPinAction] = useState<{ label: string; run: () => void } | null>(null);
+  const [entryToRemove, setEntryToRemove] = useState<QueueEntryItem | null>(null);
   const [finalizeExamEntry, setFinalizeExamEntry] = useState<QueueEntryItem | null>(null);
   const [reportFile, setReportFile] = useState<File | null>(null);
   const [draggingReport, setDraggingReport] = useState(false);
   const reportInputRef = useRef<HTMLInputElement | null>(null);
 
   const canOpenVisit = hasCapability(clinic.role, "canOpenVisitFromQueue");
+  const canRemoveFromQueue = hasCapability(clinic.role, "canRemoveFromQueue");
 
   const doctors = useLookupTable("doctors", clinic.role !== "paciente");
 
@@ -208,10 +213,14 @@ function QueuePage() {
       id: string;
       status: QueueStatus;
       successMessage?: string;
+      openChartFor?: QueueEntryItem;
     }) => queueService.updateStatus(id, { status }),
     onSuccess: (updated, vars) => {
       invalidateQueueAndExams();
       toast.success(vars.successMessage ?? `Status atualizado para "${STATUS_LABELS[updated.status]}".`);
+      if (vars.openChartFor) {
+        openPatientChart(vars.openChartFor);
+      }
     },
     onError: (err) => toast.error(err.message),
   });
@@ -286,7 +295,54 @@ function QueuePage() {
       void queryClient.invalidateQueries({ queryKey: ["clinical-queue"] });
       void queryClient.invalidateQueries({ queryKey: ["queue"] });
       toast.success(`Paciente chamado: ${called.patient_name ?? "Paciente"}.`);
-      setTab("em_atendimento");
+      openPatientChart(called);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const removeMutation = useMutation({
+    mutationFn: async (entry: QueueEntryItem) => {
+      const result = await queueService.remove(entry.id);
+      if (clinic.demo && entry.exam_result_id) {
+        let removedCount = 0;
+        let removedTotal = 0;
+        queryClient.setQueryData<ClinicData>(["clinic"], (old) => {
+          if (!old) return old;
+          const kept = old.rows.financial_transactions.filter((tx) => {
+            if (tx["exam_result_id"] === entry.exam_result_id) {
+              removedCount += 1;
+              removedTotal += Number(tx["amount"] ?? 0);
+              return false;
+            }
+            return true;
+          });
+          return {
+            ...old,
+            rows: {
+              ...old.rows,
+              financial_transactions: kept,
+            },
+          };
+        });
+        return {
+          ...result,
+          removed_financial_count: removedCount,
+          removed_financial_total: Math.round(removedTotal * 100) / 100,
+        };
+      }
+      return result;
+    },
+    onSuccess: (result) => {
+      invalidateQueueAndExams();
+      invalidateClinicTable(queryClient, "financial_transactions");
+      if (result.removed_financial_count > 0) {
+        toast.success(
+          `Paciente removido da fila e ${money(result.removed_financial_total)} removido do financeiro.`,
+        );
+      } else {
+        toast.success("Paciente removido da fila de atendimento.");
+      }
+      setEntryToRemove(null);
     },
     onError: (err) => toast.error(err.message),
   });
@@ -319,7 +375,10 @@ function QueuePage() {
         if (debouncedSearch) {
           const term = debouncedSearch.toLowerCase();
           const patientMatch = String(entry.patient_name ?? "").toLowerCase().includes(term);
-          const examMatch = String(entry.exam_result?.title ?? "").toLowerCase().includes(term);
+          const examTitle = String(entry.exam_result?.title ?? "");
+          const examMatch =
+            examTitle.toLowerCase().includes(term) ||
+            abbreviateUltrassonografia(examTitle).toLowerCase().includes(term);
           if (!patientMatch && !examMatch) return false;
         }
         return true;
@@ -346,10 +405,7 @@ function QueuePage() {
     );
   }
 
-  function startVisit(entry: QueueEntryItem) {
-    if (entry.status === "aguardando" || entry.status === "chamado") {
-      statusMutation.mutate({ id: entry.id, status: "em_atendimento" });
-    }
+  function openPatientChart(entry: QueueEntryItem) {
     void navigate({
       to: "/visits",
       search: {
@@ -358,6 +414,13 @@ function QueuePage() {
         ...(entry.doctor_id ? { doctorId: entry.doctor_id } : {}),
       },
     });
+  }
+
+  function startVisit(entry: QueueEntryItem) {
+    if (entry.status === "aguardando" || entry.status === "chamado") {
+      statusMutation.mutate({ id: entry.id, status: "em_atendimento" });
+    }
+    openPatientChart(entry);
   }
 
   function handleFinalizeClick(entry: QueueEntryItem) {
@@ -514,6 +577,7 @@ function QueuePage() {
           r.service_type === "ultrassom" && r.exam_result_id ? r.exam_result?.title?.trim() : "";
 
         if (ultrasoundExamTitle) {
+          const displayTitle = abbreviateUltrassonografia(ultrasoundExamTitle);
           return (
             <div className={cn(styles.serviceCell, styles.serviceCellFull)}>
               <InfoTooltip content={examTooltip}>
@@ -526,7 +590,7 @@ function QueuePage() {
                   title={examTooltip}
                 >
                   <FileText className="h-3 w-3 shrink-0 mt-0.5" />
-                  <span className={styles.examPillTextFull}>{ultrasoundExamTitle}</span>
+                  <span className={styles.examPillTextFull}>{displayTitle}</span>
                 </span>
               </InfoTooltip>
             </div>
@@ -535,7 +599,9 @@ function QueuePage() {
 
         return (
           <div className={styles.serviceCell}>
-            <span className={styles.serviceTag}>{SERVICE_LABELS[r.service_type]}</span>
+            <span className={styles.serviceTag}>
+              {abbreviateUltrassonografia(SERVICE_LABELS[r.service_type])}
+            </span>
             {r.exam_result_id && (
               <InfoTooltip content={examTooltip}>
                 <span
@@ -547,7 +613,7 @@ function QueuePage() {
                 >
                   <FileText className="h-3 w-3 shrink-0" />
                   <span className={styles.examPillText}>
-                    {r.exam_result?.title ?? "Exame vinculado"}
+                    {abbreviateUltrassonografia(r.exam_result?.title) || "Exame vinculado"}
                   </span>
                 </span>
               </InfoTooltip>
@@ -689,7 +755,14 @@ function QueuePage() {
                         variant="outline"
                         className={styles.actionBtn}
                         disabled={statusMutation.isPending}
-                        onClick={() => statusMutation.mutate({ id: entry.id, status: "chamado" })}
+                        onClick={() =>
+                          statusMutation.mutate({
+                            id: entry.id,
+                            status: "chamado",
+                            successMessage: `Paciente chamado: ${entry.patient_name ?? "Paciente"}.`,
+                            openChartFor: entry,
+                          })
+                        }
                       >
                         <Megaphone className="h-3.5 w-3.5" />
                         Chamar
@@ -771,6 +844,15 @@ function QueuePage() {
                     destructive: true,
                     separatorBefore: true,
                     onClick: () => statusMutation.mutate({ id: entry.id, status: "ausente" }),
+                  });
+                }
+                if (canRemoveFromQueue) {
+                  actions.push({
+                    label: "Remover da fila",
+                    icon: Trash2,
+                    destructive: true,
+                    separatorBefore: false,
+                    onClick: () => setEntryToRemove(entry),
                   });
                 }
                 return actions;
@@ -942,6 +1024,36 @@ function QueuePage() {
             )}
           </DialogContent>
         </Dialog>
+
+        <ConfirmDialog
+          open={Boolean(entryToRemove)}
+          onOpenChange={(open) => {
+            if (!open && !removeMutation.isPending) {
+              setEntryToRemove(null);
+            }
+          }}
+          title="Remover paciente da fila?"
+          description={
+            entryToRemove?.exam_result_id ? (
+              <>
+                Deseja remover {entryToRemove.patient_name ?? "este paciente"} da fila de
+                atendimento?
+                <br />O lançamento financeiro vinculado a este atendimento também será removido do
+                caixa.
+              </>
+            ) : (
+              `Deseja remover ${entryToRemove?.patient_name ?? "este paciente"} da fila de atendimento?`
+            )
+          }
+          confirmLabel="Remover da fila"
+          destructive
+          loading={removeMutation.isPending}
+          onConfirm={() => {
+            if (entryToRemove) {
+              removeMutation.mutate(entryToRemove);
+            }
+          }}
+        />
 
         <PinConfirmDialog
           open={Boolean(pinAction)}

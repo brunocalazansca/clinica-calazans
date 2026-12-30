@@ -646,31 +646,11 @@
     color: $color-gold;
   }
 
-  .helpList {
+  .notifList {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
     padding-top: 0.5rem;
-  }
-
-  .helpCard {
-    border-radius: $radius-md;
-    border: 1px solid $color-border-light;
-    background-color: $color-surface-subtle;
-    padding: 0.75rem;
-  }
-
-  .helpTitle {
-    display: block;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: $color-primary;
-  }
-
-  .helpText {
-    margin-top: 0.25rem;
-    font-size: 0.75rem;
-    color: $color-text-muted;
   }
 
   .notifCard {

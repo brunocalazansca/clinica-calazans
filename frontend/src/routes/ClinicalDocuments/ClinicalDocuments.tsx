@@ -4,8 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { z } from "zod";
 import {
-  ChevronDown,
-  ChevronUp,
   ClipboardCheck,
   Clock,
   Copy,
@@ -44,13 +42,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/Dialog/Dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/Select/Select";
 import { ClinicalDocumentPreview } from "@/components/ClinicalDocumentPreview/ClinicalDocumentPreview";
 import { clinicHead } from "@/lib/clinic-head";
 import { formatDateBr } from "@/lib/date";
@@ -59,13 +50,11 @@ import {
   PRESCRIPTION_COPIES,
   composeStructuredCertificateText,
   DOC_TYPE_LABELS,
-  formatDoctorCrm,
   getCurrentTimeHHMM,
   getTodayIsoDate,
   isPrescriptionType,
   numberToPortugueseWords,
   resolveDocumentTemplate,
-  type ClinicalBuyerInfo,
   type ClinicalDocumentPdfSettings,
   type ClinicalDocumentTemplate,
   type ClinicalDocumentType,
@@ -75,7 +64,6 @@ import { clinicalDocumentPdf } from "@/lib/clinicalDocumentPdf";
 import {
   enforceModuleAccess,
   requireAuth,
-  STATIC_CATALOG_STALE_TIME,
   useClinic,
   useLookupTable,
 } from "@/lib/clinic-query";
@@ -84,7 +72,6 @@ import {
   clinicalDocumentsService,
   type ClinicalDocumentItem,
 } from "@/services/clinicalDocumentsService";
-import { protocolsService } from "@/services/protocolsService";
 import { reviewsService } from "@/services/reviewsService";
 import { cn } from "@/lib/utils";
 import styles from "./ClinicalDocuments.module.scss";
@@ -203,23 +190,12 @@ function ClinicalDocumentsPage() {
   const [doctorId, setDoctorId] = useState(search.doctorId ?? "");
   const [visitId] = useState<string | null>(search.visitId ?? null);
   const [docType, setDocType] = useState<ClinicalDocumentType>("receituario");
-  const [protocolId, setProtocolId] = useState<string>("");
-  const [title, setTitle] = useState("");
   const [medications, setMedications] = useState<MedicationItem[]>([]);
   const [content, setContent] = useState("");
 
   // Structured model fields (persisted in pdf_settings)
   const [patientAddress, setPatientAddress] = useState("");
   const [secondViaLayout, setSecondViaLayout] = useState<SecondViaLayout>("separate_pages");
-  const [showBuyerSection, setShowBuyerSection] = useState(false);
-  const [buyerInfo, setBuyerInfo] = useState<ClinicalBuyerInfo>({
-    name: "",
-    rg: "",
-    address: "",
-    city: "",
-    uf: "",
-    phone: "",
-  });
 
   const [attendanceDate, setAttendanceDate] = useState(() => getTodayIsoDate());
   const [attendanceTime, setAttendanceTime] = useState(() => getCurrentTimeHHMM());
@@ -258,21 +234,12 @@ function ClinicalDocumentsPage() {
     };
 
     if (activeTemplate === "receituario_controle_especial") {
-      const cleanedBuyer: ClinicalBuyerInfo = {};
-      if (buyerInfo.name?.trim()) cleanedBuyer.name = buyerInfo.name.trim();
-      if (buyerInfo.rg?.trim()) cleanedBuyer.rg = buyerInfo.rg.trim();
-      if (buyerInfo.address?.trim()) cleanedBuyer.address = buyerInfo.address.trim();
-      if (buyerInfo.city?.trim()) cleanedBuyer.city = buyerInfo.city.trim();
-      if (buyerInfo.uf?.trim()) cleanedBuyer.uf = buyerInfo.uf.trim().toUpperCase();
-      if (buyerInfo.phone?.trim()) cleanedBuyer.phone = buyerInfo.phone.trim();
-
       return {
         ...base,
         patient_address: patientAddress.trim(),
         include_second_via: true,
         second_via_layout: secondViaLayout,
         copies: [...PRESCRIPTION_COPIES],
-        ...(Object.keys(cleanedBuyer).length > 0 ? { buyer_info: cleanedBuyer } : {}),
         ...(medications.length > 0
           ? {
               medications: medications.map(({ name, dosage, period }) => ({
@@ -328,7 +295,6 @@ function ClinicalDocumentsPage() {
     activeTemplate,
     patientAddress,
     secondViaLayout,
-    buyerInfo,
     medications,
     attendanceDate,
     attendanceTime,
@@ -357,15 +323,12 @@ function ClinicalDocumentsPage() {
     return composeDocumentContent(showMedications ? medications : [], content);
   }, [docType, selectedPatient, currentPdfSettings, content, showMedications, medications]);
 
-  const resolvedTitle = title.trim() || DOC_TYPE_LABELS[docType];
+  const resolvedTitle = DOC_TYPE_LABELS[docType];
 
   function handleSelectTemplate(nextType: ClinicalDocumentType) {
     setDocType(nextType);
     if (!isPrescriptionType(nextType)) {
       setMedications([]);
-    }
-    if (!protocolId || protocolId === "none") {
-      setTitle("");
     }
   }
 
@@ -400,8 +363,18 @@ function ClinicalDocumentsPage() {
   }, [search.doctorId, search.patientId, ownDoctor]);
 
   useEffect(() => {
-    if (ownDoctor) setDoctorId(ownDoctor.id);
-  }, [ownDoctor]);
+    if (ownDoctor) {
+      setDoctorId(ownDoctor.id);
+    } else if (!doctorId && doctors[0]?.id) {
+      setDoctorId(doctors[0].id);
+    }
+  }, [ownDoctor, doctorId, doctors]);
+
+  useEffect(() => {
+    if (!patientId && patients[0]?.id) {
+      setPatientId(patients[0].id);
+    }
+  }, [patientId, patients]);
 
   useEffect(() => {
     const addr = selectedPatient?.["address"];
@@ -415,20 +388,13 @@ function ClinicalDocumentsPage() {
     queryFn: () => clinicalDocumentsService.list(),
   });
 
-  const protocolsQuery = useQuery({
-    queryKey: ["clinical-protocols", "active"],
-    enabled: canCreateDocument,
-    staleTime: STATIC_CATALOG_STALE_TIME,
-    queryFn: () => protocolsService.list({ active: true }),
-  });
-
   const issueMutation = useMutation({
     mutationFn: () =>
       clinicalDocumentsService.create({
         visit_id: visitId,
         patient_id: patientId,
         doctor_id: effectiveDoctorId,
-        protocol_id: protocolId && protocolId !== "none" ? protocolId : null,
+        protocol_id: null,
         type: docType,
         title: resolvedTitle,
         content: composedContent.trim(),
@@ -492,23 +458,6 @@ function ClinicalDocumentsPage() {
         </section>
       </ClinicLayout>
     );
-  }
-
-  function handleSelectProtocol(nextId: string) {
-    setProtocolId(nextId);
-    if (nextId === "none") return;
-    const protocol = (protocolsQuery.data ?? []).find((p) => p.id === nextId);
-    if (!protocol) return;
-    setTitle(protocol.title);
-    setContent(protocol.content_template);
-    if (protocol.category === "receituario") {
-      if (!isPrescriptionType(docType)) setDocType("receituario");
-    }
-    if (protocol.category === "atestado") {
-      setDocType("atestado");
-      setMedications([]);
-    }
-    toast.info(`Modelo "${protocol.title}" carregado no editor.`);
   }
 
   function validateBeforeExportOrIssue(requirePatientAndDoctor: boolean): boolean {
@@ -642,7 +591,6 @@ function ClinicalDocumentsPage() {
     setPatientId(doc.patient_id);
     setDoctorId(ownDoctor?.id ?? doc.doctor_id);
     setDocType(doc.type);
-    setTitle(doc.title);
 
     if (Array.isArray(s.medications) && isPrescriptionType(doc.type)) {
       setMedications(
@@ -663,20 +611,6 @@ function ClinicalDocumentsPage() {
 
     setPatientAddress(s.patient_address ?? "");
     setSecondViaLayout(s.second_via_layout ?? "separate_pages");
-    if (s.buyer_info) {
-      setBuyerInfo({
-        name: s.buyer_info.name ?? "",
-        rg: s.buyer_info.rg ?? "",
-        address: s.buyer_info.address ?? "",
-        city: s.buyer_info.city ?? "",
-        uf: s.buyer_info.uf ?? "",
-        phone: s.buyer_info.phone ?? "",
-      });
-      setShowBuyerSection(true);
-    } else {
-      setBuyerInfo({ name: "", rg: "", address: "", city: "", uf: "", phone: "" });
-      setShowBuyerSection(false);
-    }
 
     if (s.attendance_date) setAttendanceDate(s.attendance_date);
     if (s.attendance_time) setAttendanceTime(s.attendance_time);
@@ -871,87 +805,54 @@ function ClinicalDocumentsPage() {
                 <div className={styles.twoCols}>
                   <div className={styles.field}>
                     <Label>Paciente</Label>
-                    <Select value={patientId} onValueChange={setPatientId}>
-                      <SelectTrigger aria-label="Paciente">
-                        <SelectValue placeholder="Selecione o paciente" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {patients.map((p) => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {String(p["full_name"])}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <div
+                      className={styles.readonlyBox}
+                      title={
+                        selectedPatient?.["full_name"]
+                          ? String(selectedPatient["full_name"])
+                          : "Paciente não selecionado"
+                      }
+                    >
+                      <span className={styles.readonlyBoxText}>
+                        {selectedPatient?.["full_name"]
+                          ? String(selectedPatient["full_name"])
+                          : "Paciente não selecionado"}
+                      </span>
+                    </div>
                   </div>
 
                   <div className={styles.field}>
                     <Label>Médico Emissor</Label>
-                    <Select
-                      value={effectiveDoctorId}
-                      onValueChange={setDoctorId}
-                      disabled={Boolean(ownDoctor)}
+                    <div
+                      className={styles.readonlyBox}
+                      title={
+                        selectedDoctor?.["full_name"]
+                          ? String(selectedDoctor["full_name"])
+                          : clinic.name || "Médico não informado"
+                      }
                     >
-                      <SelectTrigger aria-label="Médico Emissor">
-                        <SelectValue placeholder="Selecione o médico" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {doctors.map((d) => (
-                          <SelectItem key={d.id} value={d.id}>
-                            {String(d["full_name"])}
-                            {d["crm"] ? ` · ${formatDoctorCrm(String(d["crm"]))}` : ""}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      <span className={styles.readonlyBoxText}>
+                        {selectedDoctor?.["full_name"]
+                          ? String(selectedDoctor["full_name"])
+                          : clinic.name || "Médico não informado"}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                {/* Optional Protocol Selector */}
-                <div className={styles.twoCols}>
+                {activeTemplate === "receituario_controle_especial" && (
                   <div className={styles.field}>
-                    <Label>Protocolo clínico (opcional)</Label>
-                    <Select value={protocolId} onValueChange={handleSelectProtocol}>
-                      <SelectTrigger aria-label="Protocolo clínico">
-                        <SelectValue placeholder="Selecione um protocolo" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">Documento livre</SelectItem>
-                        {(protocolsQuery.data ?? []).map((p) => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {p.title}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <Label htmlFor="patient-address">Endereço do paciente</Label>
+                    <Input
+                      id="patient-address"
+                      placeholder="Rua, quadra, lote, bairro e cidade"
+                      value={patientAddress}
+                      onChange={(e) => setPatientAddress(e.target.value)}
+                    />
                   </div>
+                )}
 
-                  {activeTemplate === "receituario_simples" && docType !== "receituario" && (
-                    <div className={styles.field}>
-                      <Label htmlFor="doc-title">Título do documento</Label>
-                      <Input
-                        id="doc-title"
-                        placeholder={DOC_TYPE_LABELS[docType]}
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                      />
-                    </div>
-                  )}
-
-                  {activeTemplate === "receituario_controle_especial" && (
-                    <div className={styles.field}>
-                      <Label htmlFor="patient-address">Endereço do paciente</Label>
-                      <Input
-                        id="patient-address"
-                        placeholder="Rua, quadra, lote, bairro e cidade"
-                        value={patientAddress}
-                        onChange={(e) => setPatientAddress(e.target.value)}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {/* MODELO 2 SPECIFIC: 2-Via PDF Layout & Optional Buyer Identification */}
+                {/* MODELO 2 SPECIFIC: 2-Via PDF Layout */}
                 {activeTemplate === "receituario_controle_especial" && (
                   <div className={styles.structuredPanel}>
                     <div className={styles.field}>
@@ -979,96 +880,6 @@ function ClinicalDocumentsPage() {
                         </button>
                       </div>
                     </div>
-
-                    <button
-                      type="button"
-                      className={styles.collapseToggle}
-                      onClick={() => setShowBuyerSection((prev) => !prev)}
-                    >
-                      <span>Identificação do Comprador (opcional — preenchimento prévio)</span>
-                      {showBuyerSection ? (
-                        <ChevronUp className="h-4 w-4" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4" />
-                      )}
-                    </button>
-
-                    {showBuyerSection && (
-                      <div className={styles.buyerGrid}>
-                        <div className={styles.field}>
-                          <Label htmlFor="buyer-name">Nome do comprador</Label>
-                          <Input
-                            id="buyer-name"
-                            placeholder="Opcional (ou deixar em branco)"
-                            value={buyerInfo.name ?? ""}
-                            onChange={(e) =>
-                              setBuyerInfo((prev) => ({ ...prev, name: e.target.value }))
-                            }
-                          />
-                        </div>
-                        <div className={styles.field}>
-                          <Label htmlFor="buyer-rg">Identidade (RG)</Label>
-                          <Input
-                            id="buyer-rg"
-                            placeholder="Número do RG"
-                            value={buyerInfo.rg ?? ""}
-                            onChange={(e) =>
-                              setBuyerInfo((prev) => ({ ...prev, rg: e.target.value }))
-                            }
-                          />
-                        </div>
-                        <div className={styles.fieldFull}>
-                          <Label htmlFor="buyer-address">Endereço do comprador</Label>
-                          <Input
-                            id="buyer-address"
-                            placeholder="Logradouro, quadra, número"
-                            value={buyerInfo.address ?? ""}
-                            onChange={(e) =>
-                              setBuyerInfo((prev) => ({ ...prev, address: e.target.value }))
-                            }
-                          />
-                        </div>
-                        <div className={styles.field}>
-                          <Label htmlFor="buyer-city">Cidade</Label>
-                          <Input
-                            id="buyer-city"
-                            placeholder="Planaltina"
-                            value={buyerInfo.city ?? ""}
-                            onChange={(e) =>
-                              setBuyerInfo((prev) => ({ ...prev, city: e.target.value }))
-                            }
-                          />
-                        </div>
-                        <div className={styles.twoColsCompact}>
-                          <div className={styles.field}>
-                            <Label htmlFor="buyer-uf">UF</Label>
-                            <Input
-                              id="buyer-uf"
-                              maxLength={2}
-                              placeholder="GO"
-                              value={buyerInfo.uf ?? ""}
-                              onChange={(e) =>
-                                setBuyerInfo((prev) => ({
-                                  ...prev,
-                                  uf: e.target.value.toUpperCase(),
-                                }))
-                              }
-                            />
-                          </div>
-                          <div className={styles.field}>
-                            <Label htmlFor="buyer-phone">Telefone</Label>
-                            <Input
-                              id="buyer-phone"
-                              placeholder="(61) 99999-9999"
-                              value={buyerInfo.phone ?? ""}
-                              onChange={(e) =>
-                                setBuyerInfo((prev) => ({ ...prev, phone: e.target.value }))
-                              }
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 )}
 

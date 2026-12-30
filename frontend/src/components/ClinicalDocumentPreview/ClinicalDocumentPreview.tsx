@@ -47,7 +47,6 @@ export function ClinicalDocumentPreview({
   patientCpf,
   doctorName,
   doctorCrm,
-  doctorSpecialty,
   issuedAt,
   pdfSettings,
   clinic: clinicOverride,
@@ -63,7 +62,7 @@ export function ClinicalDocumentPreview({
   const isTwoViaPrescription = isPrescriptionType(type || "receituario");
   const issueParts = parseDateParts(issuedAt);
   const crmText = formatDoctorCrm(doctorCrm);
-  const doctorCreds = [crmText, (doctorSpecialty ?? "").trim()].filter(Boolean).join(" · ");
+  const doctorCreds = crmText;
   const safePatient = (patientName ?? "").trim();
   const safeDoctor = (doctorName ?? "").trim() || "Médico Responsável";
 
@@ -96,7 +95,7 @@ export function ClinicalDocumentPreview({
             </div>
             <div className={styles.ceClinicMeta}>
               <p>
-                <strong>Fones:</strong> {clinic.phones}
+                <strong>Fone:</strong> {clinic.phone}
               </p>
               <p>
                 <strong>End.:</strong> {clinic.address}
@@ -295,7 +294,7 @@ export function ClinicalDocumentPreview({
 
           <div className={styles.footerPlain}>
             <p>End.: {clinic.address}</p>
-            <p>Fones: {clinic.phones}</p>
+            <p>Fone: {clinic.phone}</p>
           </div>
         </div>
       </aside>
@@ -373,7 +372,7 @@ export function ClinicalDocumentPreview({
 
           <div className={styles.footerWithBorder}>
             <p>End.: {clinic.address}</p>
-            <p>Fones: {clinic.phones}</p>
+            <p>Fone: {clinic.phone}</p>
           </div>
         </div>
       </aside>
@@ -429,7 +428,7 @@ export function ClinicalDocumentPreview({
 
         <div className={styles.footerWithBorder}>
           <p>End.: {clinic.address}</p>
-          <p>Fones: {clinic.phones}</p>
+          <p>Fone: {clinic.phone}</p>
         </div>
       </div>
     </aside>

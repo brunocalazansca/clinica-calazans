@@ -84,7 +84,7 @@ function resolveClinic(override?: Partial<ClinicIdentityConfig> | null): ClinicI
     name: override?.name || CLINIC_IDENTITY.name,
     subtitle: override?.subtitle || CLINIC_IDENTITY.subtitle,
     phone: override?.phone || CLINIC_IDENTITY.phone,
-    phones: override?.phones || override?.phone || CLINIC_IDENTITY.phones,
+    phones: override?.phone || CLINIC_IDENTITY.phone,
     address: override?.address || CLINIC_IDENTITY.address,
     cityUf: override?.cityUf || CLINIC_IDENTITY.cityUf,
     logoUrl: override?.logoUrl || CLINIC_IDENTITY.logoUrl,
@@ -175,7 +175,7 @@ function drawInstitutionalFooterBar(
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_MUTED);
   doc.text(`End.: ${clinic.address}`, pageW / 2, barY + 6, { align: "center" });
-  doc.text(`Fones: ${clinic.phones}`, pageW / 2, barY + 11, { align: "center" });
+  doc.text(`Fone: ${clinic.phone}`, pageW / 2, barY + 11, { align: "center" });
 }
 
 function drawDoctorSignature(
@@ -205,13 +205,11 @@ function drawDoctorSignature(
   });
 
   const crmLine = formatDoctorCrm(input.doctorCrm);
-  const spec = (input.doctorSpecialty ?? "").trim();
-  const credentials = [crmLine, spec].filter(Boolean).join(" · ");
-  if (credentials) {
+  if (crmLine) {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(compact ? 7 : 8);
     doc.setTextColor(...TEXT_MUTED);
-    doc.text(credentials, centerX, lineY + (compact ? 10.6 : 13.4), { align: "center" });
+    doc.text(crmLine, centerX, lineY + (compact ? 10.6 : 13.4), { align: "center" });
   }
 }
 
@@ -492,7 +490,7 @@ function drawControleEspecialCopy(
   doc.setFontSize(compact ? 6.5 : 8.2);
   doc.setTextColor(...TEXT_DARK);
   const rightColW = w * 0.44;
-  const phoneLines = doc.splitTextToSize(`Fones: ${clinic.phones}`, rightColW) as string[];
+  const phoneLines = doc.splitTextToSize(`Fone: ${clinic.phone}`, rightColW) as string[];
   const addrLines = doc.splitTextToSize(`End.: ${clinic.address}`, rightColW) as string[];
   doc.text(phoneLines, xRight, y + (compact ? 3.5 : 4.5), { align: "right" });
   doc.text(addrLines, xRight, y + (compact ? 7.5 : 9.5), { align: "right" });

@@ -19,8 +19,8 @@ class StorePatientRequest extends FormRequest
         return [
             'full_name' => ['required', 'string', 'max:255'],
             'cpf' => ['required', 'string', 'max:20', 'unique:patients,cpf'],
-            'birth_date' => ['nullable', 'date'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'birth_date' => ['required', 'date'],
+            'phone' => ['required', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:255'],
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
         ];
@@ -33,6 +33,8 @@ class StorePatientRequest extends FormRequest
     {
         return [
             'cpf.unique' => 'Já existe um paciente cadastrado com este CPF.',
+            'birth_date.required' => 'A data de nascimento é obrigatória para cadastrar o paciente.',
+            'phone.required' => 'O telefone para contato é obrigatório para cadastrar o paciente.',
         ];
     }
 }

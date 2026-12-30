@@ -51,6 +51,8 @@ class DomainCacheTest extends TestCase
         $this->postJson('/api/patients', [
             'full_name' => 'Paciente Novo',
             'cpf' => '222.222.222-22',
+            'birth_date' => '1990-05-10',
+            'phone' => '(61) 99999-2222',
         ])->assertCreated();
 
         $third = $this->getJson('/api/patients')->assertOk();

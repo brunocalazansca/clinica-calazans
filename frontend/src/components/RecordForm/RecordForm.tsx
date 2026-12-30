@@ -125,20 +125,20 @@ export const fieldMap: Record<string, Field[]> = {
       mask: "cpf",
       required: true,
     },
-    { key: "birth_date", label: "Nascimento", section: "Identificação", type: "date" },
+    {
+      key: "birth_date",
+      label: "Data de nascimento",
+      section: "Identificação",
+      type: "date",
+      required: true,
+    },
     {
       key: "phone",
-      label: "WhatsApp / Telefone",
+      label: "Telefone para contato",
       section: "Contato",
       placeholder: "(61) 99999-9999",
       mask: "phone",
-    },
-    {
-      key: "email",
-      label: "E-mail",
-      section: "Contato",
-      placeholder: "paciente@email.com",
-      type: "email",
+      required: true,
     },
   ],
   medicos: [
@@ -197,10 +197,19 @@ export const fieldMap: Record<string, Field[]> = {
     },
     {
       key: "password",
-      label: "Senha (opcional)",
+      label: "Senha de acesso",
       section: "Dados pessoais e acesso",
-      placeholder: "Opcional se entrar via Google",
+      placeholder: "Mínimo 6 caracteres",
       type: "password",
+      required: true,
+    },
+    {
+      key: "password_confirmation",
+      label: "Confirmar senha",
+      section: "Dados pessoais e acesso",
+      placeholder: "Repita a senha",
+      type: "password",
+      required: true,
     },
     { key: "active", label: "Médico ativo", section: "Disponibilidade", type: "switch" },
   ],
@@ -415,10 +424,19 @@ export const fieldMap: Record<string, Field[]> = {
     },
     {
       key: "password",
-      label: "Senha (opcional)",
+      label: "Senha de acesso",
       section: "Acesso ao sistema",
-      placeholder: "Opcional se entrar via Google",
+      placeholder: "Mínimo 6 caracteres",
       type: "password",
+      required: true,
+    },
+    {
+      key: "password_confirmation",
+      label: "Confirmar senha",
+      section: "Acesso ao sistema",
+      placeholder: "Repita a senha",
+      type: "password",
+      required: true,
     },
     {
       key: "base_salary",
@@ -634,7 +652,7 @@ export function RecordForm({
       !(slug === "agenda" && data.role === "paciente" && f.key === "status") &&
       !(slug === "resultados" && !record && (f.key === "status" || f.key === "title")) &&
       !((slug === "folgas" || slug === "vales") && !canManageEmployees && f.key === "employee_id") &&
-      !((slug === "funcionarios" || slug === "medicos") && Boolean(record) && ["role", "phone", "quick_pin", "password"].includes(f.key)) &&
+      !((slug === "funcionarios" || slug === "medicos") && Boolean(record) && ["role", "phone", "quick_pin", "password", "password_confirmation"].includes(f.key)) &&
       !(slug === "medicos" && Boolean(record) && ["email", "cpf"].includes(f.key)),
   );
 
@@ -767,6 +785,14 @@ export function RecordForm({
           throw new Error("Escolha uma data específica ou um dia da semana recorrente.");
         }
       }
+      if (slug === "pacientes") {
+        if (!String(payload["birth_date"] ?? "").trim()) {
+          throw new Error("Informe a data de nascimento do paciente.");
+        }
+        if (!String(payload["phone"] ?? "").trim()) {
+          throw new Error("Informe o telefone para contato do paciente.");
+        }
+      }
       if (slug === "funcionarios") {
         payload["job_title"] = String(record?.["job_title"] ?? "Recepcionista");
         payload["department"] = "Recepção";
@@ -781,8 +807,12 @@ export function RecordForm({
           if (!/^\d{4,6}$/.test(String(payload["quick_pin"] ?? "").trim())) {
             throw new Error("O PIN rápido deve conter de 4 a 6 dígitos numéricos.");
           }
-          if (payload["password"] && String(payload["password"]).length < 6) {
-            throw new Error("A senha deve ter pelo menos 6 caracteres.");
+          const empPassword = String(payload["password"] ?? "");
+          if (empPassword.length < 6) {
+            throw new Error("A senha de acesso deve ter pelo menos 6 caracteres.");
+          }
+          if (empPassword !== String(payload["password_confirmation"] ?? "")) {
+            throw new Error("A confirmação de senha não confere.");
           }
           payload["role"] = "recepcao";
         }
@@ -800,8 +830,12 @@ export function RecordForm({
         if (!/^\d{4,6}$/.test(String(payload["quick_pin"] ?? "").trim())) {
           throw new Error("O PIN rápido deve conter de 4 a 6 dígitos numéricos.");
         }
-        if (payload["password"] && String(payload["password"]).length < 6) {
-          throw new Error("A senha deve ter pelo menos 6 caracteres.");
+        const docPassword = String(payload["password"] ?? "");
+        if (docPassword.length < 6) {
+          throw new Error("A senha de acesso deve ter pelo menos 6 caracteres.");
+        }
+        if (docPassword !== String(payload["password_confirmation"] ?? "")) {
+          throw new Error("A confirmação de senha não confere.");
         }
         payload["role"] = "medico";
       }
@@ -1359,18 +1393,16 @@ export function RecordForm({
     ? "Editar registro"
     : (modules.find((m) => m.slug === slug)?.action ?? "Novo registro");
 
+  const useModalDialog =
+    slug === "medicos" ||
+    slug === "funcionarios" ||
+    slug === "pacientes" ||
+    slug === "resultados";
+
   const cashDiffCash = Number(values["declared_cash"] ?? 0) - cash.cash;
   const cashDiffCard = Number(values["declared_card"] ?? 0) - cash.card;
 
-  return (
-    <>
-      <Sheet open={Boolean(slug)} onOpenChange={(v) => !v && onClose()}>
-        <SheetContent className={styles.sheetContent}>
-          <SheetHeader className={styles.sheetHeader}>
-            <SheetTitle>{sheetTitle}</SheetTitle>
-            <SheetDescription>Preencha os campos obrigatórios (*) para concluir.</SheetDescription>
-          </SheetHeader>
-
+  const formElement = (
           <form
             id="clinic-record-form"
             onSubmit={(e) => {
@@ -1947,13 +1979,23 @@ export function RecordForm({
                 </div>
               )}
 
+              {slug === "pacientes" && !record && (
+                <div className={styles.hintBox}>
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
+                  <span>
+                    O acesso ao Portal do Paciente é gerado automaticamente com usuário{" "}
+                    <strong>primeiro.último</strong> nome e senha aleatória ao salvar.
+                  </span>
+                </div>
+              )}
+
               {(slug === "medicos" || slug === "funcionarios") && !record && (
                 <div className={styles.hintBox}>
                   <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
                   <span>
                     O cadastro é concluído imediatamente: após salvar, o profissional já pode entrar
-                    clicando em <strong>Continuar com Google</strong> com o e-mail informado (ou com
-                    senha, se definida).
+                    com e-mail e senha ou clicando em <strong>Continuar com Google</strong> com o
+                    e-mail informado.
                   </span>
                 </div>
               )}
@@ -2025,8 +2067,31 @@ export function RecordForm({
               </Button>
             </div>
           </form>
-        </SheetContent>
-      </Sheet>
+  );
+
+  return (
+    <>
+      {useModalDialog ? (
+        <Dialog open={Boolean(slug)} onOpenChange={(v) => !v && onClose()}>
+          <DialogContent className={styles.modalContent}>
+            <DialogHeader className={styles.modalHeader}>
+              <DialogTitle>{sheetTitle}</DialogTitle>
+              <DialogDescription>Preencha os campos obrigatórios (*) para concluir.</DialogDescription>
+            </DialogHeader>
+            {formElement}
+          </DialogContent>
+        </Dialog>
+      ) : (
+        <Sheet open={Boolean(slug)} onOpenChange={(v) => !v && onClose()}>
+          <SheetContent className={styles.sheetContent}>
+            <SheetHeader className={styles.sheetHeader}>
+              <SheetTitle>{sheetTitle}</SheetTitle>
+              <SheetDescription>Preencha os campos obrigatórios (*) para concluir.</SheetDescription>
+            </SheetHeader>
+            {formElement}
+          </SheetContent>
+        </Sheet>
+      )}
 
       {/* Critical Confirmation Dialog for Cash Closing */}
       <ConfirmDialog

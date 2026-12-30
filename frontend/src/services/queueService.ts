@@ -46,6 +46,12 @@ export interface QueueEntryItem {
   created_at: string;
 }
 
+export interface QueueRemoveResult {
+  id: string;
+  removed_financial_count: number;
+  removed_financial_total: number;
+}
+
 const PRIORITY_RANK: Record<QueuePriority, number> = {
   urgente: 1,
   prioritario: 2,
@@ -126,6 +132,22 @@ export const queueService = {
     const { data } = await api.post<ApiEnvelope<QueueEntryItem>>("/queue/call-next", {
       ...(doctorId ? { doctor_id: doctorId } : {}),
     });
+    return data.data;
+  },
+
+  async remove(id: string): Promise<QueueRemoveResult> {
+    if (isDemoSession()) {
+      const idx = clinicalDemoStore.queue.findIndex((item) => item.id === id);
+      if (idx === -1) throw new Error("Paciente não encontrado na fila.");
+      clinicalDemoStore.queue.splice(idx, 1);
+      return {
+        id,
+        removed_financial_count: 0,
+        removed_financial_total: 0,
+      };
+    }
+
+    const { data } = await api.delete<ApiEnvelope<QueueRemoveResult>>(`/queue/${id}`);
     return data.data;
   },
 };
