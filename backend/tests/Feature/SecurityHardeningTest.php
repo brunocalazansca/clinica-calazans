@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Logging\SensitiveDataSanitizerProcessor;
 use App\Models\Appointment;
+use App\Models\ClinicalDocument;
 use App\Models\ClinicalVisit;
 use App\Models\Doctor;
 use App\Models\Employee;
+use App\Models\ExamCatalog;
 use App\Models\ExamResult;
+use App\Models\FinancialTransaction;
 use App\Models\Medication;
 use App\Models\Patient;
 use App\Models\SecurityAuditLog;
@@ -1207,5 +1210,166 @@ class SecurityHardeningTest extends TestCase
         $pngStoredPath = (string) $exam->fresh()->file_path;
         $this->assertStringEndsWith('.png', $pngStoredPath);
         $this->assertStringNotContainsString('ultrassom-real', $pngStoredPath);
+    }
+
+    public function test_stage5_admin_routes_return_401_unauthenticated_and_403_for_non_admin_roles(): void
+    {
+        $admin = $this->createUserWithRole('admin');
+        $recepcao = $this->createUserWithRole('recepcao');
+        $medico = $this->createUserWithRole('medico');
+        $paciente = $this->createUserWithRole('paciente');
+
+        $patient = Patient::create(['full_name' => 'Paciente Admin Guard', 'cpf' => '111.222.333-00']);
+        $exam = ExamResult::create([
+            'patient_id' => $patient->id,
+            'uploaded_by' => $admin->id,
+            'category' => 'Laboratorial',
+            'title' => 'Hemograma Admin Guard',
+            'exam_date' => '2027-01-02',
+            'status' => ExamResult::STATUS_IN_ANALYSIS,
+        ]);
+        $catalog = ExamCatalog::create([
+            'name' => 'Exame Catálogo Guard',
+            'financial_category' => 'Laboratorial',
+            'price_cash' => 80.00,
+            'price_card' => 90.00,
+            'active' => true,
+        ]);
+        $tx = FinancialTransaction::create([
+            'patient_id' => $patient->id,
+            'exam_catalog_id' => $catalog->id,
+            'financial_category' => 'Laboratorial',
+            'payment_method' => 'Dinheiro',
+            'amount' => 80.00,
+            'transaction_date' => '2027-01-02',
+            'recorded_by' => $admin->id,
+        ]);
+
+        $adminEndpoints = [
+            ['GET', '/api/users', []],
+            ['GET', '/api/employees', []],
+            ['GET', '/api/security/audit-logs', []],
+            ['POST', '/api/time-tracking/adjust', []],
+            ['DELETE', "/api/finance/transactions/{$tx->id}", []],
+            ['POST', '/api/finance/catalog', ['name' => 'X', 'financial_category' => 'Laboratorial', 'price_cash' => 10, 'price_card' => 10]],
+            ['POST', '/api/schedules/doctors', []],
+            ['POST', '/api/schedules/doctor-schedules', []],
+            ['DELETE', "/api/patients/{$patient->id}", []],
+            ['DELETE', "/api/exams/{$exam->id}", []],
+        ];
+
+        // 1. Unauthenticated -> strictly 401 Unauthorized on every admin route
+        foreach ($adminEndpoints as [$method, $uri, $payload]) {
+            $this->json($method, $uri, $payload)->assertUnauthorized();
+        }
+
+        // 2. Non-admin roles (recepcao, medico, paciente) -> strictly 403 Forbidden on every admin route
+        foreach ([$recepcao, $medico, $paciente] as $nonAdmin) {
+            Sanctum::actingAs($nonAdmin);
+            foreach ($adminEndpoints as [$method, $uri, $payload]) {
+                $this->json($method, $uri, $payload)->assertForbidden();
+            }
+        }
+    }
+
+    public function test_stage5_complete_idor_and_mass_assignment_protection_across_patients_doctors_and_finance(): void
+    {
+        Storage::fake(ExamResultService::DISK);
+
+        $admin = $this->createUserWithRole('admin');
+        $recepcao = $this->createUserWithRole('recepcao');
+        $userPacA = $this->createUserWithRole('paciente', ['username' => 'paciente.alfa']);
+        $userPacB = $this->createUserWithRole('paciente', ['username' => 'paciente.beta']);
+        $userDocA = $this->createUserWithRole('medico');
+        $userDocB = $this->createUserWithRole('medico');
+
+        $patientA = Patient::create(['user_id' => $userPacA->id, 'full_name' => 'Paciente Alfa', 'cpf' => '101.202.303-44']);
+        $patientB = Patient::create(['user_id' => $userPacB->id, 'full_name' => 'Paciente Beta', 'cpf' => '404.505.606-77']);
+
+        $docA = Doctor::create(['user_id' => $userDocA->id, 'full_name' => 'Dr. A', 'crm' => 'CRM-GO 8001', 'specialty' => 'Clínica Médica', 'active' => true]);
+        $docB = Doctor::create(['user_id' => $userDocB->id, 'full_name' => 'Dr. B', 'crm' => 'CRM-GO 8002', 'specialty' => 'Clínica Médica', 'active' => true]);
+
+        $apptB = Appointment::create([
+            'patient_id' => $patientB->id,
+            'doctor_id' => $docB->id,
+            'scheduled_date' => '2027-01-10',
+            'scheduled_time' => '10:00',
+            'exam_or_consult_type' => 'Consulta',
+            'status' => 'Confirmado',
+        ]);
+
+        $examB = ExamResult::create([
+            'patient_id' => $patientB->id,
+            'uploaded_by' => $recepcao->id,
+            'category' => 'Laboratorial',
+            'title' => 'Exame Sigiloso B',
+            'exam_date' => '2027-01-02',
+            'file_path' => "{$patientB->id}/fake-uuid.pdf",
+            'status' => ExamResult::STATUS_DELIVERED,
+            'released_at' => now(),
+        ]);
+
+        $docClinicalB = ClinicalDocument::create([
+            'patient_id' => $patientB->id,
+            'doctor_id' => $docB->id,
+            'type' => 'receituario',
+            'title' => 'Receita Dr. B',
+            'content' => 'Prescrição exclusiva Dr. B',
+            'issued_at' => null,
+            'created_by' => $userDocB->id,
+        ]);
+
+        // 1. Patient A -> Patient B IDOR attempts (exam, exam open, appointment view & appointment creation for B) -> 403
+        Sanctum::actingAs($userPacA);
+        $this->getJson("/api/exams/{$examB->id}")->assertForbidden();
+        $this->getJson("/api/exams/{$examB->id}/open")->assertForbidden();
+        $this->getJson("/api/schedules/appointments/{$apptB->id}")->assertForbidden();
+        $this->postJson('/api/schedules/appointments', [
+            'patient_id' => $patientB->id,
+            'doctor_id' => $docB->id,
+            'scheduled_date' => '2027-01-15',
+            'scheduled_time' => '11:00',
+            'exam_or_consult_type' => 'Consulta',
+        ])->assertForbidden();
+
+        // 2. Doctor A -> Doctor B ClinicalDocument IDOR (view, pdf-payload, edit, delete) -> 403
+        Sanctum::actingAs($userDocA);
+        $this->getJson("/api/clinical-documents/{$docClinicalB->id}")->assertForbidden();
+        $this->getJson("/api/clinical-documents/{$docClinicalB->id}/pdf-payload")->assertForbidden();
+        $this->putJson("/api/clinical-documents/{$docClinicalB->id}", ['title' => 'Alterado por Dr A'])->assertForbidden();
+        $this->deleteJson("/api/clinical-documents/{$docClinicalB->id}")->assertForbidden();
+
+        // 3. Mass Assignment of sensitive fields (`role`, `active`, `amount`) ignored/overridden server-side
+        $this->app['auth']->forgetGuards();
+        $reg = $this->postJson('/api/auth/register', [
+            'name' => 'Mass Assignment Probe',
+            'email' => 'mass.probe@teste.com',
+            'password' => 'SenhaSegura123',
+            'role' => 'admin',
+            'active' => false,
+        ])->assertCreated();
+
+        $this->assertSame('paciente', $reg->json('data.user.role'));
+        $this->assertTrue((bool) $reg->json('data.user.active'));
+
+        $catalog = ExamCatalog::create([
+            'name' => 'Ultrassonografia Mass Test',
+            'financial_category' => 'Ultrassonografia',
+            'price_cash' => 250.00,
+            'price_card' => 270.00,
+            'active' => true,
+        ]);
+
+        Sanctum::actingAs($recepcao);
+        $txRes = $this->postJson('/api/finance/transactions', [
+            'patient_id' => $patientA->id,
+            'exam_catalog_id' => $catalog->id,
+            'payment_method' => 'Dinheiro',
+            'amount' => 0.01,
+            'recorded_by' => $admin->id,
+        ])->assertCreated();
+
+        $txRes->assertJsonPath('data.amount', 250);
+        $this->assertSame($recepcao->id, FinancialTransaction::findOrFail($txRes->json('data.id'))->recorded_by);
     }
 }

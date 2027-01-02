@@ -39,6 +39,16 @@ const ALLOWED_EXAM_EXTENSIONS = new Set(["pdf", "jpg", "jpeg", "png"]);
 
 export const MAX_EXAM_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 
+function hasControlCharacters(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Validates an external URL (e.g. signed S3 report URL) allowing strictly `https://` or `http://`,
  * blocking `javascript:`, `data:text/html`, `vbscript:`, control characters, and malformed URLs.
@@ -46,7 +56,7 @@ export const MAX_EXAM_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 export function sanitizeExternalUrl(rawUrl: string | null | undefined): string | null {
   if (!rawUrl || typeof rawUrl !== "string") return null;
   const trimmed = rawUrl.trim();
-  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed)) return null;
+  if (!trimmed || hasControlCharacters(trimmed)) return null;
   if (!/^https?:\/\//i.test(trimmed)) return null;
 
   try {
@@ -70,7 +80,7 @@ export function sanitizeAssetUrl(
 ): string {
   if (!rawUrl || typeof rawUrl !== "string") return fallback;
   const trimmed = rawUrl.trim();
-  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed)) return fallback;
+  if (!trimmed || hasControlCharacters(trimmed)) return fallback;
   if (trimmed.startsWith("//")) return fallback;
 
   if (trimmed.startsWith("/")) {
