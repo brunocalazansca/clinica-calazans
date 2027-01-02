@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\Models\ExamResult;
 use App\Repositories\Contracts\ExamResultRepositoryInterface;
+use App\Support\SqlSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -74,10 +75,10 @@ class ExamResultRepository extends EloquentBaseRepository implements ExamResultR
         }
 
         if (! empty($filters['q'])) {
-            $term = '%'.strtolower((string) $filters['q']).'%';
+            $term = SqlSanitizer::likePattern((string) $filters['q']);
             $query->where(function (Builder $q) use ($term): void {
-                $q->whereRaw('LOWER(title) LIKE ?', [$term])
-                    ->orWhereHas('patient', fn (Builder $p) => $p->whereRaw('LOWER(full_name) LIKE ?', [$term]));
+                $q->whereRaw("LOWER(title) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereHas('patient', fn (Builder $p) => $p->whereRaw("LOWER(full_name) LIKE ? ESCAPE '!'", [$term]));
             });
         }
 

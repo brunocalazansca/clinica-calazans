@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\Models\Medication;
 use App\Repositories\Contracts\MedicationRepositoryInterface;
+use App\Support\SqlSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -49,11 +50,11 @@ class MedicationRepository extends EloquentBaseRepository implements MedicationR
         }
 
         if (! empty($filters['q'])) {
-            $term = '%'.strtolower((string) $filters['q']).'%';
+            $term = SqlSanitizer::likePattern((string) $filters['q']);
             $query->where(function (Builder $sub) use ($term): void {
-                $sub->whereRaw('LOWER(name) LIKE ?', [$term])
-                    ->orWhereRaw("LOWER(COALESCE(description, '')) LIKE ?", [$term])
-                    ->orWhereRaw('LOWER(unit) LIKE ?', [$term]);
+                $sub->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(COALESCE(description, '')) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(unit) LIKE ? ESCAPE '!'", [$term]);
             });
         }
 

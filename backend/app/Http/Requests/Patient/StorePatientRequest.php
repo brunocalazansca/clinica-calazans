@@ -18,11 +18,10 @@ class StorePatientRequest extends FormRequest
     {
         return [
             'full_name' => ['required', 'string', 'max:255'],
-            'cpf' => ['required', 'string', 'max:20', 'unique:patients,cpf'],
+            'cpf' => ['required', 'string', 'max:20', 'regex:/^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/', 'unique:patients,cpf'],
             'birth_date' => ['required', 'date'],
-            'phone' => ['required', 'string', 'max:30'],
+            'phone' => ['required', 'string', 'max:30', 'regex:/^[\d\s()+\-\.]{8,30}$/'],
             'email' => ['nullable', 'email', 'max:255'],
-            'user_id' => ['nullable', 'integer', 'exists:users,id'],
         ];
     }
 

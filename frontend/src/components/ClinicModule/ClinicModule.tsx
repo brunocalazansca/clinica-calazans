@@ -107,6 +107,7 @@ import {
   uploadExamResultFile,
 } from "@/lib/api";
 import { maskCpfPreview } from "@/lib/masks";
+import { openSafeExternalUrl, validateClientExamFile } from "@/lib/safe-url";
 import { clinicalDemoStore } from "@/services/clinicalDemoStore";
 import { cn } from "@/lib/utils";
 import styles from "./ClinicModule.module.scss";
@@ -265,8 +266,9 @@ export function ClinicModule({
       toast.error("Formato inválido. Selecione um arquivo PDF, JPG ou PNG.");
       return;
     }
-    if (examUploadFile.size > 10 * 1024 * 1024) {
-      toast.error("O arquivo excede o limite de 10 MB.");
+    const fileError = validateClientExamFile(examUploadFile);
+    if (fileError) {
+      toast.error(fileError);
       return;
     }
 
@@ -763,12 +765,7 @@ export function ClinicModule({
     setBusyRowId(r.id);
     try {
       const { url } = await getExamFileUrl(r.id, download);
-      if (download) {
-        window.location.assign(url);
-      } else {
-        const opened = window.open(url, "_blank", "noopener,noreferrer");
-        if (!opened) window.location.assign(url);
-      }
+      openSafeExternalUrl(url, download);
       refresh();
       toast.success(download ? "Download do laudo iniciado." : "Laudo aberto com segurança.");
     } catch (e) {

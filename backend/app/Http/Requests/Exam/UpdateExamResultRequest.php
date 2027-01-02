@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Exam;
 
 use App\Models\ExamResult;
+use App\Rules\SafeExamUploadFile;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -27,7 +28,7 @@ class UpdateExamResultRequest extends FormRequest
             'exam_date' => ['sometimes', 'date'],
             'status' => ['sometimes', Rule::in(ExamResult::STATUSES)],
             'notes' => ['nullable', 'string', 'max:2000'],
-            'file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:20480'],
+            'file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'mimetypes:application/pdf,image/jpeg,image/png', 'max:10240', new SafeExamUploadFile],
         ];
     }
 

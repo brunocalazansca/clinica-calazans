@@ -99,6 +99,7 @@ return [
             'sslmode' => env('DB_SSLMODE', 'require'),
             'options' => extension_loaded('pdo_pgsql') ? [
                 PDO::ATTR_EMULATE_PREPARES => filter_var(env('DB_EMULATE_PREPARES', true), FILTER_VALIDATE_BOOLEAN),
+                PDO::ATTR_TIMEOUT => max(1, min(60, (int) env('DB_CONNECT_TIMEOUT', 10))),
             ] : [],
         ],
 

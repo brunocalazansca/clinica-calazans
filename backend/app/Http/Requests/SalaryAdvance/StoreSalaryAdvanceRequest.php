@@ -20,7 +20,7 @@ class StoreSalaryAdvanceRequest extends FormRequest
     {
         return [
             'employee_id' => ['sometimes', 'nullable', 'uuid', 'exists:employees,id'],
-            'amount' => ['required', 'numeric', 'gt:0'],
+            'amount' => ['required', 'numeric', 'gt:0', 'max:999999.99'],
             'request_date' => ['sometimes', 'date'],
             'reason' => ['required', 'string', 'max:2000'],
             'status' => ['sometimes', Rule::in(SalaryAdvance::STATUSES)],

@@ -146,7 +146,9 @@ class MedicationService
             $type = (string) $data['type'];
             $quantity = (int) $data['quantity'];
             $isInternalUse = (bool) $medication->is_internal_use;
-            $hasCustomPrice = ! $isInternalUse
+            // Server-authoritative pricing: on 'saida' (sale/exit), NEVER trust client-submitted unit_price.
+            $hasCustomPrice = $type === 'entrada'
+                && ! $isInternalUse
                 && array_key_exists('unit_price', $data)
                 && $data['unit_price'] !== null
                 && $data['unit_price'] !== '';

@@ -87,7 +87,7 @@ class MedicationControlTest extends TestCase
             'type' => 'entrada',
             'quantity' => 10,
             'unit_price' => 20.00,
-            'movement_at' => '2026-12-27 09:30:00',
+            'movement_at' => now(config('app.timezone'))->format('Y-m-d').' 09:30:00',
             'batch_number' => 'LOTE-2026-A',
             'expiration_date' => '2027-12-31',
             'reason' => 'Compra fornecedor MedSupply',

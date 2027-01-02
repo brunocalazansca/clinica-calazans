@@ -18,7 +18,7 @@ class SetupPinRequest extends FormRequest
     {
         return [
             'pin' => ['required', 'string', 'regex:/^\d{4,6}$/'],
-            'password' => ['nullable', 'string'],
+            'password' => ['nullable', 'string', 'max:128'],
         ];
     }
 

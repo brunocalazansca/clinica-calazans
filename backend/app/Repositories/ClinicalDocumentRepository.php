@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\Models\ClinicalDocument;
 use App\Repositories\Contracts\ClinicalDocumentRepositoryInterface;
+use App\Support\SqlSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -42,12 +43,12 @@ class ClinicalDocumentRepository extends EloquentBaseRepository implements Clini
         }
 
         if (! empty($filters['q'])) {
-            $term = '%'.strtolower((string) $filters['q']).'%';
+            $term = SqlSanitizer::likePattern((string) $filters['q']);
             $query->where(function (Builder $sub) use ($term): void {
-                $sub->whereRaw('LOWER(title) LIKE ?', [$term])
-                    ->orWhereRaw('LOWER(content) LIKE ?', [$term])
+                $sub->whereRaw("LOWER(title) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(content) LIKE ? ESCAPE '!'", [$term])
                     ->orWhereHas('patient', function (Builder $p) use ($term): void {
-                        $p->whereRaw('LOWER(full_name) LIKE ?', [$term]);
+                        $p->whereRaw("LOWER(full_name) LIKE ? ESCAPE '!'", [$term]);
                     });
             });
         }

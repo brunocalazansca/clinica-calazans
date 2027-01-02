@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\ForceHttps;
+use App\Http\Middleware\SanitizeInput;
 use App\Http\Middleware\SecurityHeaders;
 use App\Models\SecurityAuditLog;
 use App\Services\SecurityAuditService;
@@ -43,6 +44,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->prepend(SecurityHeaders::class);
         $middleware->append(ForceHttps::class);
+        $middleware->append(SanitizeInput::class);
 
         $middleware->redirectGuestsTo(
             fn (Request $request): ?string => $request->is('api/*') || $request->expectsJson()

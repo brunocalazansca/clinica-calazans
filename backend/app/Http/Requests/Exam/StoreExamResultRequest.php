@@ -5,6 +5,7 @@ namespace App\Http\Requests\Exam;
 use App\Models\ExamResult;
 use App\Models\FinancialTransaction;
 use App\Models\QueueEntry;
+use App\Rules\SafeExamUploadFile;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -78,14 +79,14 @@ class StoreExamResultRequest extends FormRequest
             'exam_date' => ['nullable', 'date'],
             'status' => ['sometimes', Rule::in(ExamResult::STATUSES)],
             'notes' => ['nullable', 'string', 'max:2000'],
-            'file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:20480'],
+            'file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'mimetypes:application/pdf,image/jpeg,image/png', 'max:10240', new SafeExamUploadFile],
             'send_to_queue' => ['sometimes', 'boolean'],
             'queue_priority' => ['sometimes', 'nullable', Rule::in(QueueEntry::PRIORITIES)],
             'register_in_cash' => ['sometimes', 'boolean'],
             'payment_method' => ['sometimes', 'nullable', Rule::in(FinancialTransaction::PAYMENT_METHODS)],
             'transaction_date' => ['sometimes', 'nullable', 'date'],
             'exam_catalog_id' => ['nullable', 'uuid', Rule::exists('exam_catalog', 'id')->where('active', true)],
-            'exam_catalog_ids' => ['nullable', 'array'],
+            'exam_catalog_ids' => ['nullable', 'array', 'max:50'],
             'exam_catalog_ids.*' => ['uuid', Rule::exists('exam_catalog', 'id')->where('active', true)],
         ];
     }

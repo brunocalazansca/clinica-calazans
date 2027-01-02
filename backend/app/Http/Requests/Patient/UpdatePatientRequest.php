@@ -21,11 +21,10 @@ class UpdatePatientRequest extends FormRequest
 
         return [
             'full_name' => ['sometimes', 'required', 'string', 'max:255'],
-            'cpf' => ['sometimes', 'required', 'string', 'max:20', Rule::unique('patients', 'cpf')->ignore($id)],
+            'cpf' => ['sometimes', 'required', 'string', 'max:20', 'regex:/^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/', Rule::unique('patients', 'cpf')->ignore($id)],
             'birth_date' => ['sometimes', 'required', 'date'],
-            'phone' => ['sometimes', 'required', 'string', 'max:30'],
+            'phone' => ['sometimes', 'required', 'string', 'max:30', 'regex:/^[\d\s()+\-\.]{8,30}$/'],
             'email' => ['nullable', 'email', 'max:255'],
-            'user_id' => ['nullable', 'integer', 'exists:users,id'],
         ];
     }
 }

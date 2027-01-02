@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Queue\CallNextQueueRequest;
 use App\Http\Requests\Queue\UpdateQueueStatusRequest;
 use App\Http\Resources\QueueEntryResource;
 use App\Services\QueueService;
@@ -63,12 +64,13 @@ class QueueController extends Controller
         return ApiResponse::success(new QueueEntryResource($updated), 'Status da fila atualizado.');
     }
 
-    public function callNext(Request $request): JsonResponse
+    public function callNext(CallNextQueueRequest $request): JsonResponse
     {
+        $validated = $request->validated();
         $called = $this->queue->callNext(
             $request->user(),
-            $request->filled('doctor_id') ? (string) $request->input('doctor_id') : null,
-            $request->filled('date') ? (string) $request->input('date') : null,
+            isset($validated['doctor_id']) ? (string) $validated['doctor_id'] : null,
+            isset($validated['date']) ? (string) $validated['date'] : null,
         );
 
         return ApiResponse::success(new QueueEntryResource($called), 'Próximo paciente chamado.');

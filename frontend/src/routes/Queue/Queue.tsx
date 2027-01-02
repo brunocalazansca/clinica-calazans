@@ -74,6 +74,7 @@ import {
 } from "@/lib/clinic-query";
 import { useDebounce } from "@/hooks/useDebounce";
 import { hasCapability } from "@/lib/permissions";
+import { validateClientExamFile } from "@/lib/safe-url";
 import { clinicalDemoStore } from "@/services/clinicalDemoStore";
 import {
   queueService,
@@ -106,9 +107,6 @@ const SERVICE_LABELS: Record<QueueServiceType, string> = {
 const IMAGE_SERVICE_TYPES: ReadonlySet<QueueServiceType> = new Set([
   "ultrassom",
 ]);
-
-const ALLOWED_REPORT_TYPES = ["application/pdf", "image/jpeg", "image/png"];
-const MAX_REPORT_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 const PRIORITY_LABELS: Record<QueuePriority, string> = {
   normal: "Normal",
@@ -214,12 +212,9 @@ export function QueuePage() {
 
   function pickReportFile(file: File | null) {
     if (!file) return;
-    if (!ALLOWED_REPORT_TYPES.includes(file.type)) {
-      toast.error("Formato inválido. Selecione um arquivo PDF, JPG ou PNG.");
-      return;
-    }
-    if (file.size > MAX_REPORT_SIZE_BYTES) {
-      toast.error("O arquivo excede o limite de 10 MB.");
+    const error = validateClientExamFile(file);
+    if (error) {
+      toast.error(error);
       return;
     }
     setReportFile(file);

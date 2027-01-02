@@ -8,12 +8,15 @@ use App\Models\ClinicalVisit;
 use App\Models\Doctor;
 use App\Models\Employee;
 use App\Models\ExamResult;
+use App\Models\Medication;
 use App\Models\Patient;
 use App\Models\SecurityAuditLog;
 use App\Models\User;
+use App\Services\ExamFileSecurityService;
 use App\Services\ExamResultService;
 use App\Services\SecurityAuditService;
 use App\Services\UserOnboardingService;
+use App\Support\SqlSanitizer;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Database\QueryException;
@@ -940,5 +943,269 @@ class SecurityHardeningTest extends TestCase
 
         $guestGeneralLimit = (RateLimiter::limiter('api-general'))(request()->setUserResolver(static fn () => null));
         $this->assertSame(60, $guestGeneralLimit->maxAttempts);
+    }
+
+    public function test_stage4_validation_mass_assignment_server_pricing_and_xss_input_sanitization(): void
+    {
+        $admin = $this->createUserWithRole('admin');
+        $recepcao = $this->createUserWithRole('recepcao');
+        $medico = $this->createUserWithRole('medico');
+        $doctor = Doctor::create([
+            'user_id' => $medico->id,
+            'full_name' => 'Dr. Clínico Seguro',
+            'crm' => 'CRM-GO 70001',
+            'specialty' => 'Clínica Médica',
+            'active' => true,
+        ]);
+
+        // 1. Every domain Model uses explicit $fillable and NEVER $guarded = []
+        $modelFiles = glob(app_path('Models/*.php')) ?: [];
+        $this->assertNotEmpty($modelFiles);
+        foreach ($modelFiles as $modelFile) {
+            $className = 'App\\Models\\'.basename($modelFile, '.php');
+            if ($className === \App\Models\PersonalAccessToken::class) {
+                continue;
+            }
+            $instance = new $className;
+            $this->assertNotEmpty($instance->getFillable(), "{$className} must define explicit \$fillable.");
+            $this->assertNotSame([], $instance->getGuarded(), "{$className} must not use \$guarded = [].");
+        }
+
+        // 2. Patient FormRequest rejects malformed CPF/phone and ignores injected user_id hijacking
+        Sanctum::actingAs($recepcao);
+        $this->postJson('/api/patients', [
+            'full_name' => 'Paciente Inválido',
+            'cpf' => 'NOT-A-CPF',
+            'birth_date' => '1990-01-01',
+            'phone' => 'invalid<script>',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['cpf', 'phone']);
+
+        $createdPatient = $this->postJson('/api/patients', [
+            'full_name' => 'Maria <script>alert(1)</script>Silva',
+            'cpf' => '123.321.123-45',
+            'birth_date' => '1991-03-14',
+            'phone' => '(61) 99123-4567',
+            'user_id' => $admin->id,
+        ])->assertCreated();
+
+        // Script tag stripped cleanly, and injected admin user_id was NOT mass-assigned
+        $this->assertSame('Maria Silva', $createdPatient->json('data.full_name'));
+        $this->assertNotSame($admin->id, $createdPatient->json('data.user_id'));
+        $patientId = (string) $createdPatient->json('data.id');
+
+        // 3. Server-authoritative medication pricing: client cannot override unit_price on 'saida' (sale)
+        Sanctum::actingAs($admin);
+        $med = Medication::create([
+            'name' => 'Vitamina B12 Injetável',
+            'unit' => 'ampola',
+            'current_stock' => 10,
+            'min_stock' => 2,
+            'unit_price' => 120.00,
+            'active' => true,
+            'is_internal_use' => false,
+        ]);
+
+        $sale = $this->postJson('/api/medications/movements', [
+            'medication_id' => $med->id,
+            'type' => 'saida',
+            'quantity' => 2,
+            'unit_price' => 0.01, // Tampering attempt
+            'payment_method' => 'Dinheiro',
+            'patient_id' => $patientId,
+        ])->assertCreated();
+
+        $sale->assertJsonPath('data.unit_price', 120)
+            ->assertJsonPath('data.total_price', 240);
+
+        // 4. CallNextQueueRequest validates doctor_id UUID strictly
+        $this->postJson('/api/queue/call-next', [
+            'doctor_id' => "' OR 1=1 --",
+        ])->assertUnprocessable()->assertJsonValidationErrors(['doctor_id']);
+
+        // 5. Clinical free-text sanitization removes <script> and NUL bytes while preserving medical symbols (<, >, /, %, pt-BR)
+        Sanctum::actingAs($medico);
+        $visit = $this->postJson('/api/visits', [
+            'patient_id' => $patientId,
+            'doctor_id' => $doctor->id,
+            'chief_complaint' => "Glicemia < 100 mg/dL & SpO2 > 98% (PA 120/80)<script>alert('xss')</script>\0",
+            'diagnosis' => 'Avaliação cardiológica: coração estável, redução de 20% na dose',
+            'status' => 'rascunho',
+        ])->assertCreated();
+
+        $this->assertSame(
+            'Glicemia < 100 mg/dL & SpO2 > 98% (PA 120/80)',
+            $visit->json('data.chief_complaint'),
+        );
+        $this->assertSame(
+            'Avaliação cardiológica: coração estável, redução de 20% na dose',
+            $visit->json('data.diagnosis'),
+        );
+    }
+
+    public function test_stage4_sql_like_wildcard_escaping_sort_whitelist_and_supabase_rls_artifacts(): void
+    {
+        $admin = $this->createUserWithRole('admin');
+        Patient::create(['full_name' => 'Ana Carolina Souza', 'cpf' => '111.111.222-33']);
+        Patient::create(['full_name' => 'Bruno Oliveira', 'cpf' => '222.222.333-44']);
+
+        Sanctum::actingAs($admin);
+
+        // 1. Escaped LIKE wildcards ('%' and '_') must NOT match unrelated rows
+        $this->getJson('/api/patients?q='.urlencode('%'))
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->getJson('/api/patients?q='.urlencode('___'))
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        // SQLi probe in search parameter returns 0 rows safely without SQL error
+        $this->getJson('/api/patients?q='.urlencode("' OR 1=1 --"))
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        // Legitimate search still works cleanly
+        $this->getJson('/api/patients?q=Carolina')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.full_name', 'Ana Carolina Souza');
+
+        // Pagination clamped strictly to [1, 100]
+        $this->getJson('/api/patients?per_page=99999')
+            ->assertOk()
+            ->assertJsonPath('meta.per_page', 100);
+
+        // Dynamic sort whitelist blocks arbitrary SQL clauses
+        $this->assertSame(['full_name', 'asc'], SqlSanitizer::resolveSort(
+            ['full_name', 'created_at'],
+            'full_name; DROP TABLE users;--',
+            'INVALID',
+            'full_name',
+            'asc',
+        ));
+        $this->assertSame(['created_at', 'desc'], SqlSanitizer::resolveSort(
+            ['full_name', 'created_at'],
+            'created_at',
+            'DESC',
+            'full_name',
+            'asc',
+        ));
+
+        // 2. Database SSL & timeout hardening + Supabase RLS SQL hardening script verified
+        $this->assertSame('require', config('database.connections.pgsql.sslmode'));
+        if (extension_loaded('pdo_pgsql')) {
+            $pgOptions = (array) config('database.connections.pgsql.options');
+            $this->assertArrayHasKey(\PDO::ATTR_TIMEOUT, $pgOptions);
+            $this->assertGreaterThanOrEqual(1, (int) $pgOptions[\PDO::ATTR_TIMEOUT]);
+        }
+
+        $rlsSqlPath = database_path('sql/supabase_rls_hardening.sql');
+        $this->assertFileExists($rlsSqlPath);
+        $rlsSql = (string) file_get_contents($rlsSqlPath);
+        $this->assertStringContainsString('ENABLE ROW LEVEL SECURITY', $rlsSql);
+        $this->assertStringContainsString('REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon', $rlsSql);
+        $this->assertStringContainsString('REVOKE ALL ON ALL TABLES IN SCHEMA public FROM authenticated', $rlsSql);
+    }
+
+    public function test_stage4_strict_exam_file_upload_magic_bytes_double_extensions_size_and_uuid_storage(): void
+    {
+        Storage::fake(ExamResultService::DISK);
+
+        $recepcao = $this->createUserWithRole('recepcao');
+        $patient = Patient::create([
+            'full_name' => 'Paciente Upload Seguro',
+            'cpf' => '555.444.333-22',
+            'birth_date' => '1989-10-10',
+            'phone' => '(61) 98888-0000',
+        ]);
+        $exam = ExamResult::create([
+            'patient_id' => $patient->id,
+            'uploaded_by' => $recepcao->id,
+            'category' => 'Laboratorial',
+            'title' => 'Hemograma Completo',
+            'exam_date' => '2027-01-02',
+            'status' => ExamResult::STATUS_IN_ANALYSIS,
+        ]);
+
+        Sanctum::actingAs($recepcao);
+
+        // 1. Forged PHP shell disguised with .pdf extension -> REJECTED (magic bytes mismatch)
+        $forgedPhp = UploadedFile::fake()->createWithContent('laudo.pdf', '<?php system($_GET["cmd"]); ?>');
+        $this->post("/api/exams/{$exam->id}/result", ['file' => $forgedPhp], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['file']);
+
+        // 2. Forged SVG XSS payload disguised as .pdf -> REJECTED
+        $forgedSvg = UploadedFile::fake()->createWithContent(
+            'laudo.pdf',
+            '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>',
+        );
+        $this->post("/api/exams/{$exam->id}/result", ['file' => $forgedSvg], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['file']);
+
+        // 3. Real PNG bytes renamed to .pdf (extension/content mismatch) -> REJECTED
+        $pngHeader = "\x89PNG\r\n\x1A\n\x00\x00\x00\x0DIHDR";
+        $mismatchedPng = UploadedFile::fake()->createWithContent('disguised.pdf', $pngHeader);
+        $this->post("/api/exams/{$exam->id}/result", ['file' => $mismatchedPng], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['file']);
+
+        // 4. Dangerous double extensions (shell.php.pdf, xss.svg.png, evil.html.pdf) & zip/exe -> REJECTED
+        $validPdfBytes = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF";
+        foreach (['shell.php.pdf', 'xss.svg.pdf', 'evil.html.pdf', 'payload.js.pdf', 'archive.zip', 'malware.exe'] as $badName) {
+            $badFile = UploadedFile::fake()->createWithContent($badName, $validPdfBytes);
+            $this->post("/api/exams/{$exam->id}/result", ['file' => $badFile], ['Accept' => 'application/json'])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors(['file']);
+        }
+
+        // 5. Oversized file (> 10 MB) -> REJECTED (both on /result and on POST /api/exams)
+        $oversizedPdf = UploadedFile::fake()->create('muito-grande.pdf', 11000, 'application/pdf');
+        $this->post("/api/exams/{$exam->id}/result", ['file' => $oversizedPdf], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['file']);
+
+        $this->post('/api/exams', [
+            'patient_id' => $patient->id,
+            'category' => 'Laboratorial',
+            'title' => 'Exame Grande',
+            'register_in_cash' => false,
+            'file' => $oversizedPdf,
+        ], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['file']);
+
+        // 6. Authentic PDF with real `%PDF-` magic bytes succeeds and stores under random UUID (never original filename)
+        $realPdf = UploadedFile::fake()->createWithContent('meu-nome-original-sensivel.pdf', $validPdfBytes);
+        $this->post("/api/exams/{$exam->id}/result", ['file' => $realPdf], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('data.status', ExamResult::STATUS_DELIVERED);
+
+        $storedPath = (string) $exam->fresh()->file_path;
+        $this->assertStringNotContainsString('meu-nome-original-sensivel', $storedPath);
+        $this->assertMatchesRegularExpression(
+            '/^[a-f0-9\-]+\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/i',
+            $storedPath,
+        );
+        Storage::disk(ExamResultService::DISK)->assertExists($storedPath);
+
+        // 7. Signed URL headers force canonical Content-Type and safe Content-Disposition
+        $fileSec = app(ExamFileSecurityService::class);
+        $inlineHeaders = $fileSec->signedUrlHeaders($storedPath, 'Hemograma Completo', false);
+        $this->assertSame('application/pdf', $inlineHeaders['ResponseContentType']);
+        $this->assertSame('inline; filename="hemograma-completo.pdf"', $inlineHeaders['ResponseContentDisposition']);
+
+        $downloadHeaders = $fileSec->signedUrlHeaders($storedPath, 'Hemograma Completo', true);
+        $this->assertSame('application/pdf', $downloadHeaders['ResponseContentType']);
+        $this->assertSame('attachment; filename="hemograma-completo.pdf"', $downloadHeaders['ResponseContentDisposition']);
+
+        // 8. Authentic PNG image upload succeeds and derives .png extension from verified MIME
+        $realPng = UploadedFile::fake()->image('ultrassom-real.png', 20, 20);
+        $this->post("/api/exams/{$exam->id}/result", ['file' => $realPng], ['Accept' => 'application/json'])
+            ->assertOk();
+        $pngStoredPath = (string) $exam->fresh()->file_path;
+        $this->assertStringEndsWith('.png', $pngStoredPath);
+        $this->assertStringNotContainsString('ultrassom-real', $pngStoredPath);
     }
 }

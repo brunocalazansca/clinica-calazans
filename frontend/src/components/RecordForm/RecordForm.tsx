@@ -32,6 +32,7 @@ import { Switch } from "@/components/Switch/Switch";
 import { ClockDisplay } from "@/components/ClockDisplay/ClockDisplay";
 import { ConfirmDialog } from "@/components/ConfirmDialog/ConfirmDialog";
 import { formatDateBr } from "@/lib/date";
+import { openSafeExternalUrl, validateClientExamFile } from "@/lib/safe-url";
 import type { PatientPortalCredentialsInfo } from "@/components/PatientPortalCredentialsDialog/PatientPortalCredentialsDialog";
 import type { ExamRequestProtocolInput } from "@/lib/clinic-pdf";
 import {
@@ -856,12 +857,11 @@ export function RecordForm({
           "Não é possível alterar o perfil do único Administrador do sistema. Cadastre ou promova outro Administrador antes de fazer esta alteração.",
         );
       }
-      if (
-        file &&
-        (file.size > 20 * 1024 * 1024 ||
-          !["application/pdf", "image/jpeg", "image/png"].includes(file.type))
-      ) {
-        throw new Error("Envie um arquivo PDF, JPG ou PNG de até 20 MB.");
+      if (file) {
+        const fileError = validateClientExamFile(file);
+        if (fileError) {
+          throw new Error(fileError);
+        }
       }
       if (slug === "resultados") {
         if (payload["category"] === "Laboratorial") {
@@ -1889,8 +1889,7 @@ export function RecordForm({
                           setOpeningCurrentFile(true);
                           try {
                             const { url } = await getExamFileUrl(record.id, false);
-                            const opened = window.open(url, "_blank", "noopener,noreferrer");
-                            if (!opened) window.location.assign(url);
+                            openSafeExternalUrl(url, false);
                           } catch (e) {
                             toast.error(
                               e instanceof Error ? e.message : "Não foi possível abrir o laudo.",

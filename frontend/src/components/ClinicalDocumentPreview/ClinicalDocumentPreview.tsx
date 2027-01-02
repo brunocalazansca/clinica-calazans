@@ -11,6 +11,7 @@ import {
   type ClinicalDocumentType,
   type ClinicIdentityConfig,
 } from "@/lib/clinic-identity";
+import { sanitizeAssetUrl } from "@/lib/safe-url";
 import { cn } from "@/lib/utils";
 import styles from "./ClinicalDocumentPreview.module.scss";
 
@@ -55,6 +56,7 @@ export function ClinicalDocumentPreview({
   const clinic: ClinicIdentityConfig = {
     ...CLINIC_IDENTITY,
     ...(clinicOverride ?? {}),
+    logoUrl: sanitizeAssetUrl(clinicOverride?.logoUrl ?? CLINIC_IDENTITY.logoUrl),
   };
 
   const settings = pdfSettings ?? {};

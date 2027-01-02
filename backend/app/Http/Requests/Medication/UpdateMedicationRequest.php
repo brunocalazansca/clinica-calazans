@@ -23,10 +23,10 @@ class UpdateMedicationRequest extends FormRequest
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             'unit' => ['sometimes', 'required', 'string', 'max:40'],
-            'min_stock' => ['sometimes', 'integer', 'min:0'],
+            'min_stock' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
             'unit_price' => $hasInternalFlag && ! $isInternalUse
-                ? ['sometimes', 'required', 'numeric', 'gt:0']
-                : ['sometimes', 'nullable', 'numeric', 'min:0'],
+                ? ['sometimes', 'required', 'numeric', 'gt:0', 'max:999999.99']
+                : ['sometimes', 'nullable', 'numeric', 'min:0', 'max:999999.99'],
             'active' => ['sometimes', 'boolean'],
             'is_internal_use' => ['sometimes', 'boolean'],
         ];

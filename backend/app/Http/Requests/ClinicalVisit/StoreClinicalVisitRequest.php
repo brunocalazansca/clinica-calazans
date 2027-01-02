@@ -23,11 +23,11 @@ class StoreClinicalVisitRequest extends FormRequest
             'doctor_id' => ['required', 'uuid', 'exists:doctors,id'],
             'queue_entry_id' => ['nullable', 'uuid', 'exists:queue_entries,id'],
             'visit_date' => ['sometimes', 'date'],
-            'chief_complaint' => ['nullable', 'string'],
-            'anamnesis' => ['nullable', 'string'],
-            'physical_exam' => ['nullable', 'string'],
-            'diagnosis' => ['nullable', 'string'],
-            'conduct' => ['nullable', 'string'],
+            'chief_complaint' => ['nullable', 'string', 'max:2000'],
+            'anamnesis' => ['nullable', 'string', 'max:20000'],
+            'physical_exam' => ['nullable', 'string', 'max:20000'],
+            'diagnosis' => ['nullable', 'string', 'max:20000'],
+            'conduct' => ['nullable', 'string', 'max:20000'],
             'status' => ['sometimes', Rule::in(ClinicalVisit::STATUSES)],
         ];
     }

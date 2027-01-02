@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\Models\MedicationMovement;
 use App\Repositories\Contracts\MedicationMovementRepositoryInterface;
+use App\Support\SqlSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -55,12 +56,12 @@ class MedicationMovementRepository extends EloquentBaseRepository implements Med
         }
 
         if (! empty($filters['q'])) {
-            $term = '%'.strtolower((string) $filters['q']).'%';
+            $term = SqlSanitizer::likePattern((string) $filters['q']);
             $query->where(function (Builder $sub) use ($term): void {
-                $sub->whereRaw("LOWER(COALESCE(reason, '')) LIKE ?", [$term])
-                    ->orWhereRaw("LOWER(COALESCE(batch_number, '')) LIKE ?", [$term])
-                    ->orWhereHas('medication', fn (Builder $m) => $m->whereRaw('LOWER(name) LIKE ?', [$term]))
-                    ->orWhereHas('patient', fn (Builder $p) => $p->whereRaw('LOWER(full_name) LIKE ?', [$term]));
+                $sub->whereRaw("LOWER(COALESCE(reason, '')) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(COALESCE(batch_number, '')) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereHas('medication', fn (Builder $m) => $m->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$term]))
+                    ->orWhereHas('patient', fn (Builder $p) => $p->whereRaw("LOWER(full_name) LIKE ? ESCAPE '!'", [$term]));
             });
         }
 

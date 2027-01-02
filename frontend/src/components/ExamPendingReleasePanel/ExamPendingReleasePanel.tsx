@@ -31,11 +31,9 @@ import { uploadExamResultFile } from "@/lib/api";
 import type { ClinicData, Row } from "@/lib/clinic";
 import { invalidateClinicTable, resolveName, useClinic } from "@/lib/clinic-query";
 import { formatDateBr } from "@/lib/date";
+import { validateClientExamFile } from "@/lib/safe-url";
 import { cn } from "@/lib/utils";
 import styles from "./ExamPendingReleasePanel.module.scss";
-
-const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png"];
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -168,12 +166,9 @@ export function ExamPendingReleasePanel({
 
   function pickFile(examId: string, file: File | null) {
     if (!file) return;
-    if (!ALLOWED_TYPES.includes(file.type)) {
-      toast.error("Formato inválido. Selecione um arquivo PDF, JPG ou PNG.");
-      return;
-    }
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      toast.error("O arquivo excede o limite de 10 MB.");
+    const error = validateClientExamFile(file);
+    if (error) {
+      toast.error(error);
       return;
     }
     setFilesByExam((prev) => ({ ...prev, [examId]: file }));

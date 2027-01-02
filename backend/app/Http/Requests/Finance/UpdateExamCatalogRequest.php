@@ -21,10 +21,10 @@ class UpdateExamCatalogRequest extends FormRequest
         return [
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'financial_category' => ['sometimes', Rule::in(ExamCatalog::FINANCIAL_CATEGORIES)],
-            'price_cash' => ['sometimes', 'numeric', 'min:0'],
-            'price_cash_bundle' => ['nullable', 'numeric', 'min:0'],
-            'price_card' => ['sometimes', 'numeric', 'min:0'],
-            'price_card_bundle' => ['nullable', 'numeric', 'min:0'],
+            'price_cash' => ['sometimes', 'numeric', 'min:0', 'max:999999.99'],
+            'price_cash_bundle' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
+            'price_card' => ['sometimes', 'numeric', 'min:0', 'max:999999.99'],
+            'price_card_bundle' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
             'active' => ['sometimes', 'boolean'],
         ];
     }

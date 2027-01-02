@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\Models\Appointment;
 use App\Repositories\Contracts\AppointmentRepositoryInterface;
+use App\Support\SqlSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -38,11 +39,11 @@ class AppointmentRepository extends EloquentBaseRepository implements Appointmen
         }
 
         if (! empty($filters['q'])) {
-            $term = '%'.strtolower((string) $filters['q']).'%';
+            $term = SqlSanitizer::likePattern((string) $filters['q']);
             $query->where(function (Builder $q) use ($term): void {
-                $q->whereHas('patient', fn (Builder $p) => $p->whereRaw('LOWER(full_name) LIKE ?', [$term]))
-                    ->orWhereHas('doctor', fn (Builder $d) => $d->whereRaw('LOWER(full_name) LIKE ?', [$term]))
-                    ->orWhereRaw('LOWER(exam_or_consult_type) LIKE ?', [$term]);
+                $q->whereHas('patient', fn (Builder $p) => $p->whereRaw("LOWER(full_name) LIKE ? ESCAPE '!'", [$term]))
+                    ->orWhereHas('doctor', fn (Builder $d) => $d->whereRaw("LOWER(full_name) LIKE ? ESCAPE '!'", [$term]))
+                    ->orWhereRaw("LOWER(exam_or_consult_type) LIKE ? ESCAPE '!'", [$term]);
             });
         }
 

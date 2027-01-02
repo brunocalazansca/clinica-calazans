@@ -22,8 +22,8 @@ class StoreMedicationMovementRequest extends FormRequest
         return [
             'medication_id' => ['required', 'uuid', 'exists:medications,id'],
             'type' => ['required', Rule::in(MedicationMovement::TYPES)],
-            'quantity' => ['required', 'integer', 'min:1'],
-            'unit_price' => ['nullable', 'numeric', 'min:0'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
+            'unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
             'movement_at' => ['nullable', 'date'],
             'batch_number' => ['nullable', 'string', 'max:80'],
             'expiration_date' => ['nullable', 'date'],

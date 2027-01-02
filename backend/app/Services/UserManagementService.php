@@ -7,6 +7,7 @@ use App\Models\SecurityAuditLog;
 use App\Models\User;
 use App\Support\CacheKeys;
 use App\Support\DomainCache;
+use App\Support\SqlSanitizer;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -37,11 +38,11 @@ class UserManagementService
             });
 
         if (! empty($filters['q'])) {
-            $term = '%'.strtolower((string) $filters['q']).'%';
+            $term = SqlSanitizer::likePattern((string) $filters['q']);
             $query->where(function (Builder $q) use ($term): void {
-                $q->whereRaw('LOWER(name) LIKE ?', [$term])
-                    ->orWhereRaw("LOWER(COALESCE(email, '')) LIKE ?", [$term])
-                    ->orWhereRaw("LOWER(COALESCE(username, '')) LIKE ?", [$term]);
+                $q->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(COALESCE(email, '')) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(COALESCE(username, '')) LIKE ? ESCAPE '!'", [$term]);
             });
         }
 
@@ -59,7 +60,7 @@ class UserManagementService
             }
         }
 
-        return $query->orderBy('name')->paginate(max(1, min(100, $perPage)));
+        return $query->orderBy('name')->paginate(SqlSanitizer::clampPerPage($perPage));
     }
 
     /**

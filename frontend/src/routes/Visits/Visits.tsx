@@ -37,6 +37,7 @@ import { getExamFileUrl } from "@/lib/api";
 import { clinicHead } from "@/lib/clinic-head";
 import { today } from "@/lib/clinic";
 import { formatDateBr } from "@/lib/date";
+import { openSafeExternalUrl } from "@/lib/safe-url";
 import { formatDoctorCrm } from "@/lib/clinic-identity";
 import { clinicalDocumentPdf, clinicalVisitPdf } from "@/lib/clinic-pdf";
 import {
@@ -323,8 +324,7 @@ function VisitsPage() {
     setBusyActionId(`exam-${examId}`);
     try {
       const { url } = await getExamFileUrl(examId, download);
-      const opened = window.open(url, "_blank", "noopener,noreferrer");
-      if (!opened) window.location.assign(url);
+      openSafeExternalUrl(url, download);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível abrir o laudo.");
     } finally {

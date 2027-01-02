@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\Models\QueueEntry;
 use App\Repositories\Contracts\QueueEntryRepositoryInterface;
+use App\Support\SqlSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -54,10 +55,10 @@ class QueueEntryRepository extends EloquentBaseRepository implements QueueEntryR
         }
 
         if (! empty($filters['q'])) {
-            $term = '%'.strtolower((string) $filters['q']).'%';
+            $term = SqlSanitizer::likePattern((string) $filters['q']);
             $query->whereHas('patient', function (Builder $sub) use ($term): void {
-                $sub->whereRaw('LOWER(full_name) LIKE ?', [$term])
-                    ->orWhereRaw('LOWER(cpf) LIKE ?', [$term]);
+                $sub->whereRaw("LOWER(full_name) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(COALESCE(cpf, '')) LIKE ? ESCAPE '!'", [$term]);
             });
         }
 

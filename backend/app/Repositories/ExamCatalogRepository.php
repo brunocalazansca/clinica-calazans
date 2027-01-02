@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\Models\ExamCatalog;
 use App\Repositories\Contracts\ExamCatalogRepositoryInterface;
+use App\Support\SqlSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -19,8 +20,8 @@ class ExamCatalogRepository extends EloquentBaseRepository implements ExamCatalo
     protected function applyFilters(Builder $query, array $filters): Builder
     {
         if (! empty($filters['q'])) {
-            $term = '%'.strtolower((string) $filters['q']).'%';
-            $query->whereRaw('LOWER(name) LIKE ?', [$term]);
+            $term = SqlSanitizer::likePattern((string) $filters['q']);
+            $query->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$term]);
         }
 
         $category = $filters['category'] ?? $filters['financial_category'] ?? null;

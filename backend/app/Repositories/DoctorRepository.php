@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\Models\Doctor;
 use App\Repositories\Contracts\DoctorRepositoryInterface;
+use App\Support\SqlSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -21,11 +22,11 @@ class DoctorRepository extends EloquentBaseRepository implements DoctorRepositor
         $query->with(['user:id,name,email,cpf,phone,active,onboarding_completed_at', 'user.roles:id,name']);
 
         if (! empty($filters['q'])) {
-            $term = '%'.strtolower((string) $filters['q']).'%';
+            $term = SqlSanitizer::likePattern((string) $filters['q']);
             $query->where(function (Builder $q) use ($term): void {
-                $q->whereRaw('LOWER(full_name) LIKE ?', [$term])
-                    ->orWhereRaw('LOWER(specialty) LIKE ?', [$term])
-                    ->orWhereRaw('LOWER(crm) LIKE ?', [$term]);
+                $q->whereRaw("LOWER(full_name) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(specialty) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(crm) LIKE ? ESCAPE '!'", [$term]);
             });
         }
 

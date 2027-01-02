@@ -34,6 +34,7 @@ class ExamResultService
         private readonly FinancialTransactionRepositoryInterface $financialTransactions,
         private readonly CashClosingRepositoryInterface $cashClosings,
         private readonly DomainCache $cache,
+        private readonly ExamFileSecurityService $fileSecurity,
     ) {}
 
     /**
@@ -125,15 +126,15 @@ class ExamResultService
         }
 
         if ($file !== null) {
-            $extension = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'pdf');
-            $uploadedPath = sprintf('%s/%s.%s', $data['patient_id'], Str::uuid(), $extension);
+            $verified = $this->fileSecurity->validateAndResolve($file);
+            $uploadedPath = $this->fileSecurity->generateSafeStoragePath((string) $data['patient_id'], $verified['extension']);
             Storage::disk(self::DISK)->putFileAs(
                 dirname($uploadedPath),
                 $file,
                 basename($uploadedPath),
                 [
                     'visibility' => 'private',
-                    'ContentType' => $file->getMimeType() ?: 'application/octet-stream',
+                    'ContentType' => $verified['mime'],
                 ],
             );
             $data['file_path'] = $uploadedPath;
@@ -272,8 +273,8 @@ class ExamResultService
 
         $oldPath = $exam->file_path;
 
-        $extension = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'pdf');
-        $uploadedPath = sprintf('%s/%s.%s', $exam->patient_id, Str::uuid(), $extension);
+        $verified = $this->fileSecurity->validateAndResolve($file);
+        $uploadedPath = $this->fileSecurity->generateSafeStoragePath((string) $exam->patient_id, $verified['extension']);
 
         Storage::disk(self::DISK)->putFileAs(
             dirname($uploadedPath),
@@ -281,7 +282,7 @@ class ExamResultService
             basename($uploadedPath),
             [
                 'visibility' => 'private',
-                'ContentType' => $file->getMimeType() ?: 'application/octet-stream',
+                'ContentType' => $verified['mime'],
             ],
         );
 
@@ -386,16 +387,16 @@ class ExamResultService
         $this->assertValidStatusForCategory($nextCategory, $nextStatus, $willHaveFile);
 
         if ($file !== null) {
-            $extension = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'pdf');
+            $verified = $this->fileSecurity->validateAndResolve($file);
             $patientId = (string) ($data['patient_id'] ?? $exam->patient_id);
-            $uploadedPath = sprintf('%s/%s.%s', $patientId, Str::uuid(), $extension);
+            $uploadedPath = $this->fileSecurity->generateSafeStoragePath($patientId, $verified['extension']);
             Storage::disk(self::DISK)->putFileAs(
                 dirname($uploadedPath),
                 $file,
                 basename($uploadedPath),
                 [
                     'visibility' => 'private',
-                    'ContentType' => $file->getMimeType() ?: 'application/octet-stream',
+                    'ContentType' => $verified['mime'],
                 ],
             );
             $data['file_path'] = $uploadedPath;
@@ -538,9 +539,11 @@ class ExamResultService
             }
         }
 
-        $options = $download
-            ? ['ResponseContentDisposition' => 'attachment; filename="'.Str::slug($exam->title).'.'.pathinfo($exam->file_path, PATHINFO_EXTENSION).'"']
-            : [];
+        $options = $this->fileSecurity->signedUrlHeaders(
+            (string) $exam->file_path,
+            (string) $exam->title,
+            $download,
+        );
 
         $url = Storage::disk(self::DISK)->temporaryUrl(
             $exam->file_path,

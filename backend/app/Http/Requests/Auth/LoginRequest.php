@@ -19,7 +19,7 @@ class LoginRequest extends FormRequest
         return [
             'identifier' => ['required_without:email', 'nullable', 'string', 'max:255'],
             'email' => ['required_without:identifier', 'nullable', 'string', 'max:255'],
-            'password' => ['required', 'string', 'min:6'],
+            'password' => ['required', 'string', 'min:6', 'max:128'],
         ];
     }
 

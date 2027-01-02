@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\Models\Employee;
 use App\Repositories\Contracts\EmployeeRepositoryInterface;
+use App\Support\SqlSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -22,10 +23,10 @@ class EmployeeRepository extends EloquentBaseRepository implements EmployeeRepos
         $query->with(['user:id,name,email,cpf,phone,active,onboarding_completed_at', 'user.roles:id,name']);
 
         if (! empty($filters['q'])) {
-            $term = '%'.strtolower((string) $filters['q']).'%';
+            $term = SqlSanitizer::likePattern((string) $filters['q']);
             $query->where(function (Builder $q) use ($term): void {
-                $q->whereRaw('LOWER(full_name) LIKE ?', [$term])
-                    ->orWhereRaw('LOWER(job_title) LIKE ?', [$term]);
+                $q->whereRaw("LOWER(full_name) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(job_title) LIKE ? ESCAPE '!'", [$term]);
             });
         }
 

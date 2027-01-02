@@ -22,11 +22,11 @@ class StoreMedicationRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             'unit' => ['required', 'string', 'max:40'],
-            'current_stock' => ['sometimes', 'integer', 'min:0'],
-            'min_stock' => ['sometimes', 'integer', 'min:0'],
+            'current_stock' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
+            'min_stock' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
             'unit_price' => $isInternalUse
-                ? ['nullable', 'numeric', 'min:0']
-                : ['required', 'numeric', 'gt:0'],
+                ? ['nullable', 'numeric', 'min:0', 'max:999999.99']
+                : ['required', 'numeric', 'gt:0', 'max:999999.99'],
             'active' => ['sometimes', 'boolean'],
             'is_internal_use' => ['sometimes', 'boolean'],
         ];

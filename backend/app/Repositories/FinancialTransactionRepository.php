@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\Models\FinancialTransaction;
 use App\Repositories\Contracts\FinancialTransactionRepositoryInterface;
+use App\Support\SqlSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -42,11 +43,11 @@ class FinancialTransactionRepository extends EloquentBaseRepository implements F
         }
 
         if (! empty($filters['q'])) {
-            $term = '%'.strtolower((string) $filters['q']).'%';
+            $term = SqlSanitizer::likePattern((string) $filters['q']);
             $query->where(function (Builder $q) use ($term): void {
-                $q->whereRaw("LOWER(COALESCE(item_label, '')) LIKE ?", [$term])
-                    ->orWhereHas('patient', fn (Builder $p) => $p->whereRaw('LOWER(full_name) LIKE ?', [$term]))
-                    ->orWhereHas('examCatalog', fn (Builder $c) => $c->whereRaw('LOWER(name) LIKE ?', [$term]));
+                $q->whereRaw("LOWER(COALESCE(item_label, '')) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereHas('patient', fn (Builder $p) => $p->whereRaw("LOWER(full_name) LIKE ? ESCAPE '!'", [$term]))
+                    ->orWhereHas('examCatalog', fn (Builder $c) => $c->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$term]));
             });
         }
 

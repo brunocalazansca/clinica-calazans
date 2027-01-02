@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\Models\ClinicalVisit;
 use App\Repositories\Contracts\ClinicalVisitRepositoryInterface;
+use App\Support\SqlSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -39,12 +40,12 @@ class ClinicalVisitRepository extends EloquentBaseRepository implements Clinical
         }
 
         if (! empty($filters['q'])) {
-            $term = '%'.strtolower((string) $filters['q']).'%';
+            $term = SqlSanitizer::likePattern((string) $filters['q']);
             $query->where(function (Builder $sub) use ($term): void {
-                $sub->whereRaw('LOWER(COALESCE(chief_complaint, \'\')) LIKE ?', [$term])
-                    ->orWhereRaw('LOWER(COALESCE(diagnosis, \'\')) LIKE ?', [$term])
+                $sub->whereRaw("LOWER(COALESCE(chief_complaint, '')) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(COALESCE(diagnosis, '')) LIKE ? ESCAPE '!'", [$term])
                     ->orWhereHas('patient', function (Builder $p) use ($term): void {
-                        $p->whereRaw('LOWER(full_name) LIKE ?', [$term]);
+                        $p->whereRaw("LOWER(full_name) LIKE ? ESCAPE '!'", [$term]);
                     });
             });
         }
